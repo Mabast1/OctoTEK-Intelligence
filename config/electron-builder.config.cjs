@@ -1,3 +1,4 @@
+const { hideLocalMacBuilds } = require('./scripts/octotek/hide-local-mac-builds.cjs')
 const {
   chmodSync,
   existsSync,
@@ -467,6 +468,7 @@ module.exports = {
     'out/mobile-web/**',
     'resources/**'
   ],
+  afterAllArtifactBuild: ({ outDir }) => hideLocalMacBuilds(outDir),
   artifactBuildCompleted: ({ file, arch }) => {
     if (file.endsWith('.AppImage')) {
       verifyStaticAppImagePackage(file, arch)
