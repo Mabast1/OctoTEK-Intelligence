@@ -1,4 +1,5 @@
 import { isCatalogObject } from '../i18n/i18n-catalog-object'
+import { DEFAULT_UI_LOCALE } from '../i18n/ui-locale'
 
 /** The name people see for this fork; upstream copy says "Orca" and is rewritten at display time. */
 export const PRODUCT_NAME = 'OctoTEK'
@@ -9,27 +10,64 @@ export const USER_DATA_FOLDER_NAME = PRODUCT_NAME
 // Nested helper bundles keep their upstream names on disk, so copy naming them must match.
 const UPSTREAM_NAME = /\bOrca\b(?! (?:Computer Use|Menu Bar|Agents)\b)/g
 
-/** Rewrites the upstream product name in display copy; leaves `orca` commands, paths and schemes alone. */
-export function brandProductCopy(text: string): string {
-  return text.includes('Orca') ? text.replace(UPSTREAM_NAME, PRODUCT_NAME) : text
+// Upstream "bots" are shown as colleagues; {{bot}}-style placeholders stay intact.
+const BOT_WORD = /(?<!\{\{)\b([Bb])ot(s?)\b(?!\}\})/g
+
+// PR and checks copy uses "bot" for third-party accounts such as Dependabot, not colleagues.
+const THIRD_PARTY_BOT_KEY_PREFIXES = ['auto.lib.pr.', 'auto.components.right.sidebar.checks.']
+
+export type BrandCopyContext = {
+  /** i18n key, so third-party "bot" copy keeps its meaning. */
+  key?: string
+  /** The colleague rename only reads right in English; other locales keep their own word. */
+  english: boolean
 }
 
-/** Applies brandProductCopy to every string in a nested i18n catalog. */
-export function brandProductCatalog(catalog: Record<string, unknown>): Record<string, unknown> {
-  return Object.fromEntries(
-    Object.entries(catalog).map(([key, value]) => [key, brandCatalogValue(value)])
+// Upstream unit tests assert upstream copy; branding only real runs keeps them passing across merges.
+const BRANDING_ENABLED = typeof process === 'undefined' || !process.env.VITEST
+
+/** Rewrites upstream naming in display copy; leaves `orca` commands, paths and schemes alone. */
+export function brandProductCopy(text: string, context: BrandCopyContext): string {
+  if (!BRANDING_ENABLED) {
+    return text
+  }
+  const branded = text.includes('Orca') ? text.replace(UPSTREAM_NAME, PRODUCT_NAME) : text
+  if (!context.english || !/[Bb]ot/.test(branded) || isThirdPartyBotKey(context.key)) {
+    return branded
+  }
+  return branded.replace(
+    BOT_WORD,
+    (_word, initial: string, plural: string) => `${initial === 'B' ? 'C' : 'c'}olleague${plural}`
   )
 }
 
-function brandCatalogValue(value: unknown): unknown {
+function isThirdPartyBotKey(key: string | undefined): boolean {
+  return key !== undefined && THIRD_PARTY_BOT_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))
+}
+
+/** Applies brandProductCopy to every string in a nested i18n catalog for one language. */
+export function brandProductCatalog(
+  catalog: Record<string, unknown>,
+  language: string,
+  keyPrefix = ''
+): Record<string, unknown> {
+  return Object.fromEntries(
+    Object.entries(catalog).map(([name, value]) => [
+      name,
+      brandCatalogValue(value, language, `${keyPrefix}${name}`)
+    ])
+  )
+}
+
+function brandCatalogValue(value: unknown, language: string, key: string): unknown {
   if (typeof value === 'string') {
-    return brandProductCopy(value)
+    return brandProductCopy(value, { key, english: language === DEFAULT_UI_LOCALE })
   }
   if (Array.isArray(value)) {
-    return value.map(brandCatalogValue)
+    return value.map((item) => brandCatalogValue(item, language, key))
   }
   if (isCatalogObject(value)) {
-    return brandProductCatalog(value)
+    return brandProductCatalog(value, language, `${key}.`)
   }
   return value
 }

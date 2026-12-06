@@ -158,9 +158,16 @@ export async function loadRendererUiLanguage(language: UiLanguage): Promise<stri
     const completion = request.then((catalog) => {
       if (!i18n.hasResourceBundle(locale, 'translation')) {
         // Freshly parsed and never mutated, so skip i18next's defensive deep copy.
-        i18n.addResourceBundle(locale, 'translation', brandProductCatalog(catalog), false, false, {
-          skipCopy: true
-        })
+        i18n.addResourceBundle(
+          locale,
+          'translation',
+          brandProductCatalog(catalog, locale),
+          false,
+          false,
+          {
+            skipCopy: true
+          }
+        )
       }
       return locale
     })
