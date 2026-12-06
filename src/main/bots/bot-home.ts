@@ -3,6 +3,7 @@ import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { USER_DATA_FOLDER_NAME } from '../../shared/branding/product-brand'
 import { BOT_MEMORY_SEED_INTRO } from '../../shared/bot-memory-lines'
 import type { Bot } from '../../shared/bot-types'
 import { starterSoul } from '../../shared/bot-soul'
@@ -101,6 +102,7 @@ export function botsRootFolder(paths: BotsRootPaths = currentBotsRootPaths()): s
   const comparable = (path: string) => normalizeRuntimePathForComparison(path).toLowerCase()
   const userData = comparable(paths.userData)
   const standardProfiles = [
+    join(paths.appData, USER_DATA_FOLDER_NAME),
     join(paths.appData, 'orca'),
     join(paths.appData, 'orca-dev'),
     join(paths.home, '.orca'),

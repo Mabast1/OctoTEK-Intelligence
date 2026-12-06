@@ -1,4 +1,5 @@
 import { buildPosixFormHookPostCommand } from '../agent-hooks/installation/scripts/hook-post-command'
+import { USER_DATA_FOLDER_NAME } from '../../shared/branding/product-brand'
 import { ORCA_AGENT_HOOKS_DISABLED_ENV } from '../../shared/agent-hook-listener/transport/agent-hook-suppression-env'
 import { buildPosixScrubSafeEnvRestoreLines } from '../../shared/agent-hook-listener/transport/agent-hook-scrub-safe-env'
 import { buildWindowsAgentHookPostCommand } from '../agent-hooks/installation/commands/windows-agent-hook-post-command'
@@ -35,7 +36,7 @@ export function buildCommandCodeManagedScript(
       '  set "ORCA_COMMAND_CODE_ENDPOINT_DIR=%%~fD\\agent-hooks"',
       '  call :scanEndpointDir',
       ')',
-      'set "ORCA_COMMAND_CODE_ENDPOINT_DIR=%APPDATA%\\orca\\agent-hooks"',
+      `set "ORCA_COMMAND_CODE_ENDPOINT_DIR=%APPDATA%\\${USER_DATA_FOLDER_NAME}\\agent-hooks"`,
       'call :scanEndpointDir',
       'exit /b 0',
       ':scanEndpointDir',
@@ -119,8 +120,8 @@ export function buildCommandCodeManagedScript(
     '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev/agent-hooks/endpoint.env" \\',
     '    "$HOME/Library/Application Support/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
     '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca-dev-wt"/*/agent-hooks/*/endpoint.env \\',
-    '    "$HOME/Library/Application Support/orca/agent-hooks/endpoint.env" \\',
-    '    "${XDG_CONFIG_HOME:-$HOME/.config}/orca/agent-hooks/endpoint.env"; do',
+    `    "$HOME/Library/Application Support/${USER_DATA_FOLDER_NAME}/agent-hooks/endpoint.env" \\`,
+    `    "\${XDG_CONFIG_HOME:-$HOME/.config}/${USER_DATA_FOLDER_NAME}/agent-hooks/endpoint.env"; do`,
     '    [ -r "$endpoint" ] || continue',
     '    endpoint_port=$(sed -n "s/^ORCA_AGENT_HOOK_PORT=//p" "$endpoint" | head -n 1)',
     '    if [ "$endpoint_port" = "$ORCA_AGENT_HOOK_PORT" ]; then',

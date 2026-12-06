@@ -9,6 +9,7 @@ import i18next, {
 import { withEnglishPluralDefault } from './i18n-plural-family'
 import { isPseudoLocalizationLocale, pseudoLocalizeString } from './pseudo-localization'
 import { DEFAULT_UI_LOCALE } from './ui-locale'
+import { brandProductCatalog, brandProductCopy } from '../branding/product-brand'
 import type { PluginLanguagePackRegistration } from '../plugins/artifacts/plugin-language-pack-artifact'
 import { replacePluginLanguagePackResources } from '../plugins/plugin-language-pack-i18n-resources'
 
@@ -43,7 +44,7 @@ export function createOrcaI18n(options: {
         return
       }
       load.then(
-        (catalog) => callback(null, catalog),
+        (catalog) => callback(null, brandProductCatalog(catalog)),
         (error) => callback(error instanceof Error ? error : new Error(String(error)), false)
       )
     }
@@ -61,7 +62,9 @@ export function createOrcaI18n(options: {
     load: 'currentOnly',
     // Serve eager English from resources while the backend lazily supplies other languages.
     partialBundledLanguages: true,
-    resources: { [DEFAULT_UI_LOCALE]: { translation: options.englishResources } },
+    resources: {
+      [DEFAULT_UI_LOCALE]: { translation: brandProductCatalog(options.englishResources) }
+    },
     // An empty catalog value falls back to English instead of rendering blank.
     returnEmptyString: false,
     interpolation: { escapeValue: false },
@@ -71,7 +74,10 @@ export function createOrcaI18n(options: {
   return {
     i18n,
     translate: (key, fallback, translateOptions) => {
-      const value = i18n.t(key, withEnglishPluralDefault(fallback, translateOptions))
+      const value = i18n.t(
+        key,
+        withEnglishPluralDefault(brandProductCopy(fallback), brandPluralDefaults(translateOptions))
+      )
       return isPseudoLocalizationLocale(i18n.language) ? pseudoLocalizeString(value) : value
     },
     setPluginLanguagePacks: (packs) => {
@@ -87,4 +93,19 @@ export function createOrcaI18n(options: {
       pluginLanguagePacks.find((pack) => pack.id === locale)?.resourceLanguage ??
       (locale.startsWith('plugin:') ? DEFAULT_UI_LOCALE : locale)
   }
+}
+
+// English plural variants travel as defaultValue_one/_other options, not the fallback argument.
+function brandPluralDefaults(options: TOptions | undefined): TOptions | undefined {
+  if (!options) {
+    return options
+  }
+  let branded: TOptions | undefined
+  for (const [name, value] of Object.entries(options)) {
+    if (name.startsWith('defaultValue') && typeof value === 'string') {
+      branded ??= { ...options }
+      branded[name] = brandProductCopy(value)
+    }
+  }
+  return branded ?? options
 }

@@ -4,6 +4,7 @@ import { userInfo } from 'node:os'
 import { isAbsolute, join, resolve, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterAll, afterEach } from 'vitest'
+import { USER_DATA_FOLDER_NAME } from '../../../../src/shared/branding/product-brand'
 
 // Reject in-process writes to real agent/app homes because trust/hook code resolves home at write time; spawned children are outside this guard.
 
@@ -72,7 +73,10 @@ function protectedRoots(): string[] {
     ...AGENT_HOME_ENTRIES.map((entry) => join(home, entry)),
     join(home, 'Library', 'Application Support', 'orca'),
     join(home, '.config', 'orca'),
-    join(home, 'AppData', 'Roaming', 'orca')
+    join(home, 'AppData', 'Roaming', 'orca'),
+    ...['Library/Application Support', '.config', 'AppData/Roaming'].map((root) =>
+      join(home, root, USER_DATA_FOLDER_NAME)
+    )
   ])
   for (const name of INHERITED_STATE_ENV) {
     const value = process.env[name]

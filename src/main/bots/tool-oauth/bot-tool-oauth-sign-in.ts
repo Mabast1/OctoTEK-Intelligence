@@ -29,6 +29,7 @@ import {
   type BotToolOAuthKey
 } from './bot-tool-oauth'
 import { revokeTokens } from './bot-tool-oauth-revoke'
+import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
 
 /**
  * One sign-in waiting for the browser. The caller that started it owns it: the callback that
@@ -66,7 +67,7 @@ function clientMetadata(redirectUri: string, metadata: AuthorizationServerMetada
       ? 'client_secret_post'
       : undefined
   return {
-    client_name: 'Orca',
+    client_name: PRODUCT_NAME,
     redirect_uris: [redirectUri],
     grant_types: ['authorization_code', 'refresh_token'],
     response_types: ['code'],
