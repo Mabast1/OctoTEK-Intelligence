@@ -175,6 +175,10 @@ jobs:
         run: |
           set -euo pipefail
           export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
+          # One draft up front, or the zip and dmg uploads race and each create their own release.
+          gh release view "v${{ steps.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "v${{ steps.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" \
+              --draft --title "OctoTEK ${{ steps.version.outputs.version }}" --notes "Building"
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --mac zip dmg --arm64 --publish always -c.publish.releaseType=draft
           codesign --verify --deep --strict dist/mac-arm64/OctoTEK.app
