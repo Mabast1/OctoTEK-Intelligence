@@ -83,7 +83,7 @@ function brandCatalogValue(value: unknown, language: string, key: string): unkno
 }
 
 /** GitHub owner/repo whose releases feed this build's updater, so upstream Orca builds never install over it. */
-export const RELEASE_REPOSITORY = 'Mabast1/orca'
+export const RELEASE_REPOSITORY = 'Mabast1/OctoTEK-Intelligence'
 export const RELEASE_REPOSITORY_URL = `https://github.com/${RELEASE_REPOSITORY}`
 /** Past and planned names of the release repo; GitHub's rename redirect lands on any of them. */
 export const RELEASE_REPOSITORY_NAMES: readonly string[] = [
