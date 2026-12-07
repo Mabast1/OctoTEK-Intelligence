@@ -2,8 +2,9 @@ import { useEffect, useRef } from 'react'
 import { toast } from 'sonner'
 import { createSharedChunkLoad, type ChunkRequest } from '@/app-shell/startup/shared-chunk-load'
 import type { StarNagToast } from './StarNagToast'
+import { RELEASE_REPOSITORY_URL } from '../../../../shared/branding/product-brand'
 
-const ORCA_REPO_URL = 'https://github.com/stablyai/orca'
+const ORCA_REPO_URL = RELEASE_REPOSITORY_URL
 
 // Why load before issuing: the toaster sizes a toast from its first render, and a Suspense fallback
 // measures 0px, which drops the hovered card below its anchor and makes it flicker.

@@ -1,8 +1,9 @@
 import { Suspense, useEffect, useState } from 'react'
 import { lazyWithRetry } from '@/app-shell/startup/lazy-with-retry'
 import type { StarNagMode } from './StarNagCardBody'
+import { RELEASE_REPOSITORY_URL } from '../../../../shared/branding/product-brand'
 
-const ORCA_REPO_URL = 'https://github.com/stablyai/orca'
+const ORCA_REPO_URL = RELEASE_REPOSITORY_URL
 
 const LazyStarNagCardBody = lazyWithRetry(
   () => import('./StarNagCardBody').then((module) => ({ default: module.StarNagCardBody })),
