@@ -283,11 +283,12 @@ jobs:
             pnpm-lock.yaml
             mobile/pnpm-lock.yaml
 
+      # The Intel host would otherwise skip the arm64 native packages the app ships.
       - name: Install dependencies
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
-            pnpm install --frozen-lockfile && pnpm -C mobile install --frozen-lockfile && exit 0
+            pnpm install --frozen-lockfile --cpu=current,x64,arm64 && pnpm -C mobile install --frozen-lockfile && exit 0
             echo "Install attempt $attempt failed; retrying in 30s"
             sleep 30
           done
