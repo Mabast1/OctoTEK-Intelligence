@@ -7,6 +7,7 @@ import {
 import { compareVersions } from './releases/updater-fallback'
 import { updateInfoDaemonProtocolError } from './releases/updater-daemon-protocol-hold'
 import { fetchChangelog } from './releases/updater-changelog'
+import { upstreamVersionOf } from '../../shared/branding/upstream-version'
 import { getUnsupportedSystemUpdate } from './releases/updater-system-requirement'
 import type { UpdaterHandlerContext } from './updater-handler-context'
 import { recordUpdaterLifecycle } from './updater-lifecycle-diagnostics'
@@ -145,10 +146,13 @@ export function registerAutoUpdaterHandlers({
     markUpdateAvailableEventPending(attemptId)
     void (async () => {
       try {
+        // orca.dev's changelog lists upstream versions; a fork-only build has no new upstream highlight.
+        const incomingUpstream = upstreamVersionOf(info.version)
+        const localUpstream = upstreamVersionOf(app.getVersion())
         const changelog =
-          isLocalBuildCheck() || isPinnedBuildCheck()
+          isLocalBuildCheck() || isPinnedBuildCheck() || incomingUpstream === localUpstream
             ? null
-            : await fetchChangelog(info.version, app.getVersion()).catch(() => null)
+            : await fetchChangelog(incomingUpstream, localUpstream).catch(() => null)
 
         if (!isActiveUpdateCheckAttempt(attemptId)) {
           return
