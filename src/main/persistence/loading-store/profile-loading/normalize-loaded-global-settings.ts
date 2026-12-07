@@ -23,6 +23,7 @@ import {
   normalizeLoadedWorkspaceDirSetting,
   stripRetiredGlobalSettings
 } from '../../applying-settings/terminal-settings-migrations'
+import { migrateUpstreamDefaultWorkspaceDir } from '../../../branding/upstream-workspace-dir-migration'
 import { readLegacySidekickFlag } from '../../applying-settings/onboarding-normalization'
 import { normalizeDefaultTuiAgent } from '../../../../shared/agent-launch/catalog/tui-agent-selection'
 import { normalizeMachineName } from '../../../../shared/remote-runtime/host-metadata/machine-name'
@@ -99,8 +100,11 @@ export function normalizeLoadedGlobalSettings(
   return {
     ...defaults.settings,
     // Legacy stored booleans cannot distinguish opt-in from the old default; retain explicit true.
-    ...normalizeLoadedWorkspaceDirSetting(
-      stripRetiredGlobalSettings(parsed.settings),
+    ...migrateUpstreamDefaultWorkspaceDir(
+      normalizeLoadedWorkspaceDirSetting(
+        stripRetiredGlobalSettings(parsed.settings),
+        defaults.settings
+      ),
       defaults.settings
     ),
     defaultTuiAgent: normalizeDefaultTuiAgent(parsed.settings?.defaultTuiAgent),
