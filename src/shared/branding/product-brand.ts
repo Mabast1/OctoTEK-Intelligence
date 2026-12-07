@@ -9,6 +9,8 @@ export const USER_DATA_FOLDER_NAME = PRODUCT_NAME
 
 // Nested helper bundles keep their upstream names on disk, so copy naming them must match.
 const UPSTREAM_NAME = /\bOrca\b(?! (?:Computer Use|Menu Bar|Agents)\b)/g
+// All-caps wordmarks such as the start screen title keep OctoTEK's own casing; ORCA_* env names stay intact.
+const UPSTREAM_WORDMARK = /\bORCA\b/g
 
 // Upstream "bots" are shown as colleagues; {{bot}}-style placeholders stay intact.
 const BOT_WORD = /(?<!\{\{)\b([Bb])ot(s?)\b(?!\}\})/g
@@ -26,12 +28,20 @@ export type BrandCopyContext = {
 // Upstream unit tests assert upstream copy; branding only real runs keeps them passing across merges.
 const BRANDING_ENABLED = typeof process === 'undefined' || !process.env.VITEST
 
+/** Visible folder in the home directory for new workspaces and projects (upstream: ~/orca). */
+export const HOME_FOLDER_NAME = BRANDING_ENABLED ? PRODUCT_NAME : 'orca'
+/** Upstream's home folder, so settings that still point at its untouched default can move over. */
+export const UPSTREAM_HOME_FOLDER_NAME = 'orca'
+
 /** Rewrites upstream naming in display copy; leaves `orca` commands, paths and schemes alone. */
 export function brandProductCopy(text: string, context: BrandCopyContext): string {
   if (!BRANDING_ENABLED) {
     return text
   }
-  const branded = text.includes('Orca') ? text.replace(UPSTREAM_NAME, PRODUCT_NAME) : text
+  const renamed = text.includes('Orca') ? text.replace(UPSTREAM_NAME, PRODUCT_NAME) : text
+  const branded = renamed.includes('ORCA')
+    ? renamed.replace(UPSTREAM_WORDMARK, PRODUCT_NAME)
+    : renamed
   if (!context.english || !/[Bb]ot/.test(branded) || isThirdPartyBotKey(context.key)) {
     return branded
   }
