@@ -1,8 +1,9 @@
 name: OctoTEK release
 
 # Nightly: merge upstream Orca into this fork's changes, build the Apple silicon app (signed with the
-# fork's own key) and the Windows x64 installer (unsigned), and publish one release that OctoTEK's
-# updater installs on both. Upstream workflows stay off here.
+# fork's own key) and the Windows x64 installer (unsigned) into one release. Each platform publishes
+# the release as soon as its own build is uploaded, so a stuck or failed Mac or Windows build never
+# holds back the other. Upstream workflows stay off here.
 
 on:
   schedule:
@@ -21,9 +22,7 @@ permissions:
   contents: write
   actions: write
 
-concurrency:
-  group: octotek-release
-  cancel-in-progress: false
+# Per-job concurrency instead: a Mac runner shortage must not queue the next Windows build behind it.
 
 env:
   UPSTREAM_REPO: https://github.com/stablyai/orca.git
@@ -31,8 +30,12 @@ env:
 
 jobs:
   prepare:
-    if: github.repository == 'Mabast1/orca'
+    # Owner, not repo name, so the check survives renaming the repository.
+    if: github.repository_owner == 'Mabast1'
     runs-on: ubuntu-latest
+    concurrency:
+      group: octotek-release-prepare
+      cancel-in-progress: false
     timeout-minutes: 20
     outputs:
       build: ${{ steps.changed.outputs.build }}
@@ -119,6 +122,9 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
     runs-on: macos-15
+    concurrency:
+      group: octotek-release-mac
+      cancel-in-progress: false
     timeout-minutes: 240
     env:
       VERSION: ${{ needs.prepare.outputs.version }}
@@ -219,6 +225,14 @@ jobs:
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           gh release upload "v$VERSION" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
 
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ needs.prepare.outputs.key }}
+          UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+          PLATFORM: Mac
+        run: .github/scripts/octotek-publish-release.sh
+
       - name: Remove the signing keychain
         if: always()
         run: |
@@ -230,6 +244,9 @@ jobs:
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
     runs-on: windows-2022
+    concurrency:
+      group: octotek-release-windows
+      cancel-in-progress: false
     timeout-minutes: 180
     defaults:
       run:
@@ -303,27 +320,10 @@ jobs:
           gh release upload "v$VERSION" dist/orca-windows-setup.exe dist/orca-windows-setup.exe.blockmap \
             dist/latest.yml --repo "$GITHUB_REPOSITORY" --clobber
 
-  # A Windows failure still ships the Mac update; Windows installs then keep their version until the next build.
-  publish:
-    needs: [prepare, mac, windows]
-    if: always() && needs.prepare.outputs.build == 'true' && needs.mac.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - name: Publish release
+      - name: Publish the release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ needs.prepare.outputs.version }}
           KEY: ${{ needs.prepare.outputs.key }}
           UPSTREAM: ${{ needs.prepare.outputs.upstream }}
-          WINDOWS: ${{ needs.windows.result }}
-        run: |
-          set -euo pipefail
-          if [ "$WINDOWS" != "success" ]; then
-            echo "::warning::The Windows build did not finish ($WINDOWS); publishing the Mac update only."
-          fi
-          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest \
-            --title "OctoTEK $VERSION" \
-            --notes "OctoTEK build of upstream Orca https://github.com/stablyai/orca/commit/$UPSTREAM
-
-          Build key: $KEY"
+          PLATFORM: Windows
+        run: .github/scripts/octotek-publish-release.sh
