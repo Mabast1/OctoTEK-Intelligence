@@ -240,6 +240,131 @@ jobs:
             security delete-keychain "$OCTOTEK_KEYCHAIN" || true
           fi
 
+  # GitHub's Apple silicon runners sometimes go unassigned for hours; build the same arm64 app on Intel then.
+  mac-intel:
+    needs: [prepare, mac]
+    if: ${{ !cancelled() && needs.prepare.outputs.build == 'true' && needs.mac.result != 'success' && needs.mac.result != 'skipped' }}
+    runs-on: macos-15-intel
+    concurrency:
+      group: octotek-release-mac-intel
+      cancel-in-progress: false
+    timeout-minutes: 240
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge upstream Orca
+        env:
+          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          git config user.name "OctoTEK release"
+          git config user.email "16745236+Mabast1@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM_REPO" "$UPSTREAM_SHA"
+          git merge --no-edit "$UPSTREAM_SHA"
+
+      - name: Setup pnpm
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && pnpm -C mobile install --frozen-lockfile && exit 0
+            echo "Install attempt $attempt failed; retrying in 30s"
+            sleep 30
+          done
+          exit 1
+
+      - name: Import the signing key
+        env:
+          P12_BASE64: ${{ secrets.OCTOTEK_SIGNING_P12 }}
+          P12_PASSWORD: ${{ secrets.OCTOTEK_SIGNING_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -z "$P12_BASE64" ] || [ -z "$P12_PASSWORD" ]; then
+            echo "::error::Add the OCTOTEK_SIGNING_P12 and OCTOTEK_SIGNING_PASSWORD repository secrets first."
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/octotek-signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          printf '%s' "$P12_BASE64" | base64 --decode >"$RUNNER_TEMP/signing.p12"
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 21600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$P12_PASSWORD" \
+            -T /usr/bin/codesign -T /usr/bin/security
+          rm -f "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$keychain_password" "$keychain" >/dev/null
+          # shellcheck disable=SC2046
+          security list-keychains -d user -s "$keychain" $(security list-keychains -d user | tr -d '"')
+          # A self-signed identity only counts for codesign once trusted for code signing.
+          security find-certificate -c "$SIGNING_IDENTITY" -p "$keychain" >"$RUNNER_TEMP/signing.pem"
+          sudo security add-trusted-cert -d -r trustRoot -p codeSign \
+            -k /Library/Keychains/System.keychain "$RUNNER_TEMP/signing.pem"
+          security find-identity -v -p codesigning "$keychain" | grep -F "$SIGNING_IDENTITY"
+          echo "OCTOTEK_KEYCHAIN=$keychain" >>"$GITHUB_ENV"
+
+      - name: Build app
+        env:
+          NODE_OPTIONS: --max-old-space-size=4096
+        run: |
+          set -euo pipefail
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          pnpm run build:desktop:assets
+          pnpm run build:native
+          pnpm run ensure:electron-runtime
+
+      - name: Package and upload to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_NAME: ${{ env.SIGNING_IDENTITY }}
+          ORCA_LOCAL_BUILD_VERSION: ${{ env.VERSION }}
+          # The draft can be older than the publisher's two-hour guard by the time packaging finishes.
+          EP_GH_IGNORE_TIME: 'true'
+          # An Intel host can't boot the arm64 terminal host, so skip that CI-only check here.
+          CI: 'false'
+        run: |
+          set -euo pipefail
+          export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --mac zip dmg --arm64 --publish always -c.publish.releaseType=draft
+          codesign --verify --deep --strict dist/mac-arm64/OctoTEK.app
+          node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
+          gh release upload "v$VERSION" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          KEY: ${{ needs.prepare.outputs.key }}
+          UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+          PLATFORM: Mac (Intel runner)
+        run: .github/scripts/octotek-publish-release.sh
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          if [ -n "${OCTOTEK_KEYCHAIN:-}" ]; then
+            security delete-keychain "$OCTOTEK_KEYCHAIN" || true
+          fi
+
   windows:
     needs: prepare
     if: needs.prepare.outputs.build == 'true'
