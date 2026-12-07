@@ -3,13 +3,19 @@ import { normalizeTagToVersion } from '../../../shared/updater/release-channel'
 import { compareVersions, isValidVersion } from './updater-fallback'
 import { raceWithAbort, type DatedReleaseTag } from './updater-release-delay'
 import { FETCH_TIMEOUT_MS } from './updater-release-readiness'
-import { RELEASE_REPOSITORY_URL } from '../../../shared/branding/product-brand'
+import {
+  RELEASE_REPOSITORY_NAMES,
+  RELEASE_REPOSITORY_URL
+} from '../../../shared/branding/product-brand'
 import { escapeRegex } from '../../../shared/text/regex-escaping'
 
 const ATOM_FEED_URL = `${RELEASE_REPOSITORY_URL}/releases.atom`
 // Atom includes stable and prerelease tags without channel filtering.
 const ENTRY_RE = /<entry>([\s\S]*?)<\/entry>/g
-const TAG_HREF_RE = new RegExp(`href="${escapeRegex(RELEASE_REPOSITORY_URL)}/releases/tag/([^"]+)"`)
+const TAG_HREF_RE = new RegExp(
+  `href="https://github\\.com/(?:${RELEASE_REPOSITORY_NAMES.map(escapeRegex).join('|')})/releases/tag/([^"]+)"`,
+  'i'
+)
 const ENTRY_UPDATED_RE = /<updated>([^<]+)<\/updated>/
 // Why: the feed is ~3 MB uncompressed and GitHub can take seconds to render it, so a total 5 s
 // deadline failed slow links mid-body (#55015). Only a body stall fails fast; retries and the
