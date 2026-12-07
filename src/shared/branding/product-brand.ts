@@ -85,3 +85,6 @@ function brandCatalogValue(value: unknown, language: string, key: string): unkno
 /** GitHub owner/repo whose releases feed this build's updater, so upstream Orca builds never install over it. */
 export const RELEASE_REPOSITORY = 'Mabast1/orca'
 export const RELEASE_REPOSITORY_URL = `https://github.com/${RELEASE_REPOSITORY}`
+
+/** OctoTEK ships several builds a day and gets no orca.dev update nudges, so it polls its feed every 30 minutes instead of daily. */
+export const UPDATE_CHECK_INTERVAL_MS = BRANDING_ENABLED ? 30 * 60 * 1000 : 24 * 60 * 60 * 1000
