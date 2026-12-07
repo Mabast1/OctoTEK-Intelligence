@@ -8,10 +8,15 @@ import {
 } from './updater-release-readiness'
 import { raceWithAbort } from './updater-release-delay'
 import { isHeldForDaemonProtocol } from './updater-daemon-protocol-hold'
-import { RELEASE_REPOSITORY, RELEASE_REPOSITORY_URL } from '../../../shared/branding/product-brand'
+import {
+  RELEASE_REPOSITORY_NAMES,
+  RELEASE_REPOSITORY_URL
+} from '../../../shared/branding/product-brand'
 
 const LATEST_RELEASE_URL = `${RELEASE_REPOSITORY_URL}/releases/latest`
-const RELEASE_TAG_PATH = `/${RELEASE_REPOSITORY}/releases/tag/`
+const RELEASE_TAG_PATHS = RELEASE_REPOSITORY_NAMES.map((name) =>
+  `/${name}/releases/tag/`.toLowerCase()
+)
 let inFlightLatestReleaseTag: Promise<string | null> | null = null
 
 async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string | null> {
@@ -30,9 +35,10 @@ async function resolveLatestStableTagName(signal?: AbortSignal): Promise<string 
         return null
       }
       const target = new URL(response.redirectUrl, LATEST_RELEASE_URL)
-      const encodedTag = target.pathname.startsWith(RELEASE_TAG_PATH)
-        ? target.pathname.slice(RELEASE_TAG_PATH.length)
-        : ''
+      const tagPath = RELEASE_TAG_PATHS.find((path) =>
+        target.pathname.toLowerCase().startsWith(path)
+      )
+      const encodedTag = tagPath ? target.pathname.slice(tagPath.length) : ''
       if (target.origin !== 'https://github.com' || !encodedTag || encodedTag.includes('/')) {
         return null
       }
