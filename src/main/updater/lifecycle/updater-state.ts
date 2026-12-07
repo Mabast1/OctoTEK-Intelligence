@@ -11,8 +11,9 @@ import type { ReleaseChannel } from '../../../shared/updater/release-channel'
 import type { AutomaticUpdateMode } from '../../../shared/updater/automatic-update-mode'
 import type { PrimaryEventSuppression, UpdateCheckVariant } from './updater-types'
 import type { TeamUpdateApproval, TeamUpdatePolicy } from '../releases/updater-release-policy'
+import { UPDATE_CHECK_INTERVAL_MS } from '../../../shared/branding/product-brand'
 
-export const AUTO_UPDATE_CHECK_INTERVAL_MS = 24 * 60 * 60 * 1000
+export const AUTO_UPDATE_CHECK_INTERVAL_MS = UPDATE_CHECK_INTERVAL_MS
 export const AUTO_UPDATE_RETRY_INTERVAL_MS = 60 * 60 * 1000
 export const TEAM_POLICY_CHECK_RETRY_MS = 15_000
 // #7576: back off persistent feed failures up to this cap; completed checks reset the cadence.

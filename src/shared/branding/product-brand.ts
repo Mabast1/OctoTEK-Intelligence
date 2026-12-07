@@ -26,6 +26,9 @@ export type BrandCopyContext = {
 // Upstream unit tests assert upstream copy; branding only real runs keeps them passing across merges.
 const BRANDING_ENABLED = typeof process === 'undefined' || !process.env.VITEST
 
+/** OctoTEK ships several builds a day and gets no orca.dev update nudges, so it polls its feed every 30 minutes instead of daily. */
+export const UPDATE_CHECK_INTERVAL_MS = BRANDING_ENABLED ? 30 * 60 * 1000 : 24 * 60 * 60 * 1000
+
 /** Rewrites upstream naming in display copy; leaves `orca` commands, paths and schemes alone. */
 export function brandProductCopy(text: string, context: BrandCopyContext): string {
   if (!BRANDING_ENABLED) {
