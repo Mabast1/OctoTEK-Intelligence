@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it } from 'vitest'
+import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
 import { resolveWindowsUpdateInstallDirectory } from './windows-update-install-directory'
 
 const roots: string[] = []
@@ -10,7 +11,7 @@ function installLayout(directory: string): string {
   mkdirSync(join(directory, 'locales'), { recursive: true })
   mkdirSync(join(directory, 'resources'), { recursive: true })
   writeFileSync(join(directory, 'Orca.exe'), '')
-  writeFileSync(join(directory, 'Uninstall Orca.exe'), '')
+  writeFileSync(join(directory, `Uninstall ${PRODUCT_NAME}.exe`), '')
   return directory
 }
 

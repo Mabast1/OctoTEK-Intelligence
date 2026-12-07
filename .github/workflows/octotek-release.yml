@@ -1,7 +1,8 @@
 name: OctoTEK release
 
-# Nightly: merge upstream Orca into this fork's changes, build the Apple silicon app, sign it with the
-# fork's own key and publish a release that OctoTEK's updater installs. Upstream workflows stay off here.
+# Nightly: merge upstream Orca into this fork's changes, build the Apple silicon app (signed with the
+# fork's own key) and the Windows x64 installer (unsigned), and publish one release that OctoTEK's
+# updater installs on both. Upstream workflows stay off here.
 
 on:
   schedule:
@@ -29,10 +30,15 @@ env:
   SIGNING_IDENTITY: OctoTEK Code Signing
 
 jobs:
-  release:
+  prepare:
     if: github.repository == 'Mabast1/orca'
-    runs-on: macos-15
-    timeout-minutes: 240
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    outputs:
+      build: ${{ steps.changed.outputs.build }}
+      key: ${{ steps.merge.outputs.key }}
+      upstream: ${{ steps.merge.outputs.upstream }}
+      version: ${{ steps.version.outputs.version }}
     steps:
       # Upstream's own CI targets Stably's runners and secrets; in this fork it would only queue and fail.
       - name: Keep only this workflow enabled
@@ -85,14 +91,60 @@ jobs:
             echo "build=true" >>"$GITHUB_OUTPUT"
           fi
 
-      - name: Setup pnpm
+      - name: Compute the release version
         if: steps.changed.outputs.build == 'true'
+        id: version
+        run: |
+          set -euo pipefail
+          base="$(node -p "require('./package.json').version")"
+          IFS=. read -r major minor patch <<<"${base%%-*}"
+          # Upstream's patch times 1000 keeps every fork build above the upstream version it carries.
+          version="$major.$minor.$((patch * 1000 + GITHUB_RUN_NUMBER % 1000))"
+          echo "version=$version" >>"$GITHUB_OUTPUT"
+          echo "Building OctoTEK $version"
+
+      # One draft up front, or the Mac and Windows uploads race and each create their own release.
+      - name: Create the draft release
+        if: steps.changed.outputs.build == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          set -euo pipefail
+          gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
+            gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+              --draft --title "OctoTEK $VERSION" --notes "Building"
+
+  mac:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: macos-15
+    timeout-minutes: 240
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge upstream Orca
+        env:
+          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          git config user.name "OctoTEK release"
+          git config user.email "16745236+Mabast1@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM_REPO" "$UPSTREAM_SHA"
+          git merge --no-edit "$UPSTREAM_SHA"
+
+      - name: Setup pnpm
         uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
         with:
           install: false
 
       - name: Setup Node.js
-        if: steps.changed.outputs.build == 'true'
         uses: actions/setup-node@v6
         with:
           node-version-file: package.json
@@ -103,7 +155,6 @@ jobs:
             mobile/pnpm-lock.yaml
 
       - name: Install dependencies
-        if: steps.changed.outputs.build == 'true'
         run: |
           set -euo pipefail
           for attempt in 1 2 3; do
@@ -114,7 +165,6 @@ jobs:
           exit 1
 
       - name: Import the signing key
-        if: steps.changed.outputs.build == 'true'
         env:
           P12_BASE64: ${{ secrets.OCTOTEK_SIGNING_P12 }}
           P12_PASSWORD: ${{ secrets.OCTOTEK_SIGNING_PASSWORD }}
@@ -143,20 +193,7 @@ jobs:
           security find-identity -v -p codesigning "$keychain" | grep -F "$SIGNING_IDENTITY"
           echo "OCTOTEK_KEYCHAIN=$keychain" >>"$GITHUB_ENV"
 
-      - name: Compute the release version
-        if: steps.changed.outputs.build == 'true'
-        id: version
-        run: |
-          set -euo pipefail
-          base="$(node -p "require('./package.json').version")"
-          IFS=. read -r major minor patch <<<"${base%%-*}"
-          # Upstream's patch times 1000 keeps every fork build above the upstream version it carries.
-          version="$major.$minor.$((patch * 1000 + GITHUB_RUN_NUMBER % 1000))"
-          echo "version=$version" >>"$GITHUB_OUTPUT"
-          echo "Building OctoTEK $version"
-
       - name: Build app
-        if: steps.changed.outputs.build == 'true'
         env:
           NODE_OPTIONS: --max-old-space-size=4096
         run: |
@@ -166,40 +203,21 @@ jobs:
           pnpm run build:native
           pnpm run ensure:electron-runtime
 
-      - name: Package and upload draft release
-        if: steps.changed.outputs.build == 'true'
+      - name: Package and upload to the draft release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_NAME: ${{ env.SIGNING_IDENTITY }}
-          ORCA_LOCAL_BUILD_VERSION: ${{ steps.version.outputs.version }}
+          ORCA_LOCAL_BUILD_VERSION: ${{ env.VERSION }}
+          # The draft can be older than the publisher's two-hour guard by the time packaging finishes.
+          EP_GH_IGNORE_TIME: 'true'
         run: |
           set -euo pipefail
           export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
-          # One draft up front, or the zip and dmg uploads race and each create their own release.
-          gh release view "v${{ steps.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
-            gh release create "v${{ steps.version.outputs.version }}" --repo "$GITHUB_REPOSITORY" \
-              --draft --title "OctoTEK ${{ steps.version.outputs.version }}" --notes "Building"
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --mac zip dmg --arm64 --publish always -c.publish.releaseType=draft
           codesign --verify --deep --strict dist/mac-arm64/OctoTEK.app
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
-          gh release upload "v${{ steps.version.outputs.version }}" dist/*-mac.yml \
-            --repo "$GITHUB_REPOSITORY" --clobber
-
-      - name: Publish release
-        if: steps.changed.outputs.build == 'true'
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          VERSION: ${{ steps.version.outputs.version }}
-          KEY: ${{ steps.merge.outputs.key }}
-          UPSTREAM: ${{ steps.merge.outputs.upstream }}
-        run: |
-          set -euo pipefail
-          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest \
-            --title "OctoTEK $VERSION" \
-            --notes "OctoTEK build of upstream Orca https://github.com/stablyai/orca/commit/$UPSTREAM
-
-          Build key: $KEY"
+          gh release upload "v$VERSION" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Remove the signing keychain
         if: always()
@@ -207,3 +225,105 @@ jobs:
           if [ -n "${OCTOTEK_KEYCHAIN:-}" ]; then
             security delete-keychain "$OCTOTEK_KEYCHAIN" || true
           fi
+
+  windows:
+    needs: prepare
+    if: needs.prepare.outputs.build == 'true'
+    runs-on: windows-2022
+    timeout-minutes: 180
+    defaults:
+      run:
+        shell: bash
+    env:
+      VERSION: ${{ needs.prepare.outputs.version }}
+      NODE_OPTIONS: --max-old-space-size=4096
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Merge upstream Orca
+        env:
+          UPSTREAM_SHA: ${{ needs.prepare.outputs.upstream }}
+        run: |
+          set -euo pipefail
+          git config user.name "OctoTEK release"
+          git config user.email "16745236+Mabast1@users.noreply.github.com"
+          git fetch --no-tags "$UPSTREAM_REPO" "$UPSTREAM_SHA"
+          git merge --no-edit "$UPSTREAM_SHA"
+
+      - name: Setup pnpm
+        uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && pnpm -C mobile install --frozen-lockfile && exit 0
+            echo "Install attempt $attempt failed; retrying in 30s"
+            sleep 30
+          done
+          exit 1
+
+      - name: Build app
+        run: pnpm build:release
+
+      - name: Package and upload to the draft release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ORCA_LOCAL_BUILD_VERSION: ${{ env.VERSION }}
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+          EP_GH_IGNORE_TIME: 'true'
+        run: |
+          set -euo pipefail
+          export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --win nsis --x64 --publish always -c.publish.releaseType=draft
+          for required in orca-windows-setup.exe orca-windows-setup.exe.blockmap latest.yml; do
+            if [ ! -s "dist/$required" ]; then
+              echo "::error::Missing or empty Windows artifact: $required"
+              exit 1
+            fi
+          done
+          gh release upload "v$VERSION" dist/orca-windows-setup.exe dist/orca-windows-setup.exe.blockmap \
+            dist/latest.yml --repo "$GITHUB_REPOSITORY" --clobber
+
+  # A Windows failure still ships the Mac update; Windows installs then keep their version until the next build.
+  publish:
+    needs: [prepare, mac, windows]
+    if: always() && needs.prepare.outputs.build == 'true' && needs.mac.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VERSION: ${{ needs.prepare.outputs.version }}
+          KEY: ${{ needs.prepare.outputs.key }}
+          UPSTREAM: ${{ needs.prepare.outputs.upstream }}
+          WINDOWS: ${{ needs.windows.result }}
+        run: |
+          set -euo pipefail
+          if [ "$WINDOWS" != "success" ]; then
+            echo "::warning::The Windows build did not finish ($WINDOWS); publishing the Mac update only."
+          fi
+          gh release edit "v$VERSION" --repo "$GITHUB_REPOSITORY" --draft=false --latest \
+            --title "OctoTEK $VERSION" \
+            --notes "OctoTEK build of upstream Orca https://github.com/stablyai/orca/commit/$UPSTREAM
+
+          Build key: $KEY"
