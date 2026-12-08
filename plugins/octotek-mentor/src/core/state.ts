@@ -2,6 +2,7 @@ import { conceptById } from './concepts'
 import type { NewConcept } from './lesson-build'
 import { masteryOf, stageOf, type Stage } from './mastery'
 import { dueCards, isCorrect, nextDue, schedule } from './srs'
+import { normalizeTutor } from './tutor'
 import type { Card, ConceptStat, Grade, Lesson, LessonStatus, Level, MentorState } from './types'
 
 export const MAX_LESSONS = 200
@@ -16,6 +17,8 @@ export function emptyState(): MentorState {
     concepts: {},
     days: {},
     pausedUntil: null,
+    pausedIndefinitely: false,
+    tutor: {},
     lastError: null
   }
 }
@@ -37,6 +40,8 @@ export function normalizeState(raw: unknown): MentorState {
     concepts: typeof value.concepts === 'object' && value.concepts !== null ? value.concepts : {},
     days: typeof value.days === 'object' && value.days !== null ? value.days : {},
     pausedUntil: typeof value.pausedUntil === 'number' ? value.pausedUntil : null,
+    pausedIndefinitely: value.pausedIndefinitely === true,
+    tutor: normalizeTutor(value.tutor),
     lastError: value.lastError ?? null
   }
 }
@@ -47,14 +52,14 @@ export function dayKey(now: number): string {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 }
 
-function bumpDay(
+export function bumpDay(
   days: MentorState['days'],
   now: number,
-  field: 'lessons' | 'reviews'
+  field: 'lessons' | 'reviews' | 'ai'
 ): MentorState['days'] {
   const key = dayKey(now)
   const current = days[key] ?? { lessons: 0, reviews: 0 }
-  const next = { ...days, [key]: { ...current, [field]: current[field] + 1 } }
+  const next = { ...days, [key]: { ...current, [field]: (current[field] ?? 0) + 1 } }
   const keys = Object.keys(next).sort()
   for (const old of keys.slice(0, Math.max(0, keys.length - MAX_DAYS))) {
     delete next[old]

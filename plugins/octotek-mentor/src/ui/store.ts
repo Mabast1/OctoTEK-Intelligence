@@ -1,9 +1,10 @@
 // Panel view state and the requests that fill it.
 import { atom, plugin, read, set } from 'orca'
-import type { Card as ReviewCard } from '../core/types'
+import type { Card as ReviewCard, Lesson, TutorAction } from '../core/types'
 import type { ConceptRow } from '../core/state'
 import type { Stage } from '../core/mastery'
-import type { MentorView, ReviewView } from '../protocol'
+import type { PauseMode } from '../core/limits'
+import type { ConceptPage, MentorView, ReviewView } from '../protocol'
 
 export type TabId = 'lessons' | 'review' | 'concepts' | 'progress'
 
@@ -15,10 +16,17 @@ export const revealed = atom<Record<string, boolean>>({})
 export const answerShown = atom(false)
 export const questions = atom<Record<string, string>>({})
 export const asking = atom<string | null>(null)
-export const selectedConcept = atom<string | null>(null)
+export const selectedConcept = atom<string | null>('concept', null, { persist: 'plugin' })
 export const notice = atom<string | null>(null)
 export const apiKeyDraft = atom('')
 export const loadError = atom<string | null>(null)
+export const pauseMenuOpen = atom(false)
+export const conceptPage = atom<ConceptPage | null>(null)
+export const tutorDraft = atom('')
+export const tutorBusy = atom<TutorAction | null>(null)
+export const tutorError = atom<string | null>(null)
+/** A lesson opened from a concept page; the Lessons tab shows it alone until closed. */
+export const focusedLesson = atom<Lesson | null>(null)
 
 export const STAGE_TONE: Record<Stage, 'accent' | 'warning' | 'neutral' | 'success'> = {
   new: 'accent',
@@ -61,6 +69,10 @@ export async function refresh(): Promise<void> {
     set(loadError, null)
     if (read(tab) === 'concepts') {
       await loadConcepts()
+      const open = read(selectedConcept)
+      if (open && !read(tutorBusy)) {
+        set(conceptPage, await plugin.request('mentor.conceptPage', { conceptId: open }))
+      }
     }
   } catch (error) {
     set(loadError, message(error))
@@ -95,4 +107,81 @@ export function selectTab(next: string): void {
   if (next === 'review') {
     set(answerShown, false)
   }
+}
+
+const PAUSE_NOTICE: Record<PauseMode, string> = {
+  hour: 'Paused for an hour. No AI requests until then; reviews and past lessons still work.',
+  tomorrow:
+    'Paused until midnight. No AI requests until then; reviews and past lessons still work.',
+  indefinite:
+    'Paused until you turn it back on. No AI requests and agent turns are not read; reviews and past lessons still work.',
+  resume: 'Mentor is on again.'
+}
+
+export async function pauseMentor(mode: PauseMode): Promise<void> {
+  set(pauseMenuOpen, false)
+  await run(async () => {
+    await plugin.request('mentor.pause', { mode })
+    await refresh()
+    return PAUSE_NOTICE[mode]
+  })
+}
+
+export async function openConcept(conceptId: string | null): Promise<void> {
+  set(selectedConcept, conceptId)
+  set(conceptPage, null)
+  set(tutorError, null)
+  set(tutorDraft, '')
+  if (conceptId) {
+    await run(async () => {
+      set(conceptPage, await plugin.request('mentor.conceptPage', { conceptId }))
+    })
+  }
+}
+
+export function openLesson(lesson: Lesson): void {
+  set(focusedLesson, lesson)
+  set(revealed, { ...read(revealed), [lesson.id]: true })
+  selectTab('lessons')
+}
+
+async function reloadPage(conceptId: string): Promise<void> {
+  set(conceptPage, await plugin.request('mentor.conceptPage', { conceptId }))
+}
+
+export async function sendTutor(action: TutorAction, text = ''): Promise<void> {
+  const conceptId = read(selectedConcept)
+  if (!conceptId || read(tutorBusy)) {
+    return
+  }
+  set(tutorBusy, action)
+  set(tutorError, null)
+  try {
+    const result = await plugin.request(
+      'mentor.tutor',
+      { conceptId, action, text },
+      { timeoutMs: 120_000 }
+    )
+    if (result.error) {
+      set(tutorError, result.error)
+    } else {
+      set(tutorDraft, '')
+    }
+    await reloadPage(conceptId)
+  } catch (error) {
+    set(tutorError, message(error))
+  } finally {
+    set(tutorBusy, null)
+  }
+}
+
+export async function tutorCall(call: (conceptId: string) => Promise<unknown>): Promise<void> {
+  const conceptId = read(selectedConcept)
+  if (!conceptId) {
+    return
+  }
+  await run(async () => {
+    await call(conceptId)
+    await reloadPage(conceptId)
+  })
 }

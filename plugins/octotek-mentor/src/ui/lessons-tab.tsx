@@ -1,29 +1,12 @@
 // The Lessons tab: status, actions and the lesson list.
-import { Button, Callout, EmptyState, plugin, RelativeTime, Row, Spinner, Stack, Text } from 'orca'
+import { Button, Callout, EmptyState, plugin, read, Row, set, Spinner, Stack, Text } from 'orca'
 import type { MentorView } from '../protocol'
-import { run } from './store'
+import { focusedLesson, run } from './store'
 import { lessonCard } from './lesson-card'
 
 function statusLine(data: MentorView) {
-  if (data.pausedUntil) {
-    return (
-      <Callout tone="neutral" title="Mentor is paused" icon="pause">
-        <Row gap="sm" justify="between">
-          <Text size="sm">
-            Back <RelativeTime at={data.pausedUntil} />
-          </Text>
-          <Button
-            size="sm"
-            variant="outline"
-            onPress={() =>
-              void run(async () => void (await plugin.request('mentor.pause', { minutes: null })))
-            }
-          >
-            Resume now
-          </Button>
-        </Row>
-      </Callout>
-    )
+  if (data.paused) {
+    return null
   }
   if (!data.enabled) {
     return (
@@ -48,6 +31,24 @@ function statusLine(data: MentorView) {
 }
 
 export function lessonsTab(data: MentorView) {
+  const focused = read(focusedLesson)
+  if (focused) {
+    return (
+      <Stack gap="md">
+        <Row>
+          <Button
+            size="sm"
+            variant="ghost"
+            icon="collapse"
+            onPress={() => set(focusedLesson, null)}
+          >
+            All lessons
+          </Button>
+        </Row>
+        {lessonCard(data.lessons.find((l) => l.id === focused.id) ?? focused, data)}
+      </Stack>
+    )
+  }
   const visible = data.lessons
   return (
     <Stack gap="md">
@@ -61,24 +62,13 @@ export function lessonsTab(data: MentorView) {
         <Button
           size="sm"
           icon="zap"
+          disabled={data.paused !== null}
           onPress={() =>
             void run(async () => (await plugin.request('mentor.explainLatest')).message)
           }
         >
           Explain latest change
         </Button>
-        {data.pausedUntil ? null : (
-          <Button
-            size="sm"
-            variant="ghost"
-            icon="pause"
-            onPress={() =>
-              void run(async () => void (await plugin.request('mentor.pause', { minutes: 60 })))
-            }
-          >
-            Pause 1 hour
-          </Button>
-        )}
       </Row>
       {visible.length === 0 ? (
         <EmptyState

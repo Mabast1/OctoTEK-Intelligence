@@ -30,6 +30,7 @@ export function readSettings(raw: Record<string, unknown>): MentorSettings {
     customCommand: pick('customCommand', isString),
     lessonsPerTurn: clamp(pick('lessonsPerTurn', isNumber), 0, 3),
     dailyLessonCap: clamp(pick('dailyLessonCap', isNumber), 0, 50),
+    dailyAiUses: clamp(pick('dailyAiUses', isNumber), 0, 200),
     learningGoals: pick('learningGoals', isString),
     notify: pick('notify', isBoolean),
     gitFallback: pick('gitFallback', isBoolean),

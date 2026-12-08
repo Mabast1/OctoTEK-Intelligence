@@ -6,7 +6,15 @@ import type { ChangedCode } from './core/diff'
 import { pickChanges, rankChanges } from './core/select'
 import { addLesson, lessonsToday, normalizeState, summarize } from './core/state'
 import { DEFAULT_SETTINGS, type MentorSettings, type MentorState } from './core/types'
-import { makeGenerator } from './worker/ai'
+import {
+  aiBlockedReason,
+  applyPause,
+  countAiUse,
+  isPaused,
+  pauseInfo,
+  type PauseMode
+} from './core/limits'
+import { makeGenerator, ProviderError, type Generate } from './worker/ai'
 import { isLocalPath, workingTreeChanges } from './worker/git'
 import { API_KEY_SECRET, registerCommands, registerHandlers, type Mentor } from './worker/handlers'
 import { readSettings } from './worker/settings'
@@ -54,31 +62,54 @@ export default function activate(orca: OrcaWorkerApi): void {
     const summary = summarize(current, (await settings()).level, Date.now())
     const { newLessons, dueCards } = summary
     orca.panels.post('mentor.changed', { busy: busy(), newLessons, dueCards })
-    const paused = current.pausedUntil !== null && current.pausedUntil > Date.now()
+    const pause = pauseInfo(current, Date.now())
     const parts = [
-      paused ? 'paused' : null,
       newLessons ? `${newLessons} new` : null,
       dueCards ? `${dueCards} to review` : null
-    ].filter(Boolean)
-    const tooltip = running
-      ? 'Writing a lesson from the latest agent change…'
-      : 'OctoTEK Mentor: lessons from your agents’ code'
+    ]
+    const counts = parts.filter(Boolean).join(', ')
+    const pausedTip = pause?.indefinite
+      ? 'Paused until you turn it back on: no AI requests, agent turns are not read.'
+      : `Paused until ${new Date(pause?.until ?? 0).toLocaleString()}: no AI requests.`
+    const tooltip = pause
+      ? `${pausedTip} Resume with "Mentor: Resume" or from the Mentor panel.`
+      : running
+        ? 'Writing a lesson from the latest agent change…'
+        : 'OctoTEK Mentor: lessons from your agents’ code'
     void orca.host
       .call('statusBar.update', {
         id: 'mentor',
-        text: parts.length ? `Mentor: ${parts.join(', ')}` : 'Mentor',
-        tone: !paused && (newLessons || dueCards) ? 'accent' : 'neutral',
+        text: pause ? 'Mentor paused' : counts ? `Mentor: ${counts}` : 'Mentor',
+        icon: pause ? 'pause' : 'lightbulb',
+        tone: !pause && counts ? 'accent' : 'neutral',
         tooltip
       })
       .catch(() => undefined)
   }
 
-  function generator(config: MentorSettings) {
-    return makeGenerator(config.provider, {
+  /** Every AI request goes through here: refused while paused or over the daily budget, and
+   *  counted before it runs. The offline library returns null and never counts. */
+  function generator(config: MentorSettings): Generate | null {
+    const base = makeGenerator(config.provider, {
       model: config.model,
       customCommand: config.customCommand,
       apiKey: () => orca.secrets.get(API_KEY_SECRET).catch(() => null)
     })
+    if (!base) {
+      return null
+    }
+    return async (prompt, options) => {
+      let blocked: string | null = null
+      await commit((s) => {
+        const now = Date.now()
+        blocked = aiBlockedReason(s, config.dailyAiUses, now)
+        return blocked ? s : countAiUse(s, now)
+      })
+      if (blocked) {
+        throw new ProviderError(blocked, 'blocked')
+      }
+      return base(prompt, options)
+    }
   }
 
   async function workspacePath(workspaceId: string): Promise<string | null> {
@@ -159,8 +190,7 @@ export default function activate(orca: OrcaWorkerApi): void {
   async function onTurnFinished(turn: FinishedTurn): Promise<void> {
     const config = await settings()
     const current = await load()
-    const paused = current.pausedUntil !== null && current.pausedUntil > Date.now()
-    if (!config.enabled || paused) {
+    if (!config.enabled || isPaused(current, Date.now())) {
       return
     }
     const room = Math.min(
@@ -185,6 +215,9 @@ export default function activate(orca: OrcaWorkerApi): void {
 
   /** Teaches from the newest unfinished turn, or the focused workspace's uncommitted changes. */
   async function explainLatest(): Promise<string> {
+    if (isPaused(await load(), Date.now())) {
+      return 'Mentor is paused. Resume it to get new lessons.'
+    }
     let turn = tracker.takeLatest()
     if (!turn) {
       const context = await orca.host.call('workspace.readContext', {}).catch(() => null)
@@ -208,19 +241,33 @@ export default function activate(orca: OrcaWorkerApi): void {
     return `Writing a lesson about ${best.change.file.split(/[\\/]/).pop()}…`
   }
 
-  async function pause(minutes: number | null): Promise<number | null> {
-    const until = minutes === null ? null : Date.now() + minutes * 60_000
-    await commit((s) => ({ ...s, pausedUntil: until }))
-    return until
+  async function pause(mode: PauseMode) {
+    const next = await commit((s) => applyPause(s, mode, Date.now()))
+    if (isPaused(next, Date.now())) {
+      // Why: a paused Mentor reads nothing, so half-captured turns are dropped, not resumed later.
+      tracker.dispose()
+      queue.length = 0
+    }
+    return pauseInfo(next, Date.now())
   }
 
   const mentor: Mentor = { load, commit, settings, generator, busy, explainLatest, pause }
-  orca.hooks.on('agent.tool.after', (event) => tracker.onToolCall(event))
-  orca.events.on('agent.status.changed', (event) => tracker.onStatus(event))
+  // While paused, agent turns are not even read. `state` is loaded at start, so this stays sync.
+  const reading = () => !(state && isPaused(state, Date.now()))
+  orca.hooks.on('agent.tool.after', (event) => {
+    if (reading()) {
+      tracker.onToolCall(event)
+    }
+  })
+  orca.events.on('agent.status.changed', async (event) => {
+    if (reading()) {
+      await tracker.onStatus(event)
+    }
+  })
   registerHandlers(orca, mentor)
   registerCommands(orca, mentor)
   orca.settings.onDidChange(() => void announce())
-  void announce()
+  void load().then(() => announce())
 }
 
 export function deactivate(): void {

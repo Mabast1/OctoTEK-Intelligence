@@ -15,7 +15,7 @@ const DEFAULT_TIMEOUT = 150_000
 export class ProviderError extends Error {
   constructor(
     message: string,
-    readonly code: 'not-configured' | 'failed' | 'timeout' | 'aborted'
+    readonly code: 'not-configured' | 'failed' | 'timeout' | 'aborted' | 'blocked'
   ) {
     super(message)
     this.name = 'ProviderError'

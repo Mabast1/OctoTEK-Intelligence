@@ -1,3 +1,4 @@
+import { SAMPLE_TRACE } from './concept-visuals'
 import type { LessonDraft } from './lesson-build'
 import type { Snippet } from './types'
 
@@ -30,7 +31,7 @@ export const SAMPLE_SNIPPET: Omit<Snippet, 'id' | 'capturedAt'> = {
 export const SAMPLE_DRAFT: LessonDraft = {
   lesson: {
     title: 'Retrying a request with exponential backoff',
-    concepts: ['async-await', 'try-catch', 'http-fetch', 'custom-errors'],
+    concepts: ['retry-backoff', 'async-await', 'try-catch', 'http-fetch'],
     predict: {
       question:
         'The server answers 404 on the first try. How many requests does `fetchWithRetry` make, and what does it return?',
@@ -76,12 +77,13 @@ export const SAMPLE_DRAFT: LessonDraft = {
     tryIt:
       'Change it so a `429 Too Many Requests` is also retried, and wait for the number of seconds in its `Retry-After` header when there is one.',
     alternatives:
-      'Libraries such as `p-retry` or `ky` give you the same behavior with options for jitter and abort signals; hand-written loops are fine when you need only this.'
+      'Libraries such as `p-retry` or `ky` give you the same behavior with options for jitter and abort signals; hand-written loops are fine when you need only this.',
+    visual: SAMPLE_TRACE
   },
   cards: [
     {
       kind: 'predict',
-      conceptId: 'http-fetch',
+      conceptId: 'retry-backoff',
       prompt: 'The server answers 503 three times in a row. What does `fetchWithRetry(url)` do?',
       answer:
         'It makes three requests, waiting about 200-300 ms then 400-500 ms between them, and then throws "Gave up on … after 3 attempts" with the 503 error as `cause`.'

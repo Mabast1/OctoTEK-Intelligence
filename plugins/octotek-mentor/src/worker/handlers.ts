@@ -1,6 +1,13 @@
 // What the panel and the command palette can ask the worker for.
 import type { OrcaWorkerApi } from 'orca/worker'
 import { conceptById } from '../core/concepts'
+import {
+  aiBlockedReason,
+  aiUsesToday,
+  pauseInfo,
+  type PauseInfo,
+  type PauseMode
+} from '../core/limits'
 import { buildFollowUpPrompt } from '../core/lesson-prompt'
 import { stageOf } from '../core/mastery'
 import { dueCards, nextDue } from '../core/srs'
@@ -17,6 +24,9 @@ import type { MentorSettings, MentorState } from '../core/types'
 import type { MentorView, ReviewView } from '../protocol'
 import type { Generate } from './ai'
 import { sampleLesson } from './teach'
+import { registerTutorHandlers } from './tutor'
+import { appendMessages } from '../core/tutor'
+import { newId } from './settings'
 
 export const API_KEY_SECRET = 'anthropicApiKey'
 
@@ -27,7 +37,7 @@ export type Mentor = {
   generator: (config: MentorSettings) => Generate | null
   busy: () => number
   explainLatest: () => Promise<string>
-  pause: (minutes: number | null) => Promise<number | null>
+  pause: (mode: PauseMode) => Promise<PauseInfo>
 }
 
 function message(error: unknown): string {
@@ -55,7 +65,9 @@ async function view(orca: OrcaWorkerApi, mentor: Mentor, limit: number): Promise
     level: config.level,
     provider: config.provider,
     enabled: config.enabled,
-    pausedUntil: state.pausedUntil !== null && state.pausedUntil > now ? state.pausedUntil : null,
+    paused: pauseInfo(state, now),
+    aiUsesToday: aiUsesToday(state, now),
+    dailyAiUses: config.dailyAiUses,
     busy: mentor.busy(),
     lastError: state.lastError,
     hasApiKey
@@ -91,6 +103,10 @@ export function registerHandlers(orca: OrcaWorkerApi, mentor: Mentor): void {
       return { answer: '' }
     }
     const config = await mentor.settings()
+    const blocked = aiBlockedReason(await mentor.load(), config.dailyAiUses, Date.now())
+    if (blocked) {
+      return { answer: blocked }
+    }
     const generate = mentor.generator(config)
     if (!generate) {
       return {
@@ -101,7 +117,23 @@ export function registerHandlers(orca: OrcaWorkerApi, mentor: Mentor): void {
     try {
       const prompt = buildFollowUpPrompt(lesson, asked, config.level)
       const answer = (await generate(prompt, { signal, timeoutMs: 110_000 })).trim()
-      await mentor.commit((s) => addQa(s, lessonId, asked, answer, Date.now()))
+      const now = Date.now()
+      const conceptId = lesson.concepts[0]
+      await mentor.commit((s) => {
+        const next = addQa(s, lessonId, asked, answer, now)
+        // Why: a follow-up is part of learning its concept, so the concept's tutor sees it too.
+        return conceptId
+          ? appendMessages(next, conceptId, [
+              {
+                id: newId('m'),
+                role: 'learner',
+                text: `About "${lesson.title}": ${asked}`,
+                at: now
+              },
+              { id: newId('m'), role: 'tutor', text: answer, at: now }
+            ])
+          : next
+      })
       return { answer }
     } catch (error) {
       return { answer: `Could not get an answer: ${message(error)}` }
@@ -125,9 +157,7 @@ export function registerHandlers(orca: OrcaWorkerApi, mentor: Mentor): void {
     return { rows: conceptRows(await mentor.load(), config.level) }
   })
   panels.handle('mentor.explainLatest', async () => ({ message: await mentor.explainLatest() }))
-  panels.handle('mentor.pause', async ({ minutes }) => ({
-    pausedUntil: await mentor.pause(minutes)
-  }))
+  panels.handle('mentor.pause', async ({ mode }) => ({ paused: await mentor.pause(mode) }))
   panels.handle('mentor.setApiKey', async ({ key }) => {
     const trimmed = key?.trim() ?? ''
     await (trimmed
@@ -141,22 +171,36 @@ export function registerHandlers(orca: OrcaWorkerApi, mentor: Mentor): void {
     await mentor.commit((s) => addLesson(s, lesson, cards, [], now))
     return { message: 'Added a sample lesson. Agent changes will appear the same way.' }
   })
+  registerTutorHandlers(orca, mentor)
 }
 
 export function registerCommands(orca: OrcaWorkerApi, mentor: Mentor): void {
   orca.commands.register('mentor.explainLatest', async () => mentor.explainLatest())
   orca.commands.register('mentor.pause', async () => {
-    await mentor.pause(60)
-    return 'Mentor is paused for an hour.'
+    await mentor.pause('hour')
+    return 'Mentor is paused for an hour: no AI requests until then.'
+  })
+  orca.commands.register('mentor.pauseUntilTomorrow', async () => {
+    await mentor.pause('tomorrow')
+    return 'Mentor is paused until midnight: no AI requests until then.'
+  })
+  orca.commands.register('mentor.pauseIndefinitely', async () => {
+    await mentor.pause('indefinite')
+    return 'Mentor is paused until you turn it back on (Mentor: Resume). Reviews and past lessons still work.'
   })
   orca.commands.register('mentor.resume', async () => {
-    await mentor.pause(null)
+    await mentor.pause('resume')
     return 'Mentor is on again.'
   })
   orca.commands.register('mentor.summary', async () => {
     const config = await mentor.settings()
-    const s = summarize(await mentor.load(), config.level, Date.now())
+    const state = await mentor.load()
+    const s = summarize(state, config.level, Date.now())
+    const paused = pauseInfo(state, Date.now())
+    const pausedLine = paused
+      ? `Mentor is paused ${paused.indefinite ? 'until you turn it back on' : `until ${new Date(paused.until ?? 0).toLocaleString()}`}; run "Mentor: Resume" to turn it on. `
+      : ''
     const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
-    return `${plural(s.newLessons, 'new lesson')}, ${plural(s.dueCards, 'card')} to review, ${s.streak}-day streak. Open the Mentor panel in the right sidebar.`
+    return `${pausedLine}${plural(s.newLessons, 'new lesson')}, ${plural(s.dueCards, 'card')} to review, ${s.streak}-day streak. Open the Mentor panel in the right sidebar.`
   })
 }

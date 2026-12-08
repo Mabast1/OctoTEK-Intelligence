@@ -1,7 +1,18 @@
 // The panel <-> worker contract, declared once: src/panel.tsx and src/worker.ts both read it.
-import type { Card, Grade, Lesson, LessonStatus, Level, ProviderId } from './core/types'
+import type {
+  Card,
+  Grade,
+  Lesson,
+  LessonStatus,
+  Level,
+  ProviderId,
+  TutorAction,
+  TutorThread
+} from './core/types'
 import type { ConceptRow, Summary } from './core/state'
 import type { Stage } from './core/mastery'
+import type { PauseInfo, PauseMode } from './core/limits'
+import type { Visual } from './core/visual'
 
 export type MentorView = {
   lessons: Lesson[]
@@ -10,7 +21,10 @@ export type MentorView = {
   level: Level
   provider: ProviderId
   enabled: boolean
-  pausedUntil: number | null
+  paused: PauseInfo
+  /** AI requests made today, and the daily budget from Settings. */
+  aiUsesToday: number
+  dailyAiUses: number
   busy: number
   lastError: { message: string; at: number } | null
   hasApiKey: boolean
@@ -20,6 +34,22 @@ export type MentorView = {
 }
 
 export type ReviewView = { due: Card[]; nextDueAt: number | null; reviewedToday: number }
+
+/** Everything a concept page shows. */
+export type ConceptPage = {
+  row: ConceptRow
+  /** A hand-written picture of the concept from the library, when there is one. */
+  visual?: Visual
+  /** The newest lessons that use it, newest first. */
+  lessons: Lesson[]
+  nextReviewAt: number | null
+  cardCount: number
+  thread: TutorThread
+  /** Why the tutor cannot answer now (paused, daily limit, offline), or null. */
+  tutorBlocked: string | null
+}
+
+export type TutorResult = { thread: TutorThread; error?: string }
 
 declare module 'orca' {
   // Declaration merging needs interfaces here.
@@ -36,7 +66,17 @@ declare module 'orca' {
     'mentor.openFile': { input: { lessonId: string }; output: { opened: boolean; reason?: string } }
     'mentor.concepts': { output: { rows: ConceptRow[] } }
     'mentor.explainLatest': { output: { message: string } }
-    'mentor.pause': { input: { minutes: number | null }; output: { pausedUntil: number | null } }
+    'mentor.pause': { input: { mode: PauseMode }; output: { paused: PauseInfo } }
+    'mentor.conceptPage': { input: { conceptId: string }; output: ConceptPage | null }
+    'mentor.tutor': {
+      input: { conceptId: string; action: TutorAction; text?: string }
+      output: TutorResult
+    }
+    'mentor.tutorStopQuiz': { input: { conceptId: string }; output: TutorResult }
+    'mentor.saveTutorCard': {
+      input: { conceptId: string; messageId: string }
+      output: TutorResult & { saved: boolean }
+    }
     'mentor.setApiKey': { input: { key: string | null }; output: { hasApiKey: boolean } }
     'mentor.sample': { output: { message: string } }
   }

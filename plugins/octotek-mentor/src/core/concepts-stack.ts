@@ -33,6 +33,18 @@ export const STACK_CONCEPTS: readonly Concept[] = [
     patterns: []
   },
   {
+    id: 'retry-backoff',
+    name: 'Retry with backoff',
+    category: 'Errors',
+    summary:
+      'Try an operation again after a temporary failure, waiting longer before each new attempt.',
+    why: 'Networks and busy servers fail briefly; a few spaced retries turn those into successes.',
+    pitfall:
+      'Retry only temporary errors (5xx, timeouts), cap the attempts, and add random jitter.',
+    languages: [],
+    patterns: [/\b(retry|retries|backoff|maxAttempts)\b/i, /\battempts?\s*[<>]=?/]
+  },
+  {
     id: 'generators',
     name: 'Iterators and generators',
     category: 'Functions',

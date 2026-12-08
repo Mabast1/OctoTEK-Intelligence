@@ -1,6 +1,8 @@
 import { conceptById, slugifyConcept } from './concepts'
 import type { Detection } from './detect'
 import { newCardFields } from './srs'
+import { firstConceptVisual } from './concept-visuals'
+import { parseVisual } from './visual'
 import type { Card, CardKind, Lesson, LessonMode, LessonStep, Snippet } from './types'
 
 const CARD_KINDS: readonly CardKind[] = ['recall', 'predict', 'explain', 'spot-bug', 'parsons']
@@ -148,7 +150,9 @@ export function parseLessonDraft(reply: string): LessonDraft {
       steps,
       pitfalls,
       tryIt: text(data.tryIt, 600) || undefined,
-      alternatives: text(data.alternatives, 800) || undefined
+      alternatives: text(data.alternatives, 800) || undefined,
+      // Why parsed apart: a malformed visual is dropped, the lesson still stands.
+      visual: parseVisual(data.visual)
     },
     cards,
     newConcepts
@@ -217,7 +221,8 @@ export function offlineDraft(
       pitfalls: known.map((d) => conceptById(d.id)!.pitfall),
       tryIt: primary
         ? `Find another place in this project that could use ${primary.name}, or explain why this one needed it.`
-        : undefined
+        : undefined,
+      visual: firstConceptVisual(concepts)
     },
     cards,
     newConcepts: []

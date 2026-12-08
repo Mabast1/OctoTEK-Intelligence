@@ -18,6 +18,7 @@ import {
 } from 'orca'
 import { conceptsTab } from './ui/concepts-tab'
 import { lessonsTab } from './ui/lessons-tab'
+import { pauseButton, pauseChoices, pausedBanner } from './ui/pause-menu'
 import { progressTab } from './ui/progress-tab'
 import { reviewTab } from './ui/review-tab'
 import { loadError, notice, refresh, selectTab, tab, view } from './ui/store'
@@ -52,8 +53,11 @@ export default function Panel() {
           {data.summary.newLessons > 0 ? (
             <Badge tone="accent">{`${data.summary.newLessons} new`}</Badge>
           ) : null}
+          {pauseButton(data.paused)}
         </Row>
       </Row>
+      {pauseChoices()}
+      {pausedBanner(data.paused)}
       {info ? (
         <Callout tone="neutral" icon="info">
           <Row justify="between" gap="sm">

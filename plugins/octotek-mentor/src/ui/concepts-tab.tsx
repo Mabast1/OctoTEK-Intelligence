@@ -1,8 +1,12 @@
-// The concept glossary with how well the learner knows each one.
-import { Card, EmptyState, Markdown, Progress, read, set, Spinner, Stack, Table, Text } from 'orca'
-import { concepts, selectedConcept, STAGE_LABEL } from './store'
+// The concept glossary with how well the learner knows each one; a row opens its concept page.
+import { EmptyState, read, Spinner, Stack, Table, Text } from 'orca'
+import { conceptPageView } from './concept-page'
+import { conceptPage, concepts, openConcept, selectedConcept, STAGE_LABEL } from './store'
 
 export function conceptsTab() {
+  if (read(selectedConcept)) {
+    return conceptPageView(read(conceptPage))
+  }
   const rows = read(concepts)
   if (!rows) {
     return <Spinner label="Loading concepts" />
@@ -16,7 +20,6 @@ export function conceptsTab() {
       />
     )
   }
-  const selected = rows.find((row) => row.id === read(selectedConcept))
   return (
     <Stack gap="md">
       <Table
@@ -39,27 +42,14 @@ export function conceptsTab() {
           }
         }))}
         selectionMode="single"
-        selected={selected ? [selected.id] : []}
-        onSelectionChange={({ keys }) => set(selectedConcept, keys[0] ?? null)}
+        selected={[]}
+        onSelectionChange={({ keys }) => void openConcept(keys[0] ?? null)}
+        onRowAction={({ key }) => void openConcept(key)}
         maxHeight="md"
       />
-      {selected ? (
-        <Card
-          title={selected.name}
-          description={`${selected.category} · ${STAGE_LABEL[selected.stage]} · in ${selected.lessonIds.length} lesson${selected.lessonIds.length === 1 ? '' : 's'}`}
-        >
-          <Stack gap="sm">
-            <Progress label="How well you know it" value={Math.round(selected.mastery * 100)} />
-            {selected.summary ? <Markdown content={selected.summary} /> : null}
-            {selected.why ? <Markdown content={`**Why it is used:** ${selected.why}`} /> : null}
-            {selected.pitfall ? <Markdown content={`**Watch out:** ${selected.pitfall}`} /> : null}
-          </Stack>
-        </Card>
-      ) : (
-        <Text size="sm" muted>
-          Select a concept to see what it is, why it is used, and the usual mistake.
-        </Text>
-      )}
+      <Text size="sm" muted>
+        Open a concept to see it explained, where you met it, and to ask the tutor or take a quiz.
+      </Text>
     </Stack>
   )
 }

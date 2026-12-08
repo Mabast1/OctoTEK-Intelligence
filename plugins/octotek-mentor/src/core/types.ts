@@ -1,5 +1,6 @@
 // Shapes shared by the worker, the panel and the tests. Everything here is plain JSON so it can
 // live in the plugin's storage and cross the panel <-> worker bridge unchanged.
+import type { Visual } from './visual'
 
 export type Level = 'beginner' | 'intermediate' | 'advanced'
 
@@ -48,6 +49,8 @@ export type Lesson = {
   /** PRIMM "Modify": a small change the learner can try on their own. */
   tryIt?: string
   alternatives?: string
+  /** A trace, flowchart or compare, only when a picture explains the code better than words. */
+  visual?: Visual
   generatedBy: 'ai' | 'offline'
   status: LessonStatus
   qa: LessonQa[]
@@ -93,11 +96,49 @@ export type MentorState = {
   lessons: Lesson[]
   cards: Card[]
   concepts: Record<string, ConceptStat>
-  /** Lessons made per local day, keyed `YYYY-MM-DD`, newest few kept. */
-  days: Record<string, { lessons: number; reviews: number }>
+  /** Lessons, reviews and AI requests per local day, keyed `YYYY-MM-DD`, newest few kept. */
+  days: Record<string, DayStats>
+  /** A timed pause ends here; null when not paused or paused until turned back on. */
   pausedUntil: number | null
+  /** Paused until the learner turns Mentor back on. */
+  pausedIndefinitely: boolean
+  /** One tutor conversation per concept id. */
+  tutor: Record<string, TutorThread>
   lastError: { message: string; at: number } | null
 }
+
+export type DayStats = {
+  lessons: number
+  reviews: number
+  /** AI requests made this day: lessons, follow-ups, tutor messages and quizzes. */
+  ai?: number
+}
+
+/** The quick actions on a concept page, plus `ask` for typed questions and quiz answers. */
+export type TutorAction = 'simple' | 'example' | 'when-not' | 'compare' | 'visual' | 'quiz' | 'ask'
+
+export type TutorMessage = {
+  id: string
+  role: 'learner' | 'tutor'
+  text: string
+  at: number
+  action?: TutorAction
+  /** A recall card the tutor proposed for this answer. */
+  card?: { front: string; back: string }
+  visual?: Visual
+  /** Set once the learner saved this answer as a review card. */
+  savedCardId?: string
+}
+
+export type TutorQuiz = {
+  /** The question being answered, 1 to 3. */
+  step: number
+  /** Wrong answers to the current question: one earns a hint, two reveal the answer. */
+  attempts: number
+  correct: number
+}
+
+export type TutorThread = { messages: TutorMessage[]; quiz?: TutorQuiz }
 
 export type MentorSettings = {
   enabled: boolean
@@ -107,6 +148,8 @@ export type MentorSettings = {
   customCommand: string
   lessonsPerTurn: number
   dailyLessonCap: number
+  /** AI requests per local day across lessons and the tutor; the offline library never counts. */
+  dailyAiUses: number
   learningGoals: string
   notify: boolean
   gitFallback: boolean
@@ -121,6 +164,7 @@ export const DEFAULT_SETTINGS: MentorSettings = {
   customCommand: '',
   lessonsPerTurn: 1,
   dailyLessonCap: 8,
+  dailyAiUses: 20,
   learningGoals: '',
   notify: false,
   gitFallback: true,

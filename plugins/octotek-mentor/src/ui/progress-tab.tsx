@@ -15,6 +15,17 @@ export function progressTab(data: MentorView) {
           { label: 'Streak', value: `${summary.streak} day${summary.streak === 1 ? '' : 's'}` },
           { label: 'Lessons today', value: `${summary.lessonsToday} of ${data.dailyLessonCap}` },
           { label: 'Reviews today', value: String(summary.reviewsToday) },
+          {
+            label: 'AI uses today',
+            value:
+              data.provider === 'offline'
+                ? 'None (built-in library)'
+                : `${data.aiUsesToday} of ${data.dailyAiUses}`,
+            tone:
+              data.provider !== 'offline' && data.aiUsesToday >= data.dailyAiUses
+                ? 'warning'
+                : undefined
+          },
           { label: 'All lessons', value: String(summary.totalLessons) }
         ]}
       />

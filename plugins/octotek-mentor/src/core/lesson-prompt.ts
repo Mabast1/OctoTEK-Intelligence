@@ -1,4 +1,5 @@
 import { CONCEPTS } from './concepts'
+import { VISUAL_GUIDE } from './visual'
 import type { Stage } from './mastery'
 import type { Lesson, LessonMode, Level, Snippet } from './types'
 
@@ -14,7 +15,7 @@ export type LessonRequest = {
   task?: string
 }
 
-const LEVEL_VOICE: Record<Level, string> = {
+export const LEVEL_VOICE: Record<Level, string> = {
   beginner:
     'The learner is new to programming. Define every term the first time it appears, use plain words, and prefer concrete analogies to jargon.',
   intermediate:
@@ -74,7 +75,8 @@ export function buildLessonPrompt(request: LessonRequest): string {
       ? `Code before the change:\n\`\`\`\n${snippet.before.slice(0, 4000)}\n\`\`\``
       : '',
     `Code after the change (line numbers on the left):\n\`\`\`\n${numberLines(snippet.code)}\n\`\`\``,
-    `Reply with JSON in exactly this shape:\n${SHAPE}`
+    `Reply with JSON in exactly this shape:\n${SHAPE}`,
+    `You may add one more field:\n${VISUAL_GUIDE}`
   ]
   return parts.filter(Boolean).join('\n\n')
 }

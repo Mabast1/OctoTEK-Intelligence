@@ -3,7 +3,15 @@ import type { JsonValue } from 'orca'
 import { detectConcepts } from './core/detect'
 import { materializeCards, offlineDraft, parsonsCard } from './core/lesson-build'
 import { SAMPLE_DRAFT, SAMPLE_SNIPPET } from './core/sample'
-import { addLesson, dayKey, emptyState, reviewCard, setLessonStatus } from './core/state'
+import {
+  addLesson,
+  dayKey,
+  emptyState,
+  normalizeState,
+  reviewCard,
+  setLessonStatus
+} from './core/state'
+import { appendMessages } from './core/tutor'
 import type { Lesson, MentorState, Snippet } from './core/types'
 
 const HOUR = 60 * 60 * 1000
@@ -84,6 +92,75 @@ export function sampleState(now: number): JsonValue {
     [],
     now - HOUR
   )
-  state = { ...state, days: { ...state.days, [dayKey(now - DAY)]: { lessons: 1, reviews: 2 } } }
+  state = {
+    ...state,
+    days: {
+      ...state.days,
+      [dayKey(now - DAY)]: { lessons: 1, reviews: 2 },
+      [dayKey(now)]: { ...state.days[dayKey(now)]!, ai: 3 }
+    }
+  }
   return JSON.parse(JSON.stringify(state)) as JsonValue
+}
+
+function withState(now: number, change: (state: MentorState) => MentorState): JsonValue {
+  const state = change(normalizeState(sampleState(now)))
+  return JSON.parse(JSON.stringify(state)) as JsonValue
+}
+
+/** Mentor paused until the learner turns it back on. */
+export function pausedState(now: number): JsonValue {
+  return withState(now, (s) => ({ ...s, pausedUntil: null, pausedIndefinitely: true }))
+}
+
+/** A try/catch conversation with the tutor: an answer with a flowchart, then a quiz under way. */
+export function tutorState(now: number): JsonValue {
+  const at = now - 5 * 60 * 1000
+  return withState(now, (s) =>
+    appendMessages(
+      s,
+      'try-catch',
+      [
+        { id: 'm_fixture_1', role: 'learner', text: 'Show me visually', at, action: 'visual' },
+        {
+          id: 'm_fixture_2',
+          role: 'tutor',
+          text: 'In `fetchWithRetry`, a network failure jumps from `await fetch(url)` straight into `catch`, which stores it in `lastError` so the loop can try again.',
+          at,
+          action: 'visual',
+          card: { front: 'Where does control go when `fetch` throws?', back: 'Into `catch`.' },
+          savedCardId: 'c_fixture_saved',
+          visual: {
+            kind: 'flow',
+            title: 'One attempt in fetchWithRetry',
+            nodes: [
+              { id: 'f', label: 'await fetch(url)', kind: 'step' },
+              { id: 't', label: 'Did fetch throw?', kind: 'decision' },
+              { id: 'c', label: 'catch: lastError = error', kind: 'step' },
+              { id: 's', label: 'Status below 500?', kind: 'decision' },
+              { id: 'r', label: 'Return the response', kind: 'end' },
+              { id: 'n', label: 'Next attempt', kind: 'end' }
+            ],
+            edges: [
+              { from: 'f', to: 't' },
+              { from: 't', to: 'c', label: 'yes' },
+              { from: 't', to: 's', label: 'no' },
+              { from: 's', to: 'r', label: 'yes' },
+              { from: 's', to: 'n', label: 'no' },
+              { from: 'c', to: 'n' }
+            ]
+          }
+        },
+        { id: 'm_fixture_3', role: 'learner', text: 'Quiz me', at, action: 'quiz' },
+        {
+          id: 'm_fixture_4',
+          role: 'tutor',
+          text: '**Question 1 of 3 (predict the output).** What does this print?\n\n```ts\ntry {\n  JSON.parse("{")\n  console.log("a")\n} catch {\n  console.log("b")\n} finally {\n  console.log("c")\n}\n```',
+          at,
+          action: 'quiz'
+        }
+      ],
+      { step: 1, attempts: 0, correct: 0 }
+    )
+  )
 }

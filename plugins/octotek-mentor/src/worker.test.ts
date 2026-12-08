@@ -118,7 +118,7 @@ test('a failed or paused turn teaches nothing', async () => {
     state: 'done',
     mainAgent: { state: 'done', outcome: 'failure', stateStartedAt: 2 }
   })
-  await worker.request('mentor.pause', { minutes: 30 })
+  await worker.request('mentor.pause', { mode: 'hour' })
   await worker.emit('agent.status.changed', {
     workspaceId: 'ws1',
     paneKey: 'p',

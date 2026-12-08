@@ -21,6 +21,7 @@ import {
 import type { Lesson } from '../core/types'
 import type { MentorView } from '../protocol'
 import { revealed, questions, asking, STAGE_TONE, run, fileName } from './store'
+import { visualView } from './visual-view'
 
 export function lessonCard(lesson: Lesson, data: MentorView) {
   const isRevealed = !lesson.predict || read(revealed)[lesson.id] === true
@@ -93,6 +94,7 @@ export function lessonCard(lesson: Lesson, data: MentorView) {
           lineNumbers
           maxHeight="md"
         />
+        {isRevealed && lesson.visual ? visualView(lesson.visual, lesson.snippet.language) : null}
         {isRevealed ? (
           <Stack gap="xs">
             {lesson.predict ? (

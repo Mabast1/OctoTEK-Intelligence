@@ -23,6 +23,8 @@
     "commands": [
       { "id": "mentor.explainLatest", "title": "Mentor: Explain the latest agent change" },
       { "id": "mentor.pause", "title": "Mentor: Pause for an hour" },
+      { "id": "mentor.pauseUntilTomorrow", "title": "Mentor: Pause until tomorrow" },
+      { "id": "mentor.pauseIndefinitely", "title": "Mentor: Pause until I turn it back on" },
       { "id": "mentor.resume", "title": "Mentor: Resume" },
       { "id": "mentor.summary", "title": "Mentor: Show today's summary" }
     ],
@@ -31,7 +33,7 @@
         "id": "mentor",
         "text": "Mentor",
         "icon": "lightbulb",
-        "tooltip": "OctoTEK Mentor: lessons from your agents' code",
+        "tooltip": "OctoTEK Mentor: lessons from your agents' code. Pause it from the Mentor panel or the command palette.",
         "command": "mentor.summary"
       }
     ],
@@ -99,6 +101,15 @@
         "minimum": 0,
         "maximum": 50,
         "default": 8
+      },
+      {
+        "key": "dailyAiUses",
+        "title": "AI uses per day",
+        "description": "The most AI requests Mentor makes in a day: lessons, follow-up questions, tutor messages and quizzes. Past it, lessons use the built-in library and the tutor waits until tomorrow. 0 turns AI off.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 200,
+        "default": 20
       },
       {
         "key": "learningGoals",

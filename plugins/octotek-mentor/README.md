@@ -32,6 +32,31 @@ Settings → Plugins → OctoTEK Mentor → Who writes the lessons:
 
 If the writer fails, the lesson is still written from the built-in library and the panel says why.
 
+## Concept pages and the tutor
+
+Open a concept on the Concepts tab to see the idea (summary, why, the usual mistake), a picture of
+it when one helps, every lesson where you met it, your progress, and **Ask the tutor**: a
+conversation kept per concept with quick actions (Explain it simply, Show another example, Show me
+visually, When should I not use it?, Compare it with…, Quiz me). Quiz me asks three questions one at
+a time, mixing concept, predict-the-output and trace-the-value questions; a wrong answer gets one
+hint before the answer is revealed. Any tutor answer can be saved as a review card.
+
+## Visuals
+
+Lessons and tutor answers can carry one visual when the code has a shape a picture explains better
+than words: a step-by-step **trace** table (in the spirit of Online Python Tutor), a **flow**chart,
+or a before/after **compare**. The AI is told to prefer none over a forced picture; malformed or
+oversized visuals are dropped. Core concepts and the sample lesson ship hand-made visuals, so the
+offline library has them too.
+
+## Pausing and AI spending
+
+Pause from the panel header (for 1 hour, until tomorrow, or until you turn it back on) or with the
+Mentor: Pause commands. While paused Mentor makes no AI requests and does not read agent turns;
+reviews, concepts and past lessons keep working. **AI uses per day** (default 20) caps every AI
+request: lessons, follow-ups, tutor messages and quizzes. Past it, lessons use the built-in
+library and the tutor waits until tomorrow. The Progress tab shows today's count.
+
 ## Staying out of the way
 
 Mentor only watches: it never blocks or changes an agent's tool calls. Lessons are written after a
