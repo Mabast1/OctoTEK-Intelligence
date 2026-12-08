@@ -14,7 +14,6 @@ const STYLE = `
 * { box-sizing: border-box; }
 body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--ivory);
   color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
-@media (prefers-color-scheme: dark) { body { background: #1d1a21; color: var(--ivory); } .card { background: #2A2530; } }
 .card { width: min(400px, calc(100vw - 32px)); background: #fff; border-radius: 16px; padding: 32px;
   box-shadow: 0 12px 40px rgba(42, 37, 48, 0.12); }
 h1 { font-size: 22px; margin: 0 0 4px; }
@@ -30,6 +29,11 @@ button, .button { display: block; width: 100%; margin-top: 14px; padding: 11px; 
 .divider { margin: 22px 0 8px; text-align: center; font-size: 13px; opacity: 0.6; }
 .error { background: #fbebeb; color: #8a1f30; padding: 10px 12px; border-radius: 10px; margin-bottom: 16px; }
 .cancel { display: block; margin-top: 18px; text-align: center; font-size: 13px; color: inherit; opacity: 0.6; }
+@media (prefers-color-scheme: dark) {
+  body { background: #1d1a21; color: var(--ivory); }
+  .card { background: #2A2530; }
+  input, .secondary { border-color: rgba(246, 237, 230, 0.25); }
+}
 `
 
 function page(title: string, body: string): string {
