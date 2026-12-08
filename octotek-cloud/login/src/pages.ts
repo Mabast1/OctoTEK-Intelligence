@@ -1,4 +1,5 @@
 import type { OAuthProvider } from './config'
+import { OCTOPUS_PATH } from './logo'
 
 function escapeHtml(value: string): string {
   return value
@@ -10,37 +11,83 @@ function escapeHtml(value: string): string {
 }
 
 const STYLE = `
-:root { color-scheme: light dark; --pink: #F24E6E; --soft: #F7B6C8; --ivory: #F6EDE6; --ink: #2A2530; }
-* { box-sizing: border-box; }
-body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: var(--ivory);
-  color: var(--ink); font: 15px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, sans-serif; }
-.card { width: min(400px, calc(100vw - 32px)); background: #fff; border-radius: 16px; padding: 32px;
-  box-shadow: 0 12px 40px rgba(42, 37, 48, 0.12); }
-h1 { font-size: 22px; margin: 0 0 4px; }
-p { margin: 0 0 20px; opacity: 0.75; }
-label { display: block; font-weight: 600; margin-bottom: 6px; }
-input { width: 100%; padding: 11px 12px; border-radius: 10px; border: 1px solid rgba(42, 37, 48, 0.2);
-  font: inherit; background: transparent; color: inherit; }
-input:focus { outline: 2px solid var(--pink); outline-offset: 1px; }
-button, .button { display: block; width: 100%; margin-top: 14px; padding: 11px; border: 0; border-radius: 10px;
-  font: inherit; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; }
-.primary { background: var(--pink); color: #fff; }
-.secondary { background: transparent; color: inherit; border: 1px solid rgba(42, 37, 48, 0.2); }
-.divider { margin: 22px 0 8px; text-align: center; font-size: 13px; opacity: 0.6; }
-.error { background: #fbebeb; color: #8a1f30; padding: 10px 12px; border-radius: 10px; margin-bottom: 16px; }
-.cancel { display: block; margin-top: 18px; text-align: center; font-size: 13px; color: inherit; opacity: 0.6; }
-@media (prefers-color-scheme: dark) {
-  body { background: #1d1a21; color: var(--ivory); }
-  .card { background: #2A2530; }
-  input, .secondary { border-color: rgba(246, 237, 230, 0.25); }
+:root { color-scheme: dark light; --pink: #F24E6E; --pink-deep: #D93A5B; --soft: #F7B6C8; --ivory: #F6EDE6;
+  --ink: #2A2530; --bg: #141117; --card: #201C25; --line: rgba(246, 237, 230, 0.10); --muted: rgba(246, 237, 230, 0.62);
+  --field: rgba(246, 237, 230, 0.04); --text: #F6EDE6; }
+@media (prefers-color-scheme: light) {
+  :root { --bg: #F6EDE6; --card: #FFFFFF; --line: rgba(42, 37, 48, 0.10); --muted: rgba(42, 37, 48, 0.62);
+    --field: rgba(42, 37, 48, 0.03); --text: #2A2530; }
 }
+* { box-sizing: border-box; }
+html { background: var(--bg); }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  gap: 28px; padding: 40px 16px; color: var(--text);
+  background: radial-gradient(900px 520px at 50% -10%, rgba(242, 78, 110, 0.22), transparent 70%),
+    radial-gradient(600px 400px at 100% 110%, rgba(247, 182, 200, 0.10), transparent 70%), var(--bg);
+  font: 15px/1.55 -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased; }
+.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.mark { width: 48px; height: 48px; border-radius: 13px; background: #1B171F; display: grid; place-items: center;
+  box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(242, 78, 110, 0.25); }
+.mark svg { width: 26px; height: 33px; }
+.wordmark { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
+.wordmark span { color: var(--pink); }
+.card { width: min(420px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 20px;
+  padding: 36px 32px 28px; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.35); }
+@media (prefers-color-scheme: light) { .card { box-shadow: 0 24px 60px rgba(42, 37, 48, 0.12); } }
+.icon { width: 44px; height: 44px; border-radius: 12px; display: grid; place-items: center; margin-bottom: 18px;
+  background: rgba(242, 78, 110, 0.12); color: var(--pink); }
+.icon svg { width: 22px; height: 22px; }
+h1 { font-size: 24px; line-height: 1.25; letter-spacing: -0.02em; margin: 0 0 8px; }
+p { margin: 0 0 24px; color: var(--muted); }
+p strong { color: inherit; }
+label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 8px; }
+input { width: 100%; height: 46px; padding: 0 14px; border-radius: 12px; border: 1px solid var(--line);
+  font: inherit; background: var(--field); color: inherit; transition: border-color 0.15s, box-shadow 0.15s; }
+input::placeholder { color: var(--muted); opacity: 0.7; }
+input:focus { outline: none; border-color: var(--pink); box-shadow: 0 0 0 4px rgba(242, 78, 110, 0.18); }
+button, .button { display: block; width: 100%; height: 46px; margin-top: 16px; border: 0; border-radius: 12px;
+  font: inherit; font-weight: 600; cursor: pointer; text-align: center; text-decoration: none; line-height: 46px;
+  transition: background 0.15s, transform 0.05s; }
+button:active, .button:active { transform: translateY(1px); }
+.primary { background: var(--pink); color: #fff; box-shadow: 0 8px 20px rgba(242, 78, 110, 0.30); }
+.primary:hover { background: var(--pink-deep); }
+.secondary { background: transparent; color: inherit; border: 1px solid var(--line); margin-top: 10px; }
+.secondary:hover { background: var(--field); }
+.divider { display: flex; align-items: center; gap: 12px; margin: 22px 0 6px; font-size: 12px; color: var(--muted); }
+.divider::before, .divider::after { content: ""; flex: 1; height: 1px; background: var(--line); }
+.error { background: rgba(242, 78, 110, 0.12); color: var(--soft); border: 1px solid rgba(242, 78, 110, 0.35);
+  padding: 10px 12px; border-radius: 12px; margin-bottom: 18px; font-size: 14px; }
+@media (prefers-color-scheme: light) { .error { color: #8a1f30; } }
+.steps { list-style: none; padding: 0; margin: 0 0 24px; display: grid; gap: 10px; }
+.steps li { display: flex; gap: 12px; align-items: flex-start; color: var(--muted); }
+.steps b { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
+  background: rgba(242, 78, 110, 0.14); color: var(--pink); }
+.cancel { display: block; margin-top: 20px; text-align: center; font-size: 13px; color: var(--muted); text-decoration: none; }
+.cancel:hover { color: inherit; }
+footer { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
+footer svg { width: 12px; height: 12px; }
 `
+
+const LOCK =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>'
+const MAIL =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m3 7 9 6 9-6"/></svg>'
+const SPARK =
+  '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8"/></svg>'
 
 function page(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title><style>${STYLE}</style></head>
-<body><main class="card">${body}</main></body></html>`
+<meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title>
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 600"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`)}">
+<style>${STYLE}</style></head>
+<body>
+<div class="brand"><div class="mark"><svg viewBox="0 0 470 600" aria-hidden="true"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg></div>
+<div class="wordmark">Octo<span>TEK</span></div></div>
+<main class="card">${body}</main>
+<footer>${LOCK}Secure sign-in for the OctoTEK desktop app</footer>
+</body></html>`
 }
 
 const PROVIDER_LABELS: Record<OAuthProvider, string> = {
@@ -64,14 +111,15 @@ export function emailPage(args: {
     : ''
   return page(
     'Sign in to OctoTEK',
-    `<h1>Sign in to OctoTEK</h1>
-<p>Your settings and look will follow you to every computer you sign in on.</p>
+    `<div class="icon">${SPARK}</div>
+<h1>Sign in to OctoTEK</h1>
+<p>Your theme, layout and preferences follow you to every computer you sign in on.</p>
 ${args.error ? `<div class="error">${escapeHtml(args.error)}</div>` : ''}
 <form method="post" action="/v1/desktop/auth/email">
 <input type="hidden" name="request" value="${id}">
 <label for="email">Email</label>
-<input id="email" name="email" type="email" autocomplete="email" required autofocus>
-<button class="primary" type="submit">Email me a sign-in code</button>
+<input id="email" name="email" type="email" autocomplete="email" placeholder="you@company.com" required autofocus>
+<button class="primary" type="submit">Email me a sign-in link</button>
 </form>
 ${providers}
 <a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to OctoTEK</a>`
@@ -82,14 +130,19 @@ export function codePage(args: { requestId: string; email: string; error?: strin
   const id = escapeHtml(args.requestId)
   return page(
     'Enter your code',
-    `<h1>Check your email</h1>
-<p>We sent an email to <strong>${escapeHtml(args.email)}</strong>. Open it <strong>on this computer</strong> and click the sign-in link, and OctoTEK will finish signing you in. If the email shows a code instead, type it below.</p>
+    `<div class="icon">${MAIL}</div>
+<h1>Check your email</h1>
+<p>We sent a sign-in link to <strong>${escapeHtml(args.email)}</strong>.</p>
+<ol class="steps">
+<li><b>1</b><span>Open the email <strong>on this computer</strong>.</span></li>
+<li><b>2</b><span>Click the sign-in link. OctoTEK finishes signing you in.</span></li>
+</ol>
 ${args.error ? `<div class="error">${escapeHtml(args.error)}</div>` : ''}
 <form method="post" action="/v1/desktop/auth/verify">
 <input type="hidden" name="request" value="${id}">
 <input type="hidden" name="email" value="${escapeHtml(args.email)}">
-<label for="code">Code (only if your email shows one)</label>
-<input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required autofocus>
+<label for="code">Have a code instead?</label>
+<input id="code" name="code" placeholder="Only if your email shows a code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required>
 <button class="primary" type="submit">Sign in</button>
 </form>
 <a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to OctoTEK</a>`
