@@ -3,7 +3,7 @@
  * Set this to the service's https address once it is deployed, e.g. 'https://login.example.com'.
  * Leave it empty to keep sign-in hidden.
  */
-export const OCTOTEK_LOGIN_URL = ''
+export const OCTOTEK_LOGIN_URL: string = 'https://octotek-login.mabast-cea.workers.dev'
 
 /** The desktop app's public client id at the OctoTEK login service (not a secret). */
 export const OCTOTEK_DESKTOP_CLIENT_ID = 'octotek-desktop'
