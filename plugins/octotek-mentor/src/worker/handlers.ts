@@ -100,18 +100,19 @@ export function registerHandlers(orca: OrcaWorkerApi, mentor: Mentor): void {
     const lesson = (await mentor.load()).lessons.find((l) => l.id === lessonId)
     const asked = question.trim().slice(0, 1000)
     if (!lesson || !asked) {
-      return { answer: '' }
+      return { answer: 'Type a question first.', saved: false }
     }
     const config = await mentor.settings()
     const blocked = aiBlockedReason(await mentor.load(), config.dailyAiUses, Date.now())
     if (blocked) {
-      return { answer: blocked }
+      return { answer: blocked, saved: false }
     }
     const generate = mentor.generator(config)
     if (!generate) {
       return {
         answer:
-          'Follow-up questions need an AI provider. Pick one under Settings → Plugins → OctoTEK Mentor.'
+          'Follow-up questions need an AI provider. Pick one under Settings → Plugins → OctoTEK Mentor.',
+        saved: false
       }
     }
     try {
@@ -134,9 +135,9 @@ export function registerHandlers(orca: OrcaWorkerApi, mentor: Mentor): void {
             ])
           : next
       })
-      return { answer }
+      return { answer, saved: true }
     } catch (error) {
-      return { answer: `Could not get an answer: ${message(error)}` }
+      return { answer: `Could not get an answer: ${message(error)}`, saved: false }
     }
   })
   panels.handle('mentor.openFile', async ({ lessonId }) => {

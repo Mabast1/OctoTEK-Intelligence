@@ -82,6 +82,7 @@ for (const mode of ['indefinite', 'hour', 'tomorrow'] as const) {
     const lesson = view.lessons[0]!
     const asked = await worker.request('mentor.ask', { lessonId: lesson.id, question: 'Why?' })
     assert.match(asked.answer, /paused/)
+    assert.equal(asked.saved, false)
     const tutor = await worker.request('mentor.tutor', {
       conceptId: lesson.concepts[0]!,
       action: 'quiz'

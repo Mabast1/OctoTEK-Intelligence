@@ -20,7 +20,7 @@ import {
 } from 'orca'
 import type { Lesson } from '../core/types'
 import type { MentorView } from '../protocol'
-import { revealed, questions, asking, STAGE_TONE, run, fileName } from './store'
+import { askErrors, revealed, questions, asking, STAGE_TONE, run, fileName } from './store'
 import { visualView } from './visual-view'
 
 export function lessonCard(lesson: Lesson, data: MentorView) {
@@ -39,12 +39,19 @@ export function lessonCard(lesson: Lesson, data: MentorView) {
     set(asking, lesson.id)
     void run(async () => {
       try {
-        await plugin.request(
+        const result = await plugin.request(
           'mentor.ask',
           { lessonId: lesson.id, question: text },
           { timeoutMs: 120_000 }
         )
-        update(questions, (all) => ({ ...all, [lesson.id]: '' }))
+        // Why: keep the question when nothing was answered, and say why next to it.
+        update(askErrors, (all) => {
+          const { [lesson.id]: _, ...rest } = all
+          return result.saved ? rest : { ...rest, [lesson.id]: result.answer }
+        })
+        if (result.saved) {
+          update(questions, (all) => ({ ...all, [lesson.id]: '' }))
+        }
       } finally {
         set(asking, null)
       }
@@ -161,6 +168,11 @@ export function lessonCard(lesson: Lesson, data: MentorView) {
                   </Button>
                   {isAsking ? <Spinner label="Thinking" /> : null}
                 </Row>
+                {read(askErrors)[lesson.id] ? (
+                  <Callout tone="warning" title="No answer yet" icon="warning">
+                    <Text size="sm">{read(askErrors)[lesson.id]}</Text>
+                  </Callout>
+                ) : null}
               </Stack>
             </Collapsible>
           </Stack>

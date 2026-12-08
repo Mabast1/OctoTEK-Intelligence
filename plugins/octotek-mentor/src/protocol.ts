@@ -62,7 +62,11 @@ declare module 'orca' {
       input: { lessonId: string; status: LessonStatus }
       output: { ok: boolean }
     }
-    'mentor.ask': { input: { lessonId: string; question: string }; output: { answer: string } }
+    'mentor.ask': {
+      input: { lessonId: string; question: string }
+      // `saved` is false when no answer was made; `answer` then says why.
+      output: { answer: string; saved: boolean }
+    }
     'mentor.openFile': { input: { lessonId: string }; output: { opened: boolean; reason?: string } }
     'mentor.concepts': { output: { rows: ConceptRow[] } }
     'mentor.explainLatest': { output: { message: string } }

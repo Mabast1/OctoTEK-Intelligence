@@ -18,6 +18,8 @@ export const questions = atom<Record<string, string>>({})
 export const asking = atom<string | null>(null)
 export const selectedConcept = atom<string | null>('concept', null, { persist: 'plugin' })
 export const notice = atom<string | null>(null)
+/** Why a lesson's last follow-up got no answer, by lesson id. */
+export const askErrors = atom<Record<string, string>>({})
 export const apiKeyDraft = atom('')
 export const loadError = atom<string | null>(null)
 export const pauseMenuOpen = atom(false)
