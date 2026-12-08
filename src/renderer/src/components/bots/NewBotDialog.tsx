@@ -69,6 +69,7 @@ import {
   type NewBotShareSource
 } from './sharing/new-bot-from-share'
 import { useShareOrigin } from './sharing/NewBotFromShareParts'
+import { octotekMascotName } from '../../../../shared/branding/octotek-mascots'
 
 export function NewBotDialog({
   open,
@@ -132,6 +133,8 @@ export function NewBotDialog({
   const [typedName, setName] = useState<string | null>(
     fromShare ? null : (proposal?.name ?? initialName ?? '')
   )
+  // OctoTEK: until the owner types a name, the picked octopus's own name fills the field.
+  const [nameEdited, setNameEdited] = useState(false)
   const [addHostMode, setAddHostMode] = useState<AddRemoteHostMode | null>(null)
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
   const shown = shownDraft(proposal, draft, t)
@@ -141,6 +144,18 @@ export function NewBotDialog({
   const { hostId, blocked, label } = hostChoice.host
   const hostBots = useHostBots(hostId)
   const name = typedName ?? (fromShare ? freeBotName(fromShare.review.bot.name, hostBots) : '')
+  const picture = useNewBotPicture(
+    useNewBotHostLooks(hostId),
+    fromShare ? sharedMascot(fromShare.review) : proposal?.mascot,
+    fromShare && sharedPicturePng(fromShare.review),
+    fromShare && sharedLook(fromShare.review)
+  )
+  const character =
+    typedName === '' && !nameEdited && !picture.shownUpload
+      ? octotekMascotName(picture.avatar.replace(/^mascot:/, ''))
+      : null
+  // A second Pip on the same computer is suggested as "Pip 2", as a link's name is.
+  const shownName = character ? freeBotName(character, hostBots) : name
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
@@ -148,14 +163,8 @@ export function NewBotDialog({
   const [creating, setCreating] = useState(false)
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
-  const trimmedName = name.trim()
+  const trimmedName = shownName.trim()
   const createdBot = useRef(false)
-  const picture = useNewBotPicture(
-    useNewBotHostLooks(hostId),
-    fromShare ? sharedMascot(fromShare.review) : proposal?.mascot,
-    fromShare && sharedPicturePng(fromShare.review),
-    fromShare && sharedLook(fromShare.review)
-  )
   const { intake, face } = useNewBotDialogPicture(picture, creating)
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
@@ -177,6 +186,7 @@ export function NewBotDialog({
   const close = (made?: Bot): void => {
     setSubmitted(false)
     setName(fromShare ? null : (proposal?.name ?? ''))
+    setNameEdited(false)
     setAddHostMode(null)
     setDraft(draftOf(proposal, initialPurpose))
     agentSetup.reset()
@@ -357,10 +367,13 @@ export function NewBotDialog({
                   aria-describedby={nameInvalid ? nameErrorId : undefined}
                   autoComplete="off"
                   spellCheck={false}
-                  value={name}
+                  value={shownName}
                   maxLength={BOT_NAME_MAX_LENGTH}
                   placeholder={t('bots.new.name', 'Name')}
-                  onChange={(event) => setName(event.target.value)}
+                  onChange={(event) => {
+                    setNameEdited(true)
+                    setName(event.target.value)
+                  }}
                 />
                 {nameInvalid ? (
                   <p id={nameErrorId} role="alert" className={FIELD_ERROR}>
