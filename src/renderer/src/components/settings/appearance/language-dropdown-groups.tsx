@@ -1,5 +1,6 @@
 import { Download, ExternalLink } from 'lucide-react'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { showsExternalLink } from '../../../../../shared/branding/upstream-links'
 import type { PluginLanguagePackRegistration } from '../../../../../shared/plugins/artifacts/plugin-language-pack-artifact'
 import {
   availableCatalogPacks,
@@ -88,15 +89,18 @@ export function languageDropdownGroups({
             key: 'community',
             heading: t('languages.community', 'Community translations'),
             separated: true,
-            headingAction: {
-              label: t('languages.browseOnline', 'Browse'),
-              ariaLabel: t(
-                'languages.browseOnlineLabel',
-                'Browse community translations on orca.dev (opens in your browser)'
-              ),
-              icon: <ExternalLink className="size-3" />,
-              onSelect: () => openAppHttpLink(COMMUNITY_TRANSLATIONS_URL, { destination: 'system' })
-            },
+            headingAction: showsExternalLink(COMMUNITY_TRANSLATIONS_URL)
+              ? {
+                  label: t('languages.browseOnline', 'Browse'),
+                  ariaLabel: t(
+                    'languages.browseOnlineLabel',
+                    'Browse community translations on orca.dev (opens in your browser)'
+                  ),
+                  icon: <ExternalLink className="size-3" />,
+                  onSelect: () =>
+                    openAppHttpLink(COMMUNITY_TRANSLATIONS_URL, { destination: 'system' })
+                }
+              : undefined,
             options: community
           }
         ]

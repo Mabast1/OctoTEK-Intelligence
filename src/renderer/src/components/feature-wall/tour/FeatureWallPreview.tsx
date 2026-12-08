@@ -10,6 +10,7 @@ import { track } from '@/diagnostics/telemetry/telemetry'
 import { useTranslate } from '@/i18n/use-translate'
 import { getLocalizedFeatureWallTileTitle } from './feature-wall-tour-localized-copy'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { showsExternalLink } from '../../../../../shared/branding/upstream-links'
 
 export function PreviewMedia(props: {
   posterUrl: string | null
@@ -75,22 +76,26 @@ export function RelatedFeatures(props: {
       <ul className="flex flex-col gap-1" role="list">
         {items.map((tile) => (
           <li key={tile.id}>
-            <button
-              type="button"
-              onClick={(event) => {
-                track('feature_wall_docs_clicked', {
-                  group_id: workflow.id,
-                  tile_id: tile.id,
-                  source
-                })
-                track('feature_wall_tile_clicked', { tile_id: tile.id })
-                openAppHttpLink(tile.docsUrl, { event })
-              }}
-              className="inline-flex items-center gap-1.5 text-left text-[13px] hover:underline hover:underline-offset-2"
-            >
-              {getLocalizedFeatureWallTileTitle(tile.id)}
-              <ChevronRight className="size-3 text-muted-foreground" />
-            </button>
+            {!showsExternalLink(tile.docsUrl) ? (
+              <span className="text-[13px]">{getLocalizedFeatureWallTileTitle(tile.id)}</span>
+            ) : (
+              <button
+                type="button"
+                onClick={(event) => {
+                  track('feature_wall_docs_clicked', {
+                    group_id: workflow.id,
+                    tile_id: tile.id,
+                    source
+                  })
+                  track('feature_wall_tile_clicked', { tile_id: tile.id })
+                  openAppHttpLink(tile.docsUrl, { event })
+                }}
+                className="inline-flex items-center gap-1.5 text-left text-[13px] hover:underline hover:underline-offset-2"
+              >
+                {getLocalizedFeatureWallTileTitle(tile.id)}
+                <ChevronRight className="size-3 text-muted-foreground" />
+              </button>
+            )}
           </li>
         ))}
       </ul>

@@ -1,6 +1,8 @@
 import { net } from 'electron'
 import type { ChangelogData } from '../../../shared/updater/update-status-types'
 import { compareVersions } from './updater-fallback'
+import { RELEASE_REPOSITORY_URL } from '../../../shared/branding/product-brand'
+import { showsExternalLink } from '../../../shared/branding/upstream-links'
 
 type ChangelogEntry = {
   version: string
@@ -11,6 +13,11 @@ type ChangelogEntry = {
 }
 
 const CHANGELOG_URL = 'https://orca.dev/changelog'
+
+// OctoTEK links its own releases page instead of Orca's changelog.
+function releaseNotesLink(url: string): string {
+  return showsExternalLink(url) ? url : `${RELEASE_REPOSITORY_URL}/releases`
+}
 
 function isValidEntry(entry: ChangelogEntry): boolean {
   return (
@@ -55,7 +62,10 @@ export async function fetchChangelog(
             ? localIndex - incomingIndex
             : null
       const { version: _, ...release } = entry
-      return { release, releasesBehind }
+      return {
+        release: { ...release, releaseNotesUrl: releaseNotesLink(release.releaseNotesUrl) },
+        releasesBehind
+      }
     }
   }
 
@@ -86,7 +96,10 @@ export async function fetchChangelog(
           : null
     const { version: _, ...release } = candidate
     // Fallback content may not match the incoming version; link to the full changelog.
-    return { release: { ...release, releaseNotesUrl: CHANGELOG_URL }, releasesBehind }
+    return {
+      release: { ...release, releaseNotesUrl: releaseNotesLink(CHANGELOG_URL) },
+      releasesBehind
+    }
   }
 
   return null

@@ -7,6 +7,7 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
 import { getIntlLocale } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
+import { PRODUCT_NAME, PRODUCT_REPOSITORY_LABEL } from '../../../../shared/branding/product-brand'
 
 type ShareUsageButtonProps = ShareUsageCardProps
 
@@ -107,11 +108,11 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
     }
 
     const lines = [
-      `My ${rangeLabel} ${providerName} usage via @orca_build`,
+      `My ${rangeLabel} ${providerName} usage via ${PRODUCT_NAME}`,
       '',
       `${fmtTokens(totalTokens)} tokens · ${costStr} est. cost`,
       '',
-      'github.com/stablyai/orca'
+      PRODUCT_REPOSITORY_LABEL
     ]
     const url = `https://x.com/intent/post?text=${encodeURIComponent(lines.join('\n'))}`
     await window.api.shell.openUrl(url)

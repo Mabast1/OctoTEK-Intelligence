@@ -21,6 +21,10 @@ import {
 import { isWslDistroHoldText } from '@/runtime/hosts/wsl/wsl-distro-hold-copy'
 import { isSshSignInRequiredTerminalError } from './terminal-ssh-sign-in-error'
 import { runWithFinally } from '@/lib/run-with-finally'
+import { showsExternalLink } from '../../../../../shared/branding/upstream-links'
+
+const ISSUES_URL = 'https://github.com/stablyai/orca/issues'
+const SHOWS_ISSUES_URL = showsExternalLink(ISSUES_URL)
 
 export function TerminalErrorToast({
   error,
@@ -181,16 +185,13 @@ export function TerminalErrorToast({
               'Restart the terminal daemon from here to clear stale daemon state.'
             )}
           </p>
-        ) : showIssueLink ? (
+        ) : showIssueLink && SHOWS_ISSUES_URL ? (
           <p className="mt-3 text-xs text-muted-foreground">
             {t(
               'auto.components.terminal.pane.TerminalErrorToast.5c8ce20be6',
               'If this persists, please'
             )}{' '}
-            <a
-              href="https://github.com/stablyai/orca/issues"
-              className="underline underline-offset-2"
-            >
+            <a href={ISSUES_URL} className="underline underline-offset-2">
               {t('auto.components.terminal.pane.TerminalErrorToast.a7e2fd2699', 'file an issue')}
             </a>
             .

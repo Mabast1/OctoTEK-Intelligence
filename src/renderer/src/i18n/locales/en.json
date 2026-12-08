@@ -7458,7 +7458,6 @@
         "share": {
           "card": {
             "utils": {
-              "19f4b4dc75": "github.com/stablyai/orca",
               "d864fc5f98": "output",
               "5d66fdd7c2": "input",
               "7080aeaebb": "Reasoning",
@@ -8567,7 +8566,8 @@
           "5161eef55d": "Restarting Orca…",
           "f8a2c91d4e": "Milestones",
           "b7e4d2a19c": "Onboarding",
-          "c4f8e1b72a": "X"
+          "c4f8e1b72a": "X",
+          "0ce419c103": "OctoTEK Website"
         },
         "SidebarToolbar": {
           "87d0064026": "Workspace board moved to the bottom bar",
