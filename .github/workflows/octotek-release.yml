@@ -214,16 +214,17 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_NAME: ${{ env.SIGNING_IDENTITY }}
           ORCA_LOCAL_BUILD_VERSION: ${{ env.VERSION }}
-          # The draft can be older than the publisher's two-hour guard by the time packaging finishes.
-          EP_GH_IGNORE_TIME: 'true'
         run: |
           set -euo pipefail
           export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
-            --mac zip dmg --arm64 --publish always -c.publish.releaseType=draft
+            --mac zip dmg --arm64 --publish never
           codesign --verify --deep --strict dist/mac-arm64/OctoTEK.app
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
-          gh release upload "v$VERSION" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+          # gh, not electron-builder, uploads: electron-builder skips a release the other platform already published.
+          gh release upload "v$VERSION" dist/*-arm64-mac.zip dist/*-arm64-mac.zip.blockmap \
+            dist/orca-macos-arm64.dmg dist/orca-macos-arm64.dmg.blockmap dist/*-mac.yml \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Publish the release
         env:
@@ -338,18 +339,19 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_NAME: ${{ env.SIGNING_IDENTITY }}
           ORCA_LOCAL_BUILD_VERSION: ${{ env.VERSION }}
-          # The draft can be older than the publisher's two-hour guard by the time packaging finishes.
-          EP_GH_IGNORE_TIME: 'true'
           # An Intel host can't boot the arm64 terminal host, so skip that CI-only check here.
           CI: 'false'
         run: |
           set -euo pipefail
           export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
-            --mac zip dmg --arm64 --publish always -c.publish.releaseType=draft
+            --mac zip dmg --arm64 --publish never
           codesign --verify --deep --strict dist/mac-arm64/OctoTEK.app
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
-          gh release upload "v$VERSION" dist/*-mac.yml --repo "$GITHUB_REPOSITORY" --clobber
+          # gh, not electron-builder, uploads: electron-builder skips a release the other platform already published.
+          gh release upload "v$VERSION" dist/*-arm64-mac.zip dist/*-arm64-mac.zip.blockmap \
+            dist/orca-macos-arm64.dmg dist/orca-macos-arm64.dmg.blockmap dist/*-mac.yml \
+            --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Publish the release
         env:
@@ -430,13 +432,12 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           ORCA_LOCAL_BUILD_VERSION: ${{ env.VERSION }}
           ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
-          EP_GH_IGNORE_TIME: 'true'
         run: |
           set -euo pipefail
           export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
-            --win nsis --x64 --publish always -c.publish.releaseType=draft
+            --win nsis --x64 --publish never
           for required in orca-windows-setup.exe orca-windows-setup.exe.blockmap latest.yml; do
             if [ ! -s "dist/$required" ]; then
               echo "::error::Missing or empty Windows artifact: $required"
