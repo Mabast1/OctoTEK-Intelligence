@@ -31,9 +31,11 @@ writes run as that user under row level security.
 1. Open your project at [supabase.com/dashboard](https://supabase.com/dashboard).
 2. **SQL Editor > New query**: paste all of `supabase/migrations/0001_octotek_login.sql`
    and click **Run**. It should say "Success. No rows returned".
-3. **Authentication > Emails > Templates**: in both **Confirm signup** and
-   **Magic link**, make the message show the code, for example
-   `Your OctoTEK sign-in code is {{ .Token }}`. Save each one.
+3. Nothing to change in the email templates: Supabase's default email sends a
+   sign-in link, and the person clicks it on the same computer. Templates can
+   only be edited once custom SMTP is set up (step 5); then you can add
+   `{{ .Token }}` to **Magic link or OTP** and **Confirm signup** so the email
+   also shows a code that can be typed in.
 4. **Settings > API Keys**: you will need the **publishable** key
    (`sb_publishable_...`) and a **secret** key (`sb_secret_...`, click to reveal).
    Also copy the **Project URL** (`https://<ref>.supabase.co`, under **Connect**).
@@ -61,6 +63,10 @@ writes run as that user under row level security.
    Then deploy again so they take effect.
 4. Check `https://<address>/v1/health` shows `{"ok":true}`. If a setting is
    missing it shows which one, for example `missing_env_SUPABASE_URL`.
+5. Back in Supabase, **Authentication > URL Configuration**: set **Site URL** to
+   the address and add `https://<address>/v1/desktop/auth/oauth-callback**` to
+   **Redirect URLs**. The email link (and GitHub/Google) only comes back here if
+   it is listed.
 
 Prefer the command line? From this folder: `npm install`, `npx wrangler login`,
 `npx wrangler deploy`, then `npx wrangler secret put <NAME>` for each row above.
@@ -69,9 +75,7 @@ Prefer the command line? From this folder: `npm install`, `npx wrangler login`,
 
 In Supabase, **Authentication > Sign In / Providers**, turn on GitHub and/or
 Google with an OAuth app from each (Supabase shows the callback address to give
-them). In **Authentication > URL Configuration**, add
-`https://<address>/v1/desktop/auth/oauth-callback**` to **Redirect URLs**. Then
-set `OCTOTEK_OAUTH_PROVIDERS`.
+them). Then set `OCTOTEK_OAUTH_PROVIDERS`.
 
 ### 4. Point the app at it
 

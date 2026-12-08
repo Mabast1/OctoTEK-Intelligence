@@ -161,6 +161,11 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     return pending && pending.expiresAt > now() ? pending : null
   }
 
+  const callbackUrl = (origin: string, id: string) =>
+    `${config.publicUrl || origin}/v1/desktop/auth/oauth-callback?request=${encodeURIComponent(id)}`
+
+  const url0 = (request: Request) => new URL(request.url).origin
+
   const expiredPage = () =>
     html(
       410,
@@ -245,8 +250,12 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
         })
       )
     }
+    // The email carries a sign-in link (Supabase's default template) and, with a custom template,
+    // a code. The link comes back through the same PKCE callback as GitHub and Google.
+    const verifier = randomToken()
+    await store.setRequestVerifier(id, verifier)
     try {
-      await auth.sendEmailCode(address)
+      await auth.sendEmailCode(address, callbackUrl(url0(request), id), sha256Base64Url(verifier))
     } catch (error) {
       const message =
         error instanceof UpstreamError && error.status === 429
@@ -298,7 +307,7 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     }
     const verifier = randomToken()
     await store.setRequestVerifier(id, verifier)
-    const back = `${config.publicUrl || url.origin}/v1/desktop/auth/oauth-callback?request=${encodeURIComponent(id)}`
+    const back = callbackUrl(url.origin, id)
     return redirect(auth.oauthAuthorizeUrl(provider, back, sha256Base64Url(verifier)))
   }
 

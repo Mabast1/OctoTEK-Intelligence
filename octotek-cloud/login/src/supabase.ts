@@ -78,11 +78,18 @@ export function createSupabaseAuth(config: LoginConfig, fetchImpl: Fetch = fetch
     ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {})
   })
   return {
-    async sendEmailCode(email) {
-      await call(fetchImpl, `${auth}/otp`, {
+    async sendEmailCode(email, redirectTo, codeChallenge) {
+      const url = new URL(`${auth}/otp`)
+      url.searchParams.set('redirect_to', redirectTo)
+      await call(fetchImpl, url.toString(), {
         method: 'POST',
         headers: headers(),
-        body: JSON.stringify({ email, create_user: true })
+        body: JSON.stringify({
+          email,
+          create_user: true,
+          code_challenge: codeChallenge,
+          code_challenge_method: 's256'
+        })
       })
     },
     async verifyEmailCode(email, code) {

@@ -168,6 +168,27 @@ describe('desktop sign-in', () => {
     expect(await response.text()).toContain('did not work')
   })
 
+  it('signs in with the link in the email (Supabase default template)', async () => {
+    const { handle, auth } = setup()
+    const { verifier, challenge } = pkce()
+    const id = await requestIdFrom(await handle(new Request(authorizeUrl(challenge))))
+    await handle(form('/v1/desktop/auth/email', { request: id, email: 'person@example.test' }))
+    const link = new URL(auth.links[0])
+    expect(link.origin + link.pathname).toBe(`${config.publicUrl}/v1/desktop/auth/oauth-callback`)
+    link.searchParams.set('code', 'gh-code')
+    const done = await handle(new Request(link.toString()))
+    const back = new URL(done.headers.get('location')!)
+    expect(back.searchParams.get('state')).toBe('state-1')
+    const exchange = await handle(
+      post('/v1/desktop/auth/session', {
+        code: back.searchParams.get('code'),
+        codeVerifier: verifier,
+        redirectUri: 'http://127.0.0.1:53111/auth/callback'
+      })
+    )
+    expect(exchange.status).toBe(200)
+  })
+
   it('signs in with GitHub through Supabase PKCE', async () => {
     const { handle } = setup()
     const id = await requestIdFrom(await handle(new Request(authorizeUrl(pkce().challenge))))

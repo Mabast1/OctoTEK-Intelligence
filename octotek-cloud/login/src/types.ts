@@ -52,7 +52,8 @@ export type SaveSettingsResult =
 
 /** Supabase Auth, reduced to what the adapter needs. Errors carry the HTTP status. */
 export interface AuthProvider {
-  sendEmailCode(email: string): Promise<void>
+  /** Emails a sign-in link (PKCE, back to `redirectTo`) and, if the template shows it, a code. */
+  sendEmailCode(email: string, redirectTo: string, codeChallenge: string): Promise<void>
   verifyEmailCode(email: string, code: string): Promise<SupabaseSession>
   oauthAuthorizeUrl(provider: string, redirectTo: string, codeChallenge: string): string
   exchangeOAuthCode(authCode: string, codeVerifier: string): Promise<SupabaseSession>

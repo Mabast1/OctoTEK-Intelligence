@@ -26,7 +26,11 @@ export const user: SupabaseUser = {
   user_metadata: { full_name: 'Test Person' }
 }
 
-export function fakeAuth(): AuthProvider & { sent: string[]; refreshCount: number } {
+export function fakeAuth(): AuthProvider & {
+  sent: string[]
+  links: string[]
+  refreshCount: number
+} {
   let generation = 0
   const issue = (): SupabaseSession => {
     generation += 1
@@ -40,9 +44,11 @@ export function fakeAuth(): AuthProvider & { sent: string[]; refreshCount: numbe
   const live = new Set<string>()
   const fake = {
     sent: [] as string[],
+    links: [] as string[],
     refreshCount: 0,
-    async sendEmailCode(email: string) {
+    async sendEmailCode(email: string, redirectTo: string) {
       fake.sent.push(email)
+      fake.links.push(redirectTo)
     },
     async verifyEmailCode(_email: string, code: string) {
       if (code !== '123456') throw new UpstreamError(403, 'otp_expired')

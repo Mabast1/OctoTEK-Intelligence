@@ -79,12 +79,12 @@ export function codePage(args: { requestId: string; email: string; error?: strin
   return page(
     'Enter your code',
     `<h1>Check your email</h1>
-<p>We sent a sign-in code to <strong>${escapeHtml(args.email)}</strong>. It expires in a few minutes.</p>
+<p>We sent an email to <strong>${escapeHtml(args.email)}</strong>. Open it <strong>on this computer</strong> and click the sign-in link, and OctoTEK will finish signing you in. If the email shows a code instead, type it below.</p>
 ${args.error ? `<div class="error">${escapeHtml(args.error)}</div>` : ''}
 <form method="post" action="/v1/desktop/auth/verify">
 <input type="hidden" name="request" value="${id}">
 <input type="hidden" name="email" value="${escapeHtml(args.email)}">
-<label for="code">Sign-in code</label>
+<label for="code">Code (only if your email shows one)</label>
 <input id="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required autofocus>
 <button class="primary" type="submit">Sign in</button>
 </form>

@@ -15,6 +15,9 @@ create table if not exists public.octotek_auth_requests (
   created_at timestamptz not null default now()
 );
 alter table public.octotek_auth_requests enable row level security;
+-- Newer projects no longer expose new tables to the API by default, so grant explicitly.
+revoke all on public.octotek_auth_requests from anon, authenticated;
+grant select, insert, update, delete on public.octotek_auth_requests to service_role;
 
 -- One-time codes the browser hands back to the app (about 2 minutes). The Supabase session
 -- inside is sealed with OCTOTEK_CODE_SECRET, so a database read alone cannot use it.
@@ -28,6 +31,8 @@ create table if not exists public.octotek_auth_codes (
   created_at timestamptz not null default now()
 );
 alter table public.octotek_auth_codes enable row level security;
+revoke all on public.octotek_auth_codes from anon, authenticated;
+grant select, insert, update, delete on public.octotek_auth_codes to service_role;
 
 -- Synced settings: one row per user, readable and writable only by that user.
 create table if not exists public.octotek_user_settings (
@@ -39,6 +44,8 @@ create table if not exists public.octotek_user_settings (
   constraint octotek_user_settings_size check (pg_column_size(settings) < 262144)
 );
 alter table public.octotek_user_settings enable row level security;
+revoke all on public.octotek_user_settings from anon;
+grant select, insert, update, delete on public.octotek_user_settings to authenticated;
 
 drop policy if exists "own settings: read" on public.octotek_user_settings;
 create policy "own settings: read" on public.octotek_user_settings
