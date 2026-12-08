@@ -7,7 +7,10 @@ import { getAppEnvironment, hasAppEnvironment } from '../../../shared/app-lifecy
 import { isDeviceManaged } from '../managed-policy/managed-policy-state'
 import {
   CLOUD_SIGN_IN_DISABLED_MESSAGE,
-  CLOUD_SIGN_IN_ENABLED
+  CLOUD_SIGN_IN_ENABLED,
+  OCTOTEK_DESKTOP_CLIENT_ID,
+  OCTOTEK_LOGIN_ACTIVE,
+  OCTOTEK_LOGIN_URL
 } from '../../../shared/branding/cloud-sign-in'
 
 export type OrcaCloudAuthConfig = {
@@ -27,8 +30,11 @@ export type OrcaCloudAuthConfig = {
 }
 
 const DEFAULT_SCOPE = 'openid profile email offline_access'
-const PRODUCTION_API_BASE_URL = 'https://login.onorca.dev'
-const PRODUCTION_CLIENT_ID = 'orca-desktop'
+// OctoTEK: packaged builds sign in at the OctoTEK login service; upstream's values stay for tests.
+const PRODUCTION_API_BASE_URL = OCTOTEK_LOGIN_ACTIVE
+  ? OCTOTEK_LOGIN_URL
+  : 'https://login.onorca.dev'
+const PRODUCTION_CLIENT_ID = OCTOTEK_LOGIN_ACTIVE ? OCTOTEK_DESKTOP_CLIENT_ID : 'orca-desktop'
 const PRODUCTION_RELAY_DIRECTOR_URL = 'https://relay.onorca.dev'
 
 // Packaged main omits NODE_ENV; use packaged status to gate development auth overrides.
@@ -46,7 +52,7 @@ export function getOrcaCloudAuthConfig(
   packaged: boolean = isPackagedOrcaBuild(),
   managed: boolean = isDeviceManaged()
 ): { configured: true; config: OrcaCloudAuthConfig } | { configured: false; setupMessage: string } {
-  // OctoTEK: no Orca Cloud sign-in until the fork runs its own login service.
+  // OctoTEK: no sign-in until OCTOTEK_LOGIN_URL points at the OctoTEK login service.
   if (!CLOUD_SIGN_IN_ENABLED) {
     return { configured: false, setupMessage: CLOUD_SIGN_IN_DISABLED_MESSAGE }
   }

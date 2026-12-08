@@ -133,6 +133,12 @@ function startThemeAndSpeech(store: Store, fallbackMs: number): void {
         console.warn('[claude] Could not load Claude Code theme sync:', error)
       )
   }, fallbackMs)
+  // OctoTEK: signed-in people get their look and preferences on every computer.
+  runAfterFirstWindowShown(() => {
+    void import('../octotek/settings-sync/desktop-settings-sync')
+      .then(({ startOctotekSettingsSync }) => startOctotekSettingsSync(store))
+      .catch((error: unknown) => console.warn('[octotek] Could not load settings sync:', error))
+  }, fallbackMs)
   nativeTheme.themeSource = store.getSettings().theme ?? 'system'
 }
 
