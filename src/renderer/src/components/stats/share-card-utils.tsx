@@ -9,6 +9,7 @@ import type {
 import { getIntlLocale, translate } from '@/i18n/i18n'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { GitHubIcon } from '@/components/icons/GitHubIcon'
+import { PRODUCT_REPOSITORY_LABEL } from '../../../../shared/branding/product-brand'
 
 export type ClaudeShareData = {
   provider: 'claude'
@@ -231,7 +232,7 @@ export function CardFooter(props: {
             marginLeft: 5
           }}
         >
-          {t('auto.components.stats.share.card.utils.19f4b4dc75', 'github.com/stablyai/orca')}
+          {PRODUCT_REPOSITORY_LABEL}
         </span>
       </div>
     </div>

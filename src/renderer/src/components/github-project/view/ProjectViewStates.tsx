@@ -13,8 +13,10 @@ import {
 
 import type { GitHubProjectViewError } from '../../../../../shared/github/projects/project-result-types'
 import { openAppHttpLink } from '@/lib/browser/navigation/app-http-link-open'
+import { showsExternalLink } from '../../../../../shared/branding/upstream-links'
 
 const ORCA_FEATURE_REQUEST_URL = 'https://github.com/stablyai/orca/issues/new'
+const SHOWS_FEATURE_REQUEST = showsExternalLink(ORCA_FEATURE_REQUEST_URL)
 
 export function ProjectViewTabStrip({
   views,
@@ -70,7 +72,7 @@ function ProjectViewTab({
       disabled={!supported}
       onClick={() => onPick(view.id)}
       title={
-        supported
+        supported || !SHOWS_FEATURE_REQUEST
           ? view.name
           : t(
               'auto.components.github.project.ProjectViewWrapper.2edf5e7e77',
@@ -104,11 +106,15 @@ function ProjectViewTab({
       <HoverCardTrigger asChild>
         <span
           tabIndex={0}
-          aria-label={t(
-            'auto.components.github.project.ProjectViewWrapper.55de4fb57a',
-            '{{value0}}. {{value1}} File a feature request at {{value2}}.',
-            { value0: view.name, value1: message, value2: ORCA_FEATURE_REQUEST_URL }
-          )}
+          aria-label={
+            SHOWS_FEATURE_REQUEST
+              ? t(
+                  'auto.components.github.project.ProjectViewWrapper.55de4fb57a',
+                  '{{value0}}. {{value1}} File a feature request at {{value2}}.',
+                  { value0: view.name, value1: message, value2: ORCA_FEATURE_REQUEST_URL }
+                )
+              : `${view.name}. ${message}`
+          }
           className="inline-flex shrink-0 cursor-not-allowed rounded-t-md outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
         >
           {tab}
@@ -123,18 +129,20 @@ function ProjectViewTab({
               'Switch to a Table, Board, or Roadmap view to work with this project in Orca.'
             )}
           </p>
-          <Button
-            type="button"
-            size="xs"
-            variant="outline"
-            onClick={(event) => openAppHttpLink(ORCA_FEATURE_REQUEST_URL, { event })}
-          >
-            {t(
-              'auto.components.github.project.ProjectViewWrapper.4d2a77a119',
-              'File feature request'
-            )}
-            <ExternalLink className="size-3" />
-          </Button>
+          {SHOWS_FEATURE_REQUEST && (
+            <Button
+              type="button"
+              size="xs"
+              variant="outline"
+              onClick={(event) => openAppHttpLink(ORCA_FEATURE_REQUEST_URL, { event })}
+            >
+              {t(
+                'auto.components.github.project.ProjectViewWrapper.4d2a77a119',
+                'File feature request'
+              )}
+              <ExternalLink className="size-3" />
+            </Button>
+          )}
         </div>
       </HoverCardContent>
     </HoverCard>

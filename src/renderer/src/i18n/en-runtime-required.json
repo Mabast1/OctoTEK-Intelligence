@@ -1906,6 +1906,7 @@
       }
     },
     "new": {
+      "colorSky": "Sky",
       "parts": {
         "automations_one": "{{count}} automation",
         "automations_other": "{{count}} automations",

@@ -25,6 +25,7 @@ import {
 } from './ProjectSecretBindingDialog'
 import { ProjectSecretRow } from './ProjectSecretRow'
 import { useProjectSecretsState } from './use-project-secrets-state'
+import { showsExternalLink } from '../../../../../../shared/branding/upstream-links'
 
 const SECRETS_DOCS_URL = 'https://orca.dev/docs/model/secrets-and-environment'
 
@@ -192,14 +193,16 @@ export function ProjectSecretsSection({
                 })}
               </span>
             ) : null}
-            <button
-              type="button"
-              onClick={() => void openSystemHttpLink(SECRETS_DOCS_URL)}
-              className="inline-flex items-center gap-0.5 text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
-            >
-              {t('settings.project.secrets.docsLink', 'Docs')}
-              <ExternalLink className="size-3" />
-            </button>
+            {showsExternalLink(SECRETS_DOCS_URL) && (
+              <button
+                type="button"
+                onClick={() => void openSystemHttpLink(SECRETS_DOCS_URL)}
+                className="inline-flex items-center gap-0.5 text-muted-foreground underline underline-offset-2 transition-colors hover:text-foreground"
+              >
+                {t('settings.project.secrets.docsLink', 'Docs')}
+                <ExternalLink className="size-3" />
+              </button>
+            )}
           </span>
         }
         wrapAction

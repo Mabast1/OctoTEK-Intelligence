@@ -6,8 +6,12 @@ import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { ThemeLook } from './onboarding-theme-looks'
 import { ThemeLookCardPreview } from './ThemeLookPreview'
+import { showsExternalLink } from '../../../../shared/branding/upstream-links'
 
 export const THEME_PLUGINS_URL = 'https://orca.dev/plugins?kind=themes'
+
+/** False in OctoTEK: the theme directory lives on Orca's website. */
+export const SHOWS_THEME_PLUGIN_DIRECTORY = showsExternalLink(THEME_PLUGINS_URL)
 
 export function openThemePluginDirectory(): void {
   // Why the system browser: onboarding has no workspace browser to host the directory.
@@ -156,20 +160,22 @@ export function ThemeLookCarousel({
             </button>
           )
         })}
-        <button
-          type="button"
-          className="flex w-40 shrink-0 snap-start flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border p-1.5 text-center text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
-          onClick={openThemePluginDirectory}
-        >
-          <Puzzle className="size-4" />
-          <span className="text-xs font-medium">
-            {t('components.onboarding.theme.looks.moreThemes', 'More themes')}
-          </span>
-          <span className="flex items-center gap-1 text-2xs">
-            {t('components.onboarding.theme.looks.browsePlugins', 'Browse plugins')}
-            <ExternalLink className="size-2.5" />
-          </span>
-        </button>
+        {SHOWS_THEME_PLUGIN_DIRECTORY && (
+          <button
+            type="button"
+            className="flex w-40 shrink-0 snap-start flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-border p-1.5 text-center text-muted-foreground transition-colors hover:bg-accent/60 hover:text-foreground"
+            onClick={openThemePluginDirectory}
+          >
+            <Puzzle className="size-4" />
+            <span className="text-xs font-medium">
+              {t('components.onboarding.theme.looks.moreThemes', 'More themes')}
+            </span>
+            <span className="flex items-center gap-1 text-2xs">
+              {t('components.onboarding.theme.looks.browsePlugins', 'Browse plugins')}
+              <ExternalLink className="size-2.5" />
+            </span>
+          </button>
+        )}
       </div>
     </section>
   )
