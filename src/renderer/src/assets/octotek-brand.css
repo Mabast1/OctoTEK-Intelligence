@@ -1,0 +1,45 @@
+/* OctoTEK brand accents. Kept in one file so upstream merges stay clean.
+   The --octotek-* tokens are not plugin theme tokens, so app themes never replace them. */
+:root {
+  --octotek-pink: #f24e6e;
+  --octotek-pink-soft: #f7b6c8;
+  --octotek-ivory: #f6ede6;
+  --octotek-charcoal: #2a2530;
+  --octotek-selection: color-mix(in srgb, var(--octotek-pink) 26%, transparent);
+}
+
+.dark {
+  --octotek-selection: color-mix(in srgb, var(--octotek-pink) 38%, transparent);
+}
+
+/* Keyboard focus: scoped to the focused element so every ring-ring / border-ring / outline-ring
+   utility on it turns pink, while the theme's --ring keeps painting everything else. */
+:focus-visible {
+  --ring: var(--octotek-pink);
+  --sidebar-ring: var(--octotek-pink);
+  --worktree-sidebar-ring: var(--octotek-pink);
+}
+
+::selection {
+  background-color: var(--octotek-selection);
+}
+
+:where(input, textarea, [contenteditable='true'], [contenteditable='']) {
+  caret-color: var(--octotek-pink);
+}
+
+/* Active row in the sidebar, Activity and bot lists: a pink outline, set on the row so themes can't replace it. */
+[data-worktree-card-surface][data-worktree-card-active='primary'] {
+  --worktree-sidebar-active-border: color-mix(in srgb, var(--octotek-pink) 60%, transparent);
+}
+
+/* Start screen logo tile and wordmark. */
+[data-octotek-brand-tile] {
+  background-color: var(--octotek-charcoal) !important;
+  border-color: color-mix(in srgb, var(--octotek-pink) 45%, transparent) !important;
+  box-shadow: 0 10px 30px -8px color-mix(in srgb, var(--octotek-pink) 40%, transparent) !important;
+}
+
+[data-octotek-wordmark] {
+  color: var(--octotek-pink);
+}
