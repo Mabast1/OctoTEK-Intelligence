@@ -6,6 +6,7 @@ import { useTranslate } from '@/i18n/use-translate'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { cn } from '@/lib/class-names'
 import { useAppStore } from '../../store/index'
+import { CLOUD_SIGN_IN_ENABLED } from '../../../../shared/branding/cloud-sign-in'
 
 async function copySignInLink(link: string): Promise<void> {
   try {
@@ -26,11 +27,14 @@ export function OrcaSignInButton({
   ...props
 }: Omit<React.ComponentProps<typeof Button>, 'onClick' | 'type'> & {
   onConnected?: () => void
-}): React.JSX.Element {
+}): React.JSX.Element | null {
   const t = useTranslate()
   const connect = useAppStore((state) => state.connectCurrentOrcaProfile)
   const signingIn = useAppStore((state) => Boolean(state.orcaProfileSignInProgress))
   const mountedRef = useMountedRef()
+  if (!CLOUD_SIGN_IN_ENABLED) {
+    return null
+  }
   return (
     <Button
       {...props}

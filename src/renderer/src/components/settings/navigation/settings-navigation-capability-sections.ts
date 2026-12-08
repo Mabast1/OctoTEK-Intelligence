@@ -12,6 +12,7 @@ import { OrcaLogoSettingsIcon } from '@/components/settings/page/orca-logo-setti
 import { getOrchestrationPaneSearchEntries } from '@/components/settings/orchestration/orchestration-search'
 import { getVoicePaneSearchEntries } from '@/components/settings/voice/voice-pane-search'
 import { getWorkspaceCleanupSettingsSearchEntries } from '@/components/settings/workspace-cleanup/workspace-cleanup-settings-search'
+import { CLOUD_SIGN_IN_ENABLED } from '../../../../../shared/branding/cloud-sign-in'
 import { translate } from '@/i18n/i18n'
 import type { Translate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
@@ -150,7 +151,7 @@ export function buildSetupSettingsSections(
 ): SettingsNavSection[] {
   const showDesktopOnlySettings = !isWebClient
   return [
-    ...(showDesktopOnlySettings
+    ...(showDesktopOnlySettings && CLOUD_SIGN_IN_ENABLED
       ? [
           {
             id: 'orca-account',
