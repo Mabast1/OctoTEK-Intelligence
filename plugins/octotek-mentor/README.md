@@ -23,12 +23,12 @@ panel. Each lesson is built on how people actually learn to code:
 
 Settings → Plugins → OctoTEK Mentor → Who writes the lessons:
 
-| Option | What it uses |
-| --- | --- |
-| Claude Code CLI (default) | The `claude` command you already signed in to, run headless with no tools, hooks or MCP |
-| Anthropic API key | Your key, saved in the app's encrypted secrets, on `claude-opus-5-5` unless you set a model |
-| Custom command | Any command that reads the prompt on stdin and prints the lesson JSON |
-| Built-in library | No AI: lessons come from the concept library, so it works offline and costs nothing |
+| Option                    | What it uses                                                                                |
+| ------------------------- | ------------------------------------------------------------------------------------------- |
+| Claude Code CLI (default) | The `claude` command you already signed in to, run headless with no tools, hooks or MCP     |
+| Anthropic API key         | Your key, saved in the app's encrypted secrets, on `claude-opus-5-5` unless you set a model |
+| Custom command            | Any command that reads the prompt on stdin and prints the lesson JSON                       |
+| Built-in library          | No AI: lessons come from the concept library, so it works offline and costs nothing         |
 
 If the writer fails, the lesson is still written from the built-in library and the panel says why.
 

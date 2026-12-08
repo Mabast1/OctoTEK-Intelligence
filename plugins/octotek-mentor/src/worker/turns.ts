@@ -8,6 +8,8 @@ const MAX_PENDING_CHANGES = 60
 
 type Turn = {
   workspaceId: string | null
+  /** The id `workspace.list` names the workspace by; Orca's raw id differs for most worktrees. */
+  listId: string | null
   agent: string | null
   terminalId?: string
   changes: ChangedCode[]
@@ -33,6 +35,8 @@ export type ToolCall = {
 
 export type StatusChange = {
   workspaceId: string | null
+  /** The `workspace.list` id; absent on older hosts. */
+  workspaceListId?: string
   paneKey: string
   terminalId?: string
   state: 'working' | 'blocked' | 'waiting' | 'done'
@@ -54,7 +58,7 @@ export function createTurnTracker(deps: Deps) {
   function turnFor(key: string, workspaceId: string | null, agent: string | null): Turn {
     let turn = turns.get(key)
     if (!turn) {
-      turn = { workspaceId, agent, changes: [], baseline: null, timer: null }
+      turn = { workspaceId, listId: null, agent, changes: [], baseline: null, timer: null }
       turns.set(key, turn)
     }
     turn.workspaceId ??= workspaceId
@@ -86,7 +90,8 @@ export function createTurnTracker(deps: Deps) {
       turns.delete(sharedKey)
     }
     let changes = [...turn.changes, ...(shared?.changes ?? [])]
-    const { baseline, workspaceId } = turn
+    const { baseline } = turn
+    const workspaceId = turn.listId ?? turn.workspaceId
     if (changes.length === 0 && baseline && workspaceId && (await deps.gitFallback())) {
       const path = await deps.workspacePath(workspaceId)
       if (path) {
@@ -120,12 +125,16 @@ export function createTurnTracker(deps: Deps) {
       if (event.state === 'working') {
         const turn = turnFor(key, event.workspaceId, null)
         turn.terminalId ??= event.terminalId
+        turn.listId ??= event.workspaceListId ?? null
         if (turn.timer) {
           clearTimeout(turn.timer)
           turn.timer = null
         }
-        if (!turn.baseline && event.workspaceId && (await deps.gitFallback())) {
-          turn.baseline = await treeKeys(event.workspaceId)
+        // Why the list id: workspace.list names most worktrees by it, not by the raw id. Chat
+        // agents report no tool calls, so without a baseline their turns would teach nothing.
+        const lookupId = turn.listId ?? event.workspaceId
+        if (!turn.baseline && lookupId && (await deps.gitFallback())) {
+          turn.baseline = await treeKeys(lookupId)
         }
         return
       }
@@ -161,7 +170,7 @@ export function createTurnTracker(deps: Deps) {
       }
       turns.delete(key)
       return {
-        workspaceId: turn.workspaceId,
+        workspaceId: turn.listId ?? turn.workspaceId,
         agent: turn.agent,
         terminalId: turn.terminalId,
         changes: turn.changes

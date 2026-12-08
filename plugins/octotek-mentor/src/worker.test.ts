@@ -1,6 +1,7 @@
 // Drives the real worker through an agent turn: tool calls in, a lesson and review cards out.
 import { assert, mockHost, mountWorker, test } from 'orca/testing'
-import { mkdtemp, writeFile } from 'node:fs/promises'
+import { execFileSync } from 'node:child_process'
+import { mkdir, mkdtemp, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as main from './worker'
@@ -136,6 +137,78 @@ test('a failed or paused turn teaches nothing', async () => {
   await new Promise((resolve) => setTimeout(resolve, 1800))
   const stored = host.data().storage.state as { lessons: unknown[] }
   assert.equal(stored.lessons.length, 0)
+  await worker.deactivate()
+})
+
+test('a chat agent turn with no tool calls is taught from the git working tree', async () => {
+  const repo = await mkdtemp(join(tmpdir(), 'mentor-chat-'))
+  const git = (...args: string[]) =>
+    execFileSync('git', ['-c', 'user.name=t', '-c', 'user.email=t@t', ...args], { cwd: repo })
+  git('init', '-q')
+  await mkdir(join(repo, 'src'))
+  await writeFile(join(repo, 'src', 'old.ts'), 'export const a = 1\n')
+  git('add', '.')
+  git('commit', '-q', '-m', 'init')
+  // Already uncommitted before the turn: must not be taught as the agent's work.
+  await writeFile(join(repo, 'src', 'old.ts'), 'export const a = 2\n')
+
+  const host = mockHost({
+    capabilities: CAPABILITIES,
+    settings: { provider: 'offline', gitFallback: true },
+    results: {
+      // Why the identity id: workspace.list names worktrees by it, while events carry the raw id.
+      'workspace.list': {
+        workspaces: [
+          {
+            id: 'identity:repo',
+            kind: 'worktree',
+            name: 'repo',
+            path: repo,
+            branch: 'main',
+            hostId: 'local'
+          }
+        ],
+        truncated: false
+      },
+      'agents.list': { agents: [] },
+      'statusBar.update': { ok: true }
+    }
+  })
+  const worker = await mountWorker(main, {
+    host,
+    events: ['agent.status.changed'],
+    hooks: ['agent.tool.after']
+  })
+  // A native chat pane: no terminal, and no agent.tool.after hooks.
+  const base = {
+    workspaceId: 'raw-worktree-id',
+    workspaceListId: 'identity:repo',
+    paneKey: 'structured-agent-session-s1:0000',
+    receivedAt: 1
+  }
+  await worker.emit('agent.status.changed', { ...base, state: 'working' })
+  // Let the worker record the baseline before the agent writes.
+  await new Promise((resolve) => setTimeout(resolve, 500))
+  await writeFile(
+    join(repo, 'src', 'retry.ts'),
+    'export async function retry(fn: () => Promise<void>) {\n  try {\n    await fn()\n  } catch (error) {\n    await fn()\n  }\n}\n'
+  )
+  await worker.emit('agent.status.changed', {
+    ...base,
+    receivedAt: 2,
+    state: 'done',
+    mainAgent: { state: 'done', outcome: 'success', stateStartedAt: 2 }
+  })
+
+  const state = await until(() => {
+    const stored = host.data().storage.state as
+      | { lessons?: { snippet: { file: string; workspaceId: string | null } }[] }
+      | undefined
+    return stored?.lessons?.length ? stored : undefined
+  }, 500)
+  assert.equal(state.lessons!.length, 1)
+  assert.equal(state.lessons![0]!.snippet.file, 'src/retry.ts')
+  assert.equal(state.lessons![0]!.snippet.workspaceId, 'identity:repo')
   await worker.deactivate()
 })
 
