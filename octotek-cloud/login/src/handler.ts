@@ -298,7 +298,7 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     }
     const verifier = randomToken()
     await store.setRequestVerifier(id, verifier)
-    const back = `${config.publicUrl}/v1/desktop/auth/oauth-callback?request=${encodeURIComponent(id)}`
+    const back = `${config.publicUrl || url.origin}/v1/desktop/auth/oauth-callback?request=${encodeURIComponent(id)}`
     return redirect(auth.oauthAuthorizeUrl(provider, back, sha256Base64Url(verifier)))
   }
 

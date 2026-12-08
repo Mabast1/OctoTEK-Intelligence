@@ -13,6 +13,11 @@ import {
 
 type Fetch = typeof fetch
 
+/** Legacy anon/service_role keys are JWTs; new publishable/secret keys start with sb_. */
+export function isLegacyJwtKey(key: string): boolean {
+  return !key.startsWith('sb_')
+}
+
 const TIMEOUT_MS = 15_000
 
 async function call(fetchImpl: Fetch, url: string, init: RequestInit): Promise<unknown> {
@@ -203,9 +208,12 @@ function fromSettingsRow(row: SettingsRow): SettingsDocument {
 
 export function createSupabaseStore(config: LoginConfig, fetchImpl: Fetch = fetch): LoginStore {
   const rest = `${config.supabaseUrl}/rest/v1`
-  const service = {
+  const service: Record<string, string> = {
     apikey: config.supabaseServiceRoleKey,
-    authorization: `Bearer ${config.supabaseServiceRoleKey}`,
+    // New sb_secret_ keys are not JWTs and go in apikey only; legacy service_role keys need both.
+    ...(isLegacyJwtKey(config.supabaseServiceRoleKey)
+      ? { authorization: `Bearer ${config.supabaseServiceRoleKey}` }
+      : {}),
     'content-type': 'application/json',
     prefer: 'return=representation'
   }

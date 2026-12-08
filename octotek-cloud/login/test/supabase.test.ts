@@ -103,3 +103,16 @@ describe('Supabase store', () => {
     })
   })
 })
+
+describe('new Supabase API keys', () => {
+  it('sends an sb_secret_ key only in the apikey header', async () => {
+    const { calls, fetchImpl } = recorder([{ body: [] }])
+    await createSupabaseStore(
+      { ...config, supabaseServiceRoleKey: 'sb_secret_abc' },
+      fetchImpl
+    ).takeCode('h')
+    const headers = calls[0].init.headers as Record<string, string>
+    expect(headers.apikey).toBe('sb_secret_abc')
+    expect(headers.authorization).toBeUndefined()
+  })
+})

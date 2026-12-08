@@ -10,5 +10,5 @@
     "skipLibCheck": true,
     "isolatedModules": true
   },
-  "include": ["api", "src", "test"]
+  "include": ["src", "test"]
 }
