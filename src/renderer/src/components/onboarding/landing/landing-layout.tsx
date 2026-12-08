@@ -17,6 +17,7 @@ export function LandingBrand(): React.JSX.Element {
   return (
     <>
       <div
+        data-octotek-brand-tile=""
         className="flex items-center justify-center size-20 rounded-2xl border border-border/80 shadow-lg shadow-black/40"
         style={{ backgroundColor: '#12181e' }}
       >
@@ -26,7 +27,7 @@ export function LandingBrand(): React.JSX.Element {
           className="size-12"
         />
       </div>
-      <h1 className="text-4xl font-bold text-foreground tracking-tight">
+      <h1 data-octotek-wordmark="" className="text-4xl font-bold text-foreground tracking-tight">
         {t('auto.components.Landing.6ca6ff404e', 'ORCA')}
       </h1>
     </>
