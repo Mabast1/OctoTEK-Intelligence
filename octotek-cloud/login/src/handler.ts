@@ -1,3 +1,4 @@
+import { ICON_PNG_BASE64 } from './logo'
 import type { LoginConfig } from './config'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
 import { codePage, emailPage, messagePage } from './pages'
@@ -492,6 +493,13 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
           return html(200, messagePage('OctoTEK sign-in', 'Open OctoTEK and choose Sign in.'))
         case 'GET /v1/health':
           return json(200, { ok: true })
+        case 'GET /v1/brand/octotek-icon.png':
+          return new Response(
+            Uint8Array.from(atob(ICON_PNG_BASE64), (c) => c.charCodeAt(0)),
+            {
+              headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' }
+            }
+          )
         case 'GET /v1/desktop/auth/authorize':
           return await authorize(url)
         case 'POST /v1/desktop/auth/email':
