@@ -134,7 +134,7 @@ export function parseVisual(value: unknown): Visual | undefined {
   }
 }
 
-export type FlowBranch = { label?: string; to: string }
+export type FlowBranch = { label?: string; to: string; step: number }
 /** One box in the drawn chart, top to bottom. `continues` draws ↓ to the next row; `branches`
  *  name every other way out (a decision's yes/no, or a jump back for a loop). */
 export type FlowRow = FlowNode & { continues: boolean; branches: FlowBranch[] }
@@ -179,7 +179,8 @@ export function layoutFlow(nodes: readonly FlowNode[], edges: readonly FlowEdge[
       ? []
       : out.map((e) => ({
           ...(e.label ? { label: e.label } : {}),
-          to: byId.get(e.to)?.label ?? e.to
+          to: byId.get(e.to)?.label ?? e.to,
+          step: order.findIndex((n) => n.id === e.to) + 1
         }))
     return { ...node, continues: plainNext, branches }
   })

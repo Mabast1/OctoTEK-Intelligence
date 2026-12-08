@@ -97,11 +97,11 @@ test('flow layout is deterministic: start node first, breadth-first, loops becom
   )
   assert.ok(rows[0]!.continues)
   assert.deepEqual(rows[1]!.branches, [
-    { label: 'yes', to: 'Done' },
-    { label: 'no', to: 'Wait' }
+    { label: 'yes', to: 'Done', step: 3 },
+    { label: 'no', to: 'Wait', step: 4 }
   ])
   assert.ok(!rows[1]!.continues)
-  assert.deepEqual(rows[3]!.branches, [{ label: 'retry', to: 'Request' }])
+  assert.deepEqual(rows[3]!.branches, [{ label: 'retry', to: 'Request', step: 1 }])
   // Unreachable nodes are kept, in listed order, after the reachable ones.
   const island = layoutFlow(
     [...visual.nodes, { id: 'z', label: 'Island', kind: 'step' }],
