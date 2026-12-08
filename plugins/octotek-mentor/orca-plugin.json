@@ -1,0 +1,144 @@
+{
+  "manifestVersion": 2,
+  "id": "octotek-mentor",
+  "name": "OctoTEK Mentor",
+  "version": "0.1.0",
+  "description": "Learn to code from your own agents' work: each agent turn becomes a short lesson built from the real code it wrote, with concept tags, a glossary and spaced-repetition review.",
+  "engines": {
+    "orca": ">=1.4.248"
+  },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [
+      {
+        "id": "mentor",
+        "title": "Mentor",
+        "icon": "lightbulb",
+        "entry": "src/panel.tsx",
+        "ui": "components"
+      }
+    ],
+    "commands": [
+      { "id": "mentor.explainLatest", "title": "Mentor: Explain the latest agent change" },
+      { "id": "mentor.pause", "title": "Mentor: Pause for an hour" },
+      { "id": "mentor.resume", "title": "Mentor: Resume" },
+      { "id": "mentor.summary", "title": "Mentor: Show today's summary" }
+    ],
+    "statusBarItems": [
+      {
+        "id": "mentor",
+        "text": "Mentor",
+        "icon": "lightbulb",
+        "tooltip": "OctoTEK Mentor: lessons from your agents' code",
+        "command": "mentor.summary"
+      }
+    ],
+    "events": [{ "on": "agent.status.changed" }],
+    "hooks": [{ "event": "agent.tool.after" }],
+    "settings": [
+      {
+        "key": "enabled",
+        "title": "Make lessons from agent work",
+        "description": "Turn off to stop new lessons; your concepts and review cards stay.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "level",
+        "title": "Your level",
+        "description": "How much each lesson explains. Lessons also shorten on their own as you master concepts.",
+        "type": "string",
+        "enum": ["beginner", "intermediate", "advanced"],
+        "enumLabels": ["Beginner", "Intermediate", "Advanced"],
+        "default": "intermediate"
+      },
+      {
+        "key": "provider",
+        "title": "Who writes the lessons",
+        "description": "Claude Code CLI uses the claude command you already sign in to. Built-in library works offline with shorter lessons.",
+        "type": "string",
+        "enum": ["claude-cli", "anthropic-api", "custom-command", "offline"],
+        "enumLabels": [
+          "Claude Code CLI",
+          "Anthropic API key",
+          "Custom command",
+          "Built-in library (offline)"
+        ],
+        "default": "claude-cli"
+      },
+      {
+        "key": "model",
+        "title": "Model",
+        "description": "Optional. Claude Code CLI: an alias like sonnet or haiku (empty uses your CLI default). Anthropic API: a model id (empty uses claude-opus-5-5).",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "customCommand",
+        "title": "Custom command",
+        "description": "For the Custom command provider: a shell command that reads the prompt on stdin and prints the reply, for example: codex exec -",
+        "type": "string",
+        "default": ""
+      },
+      {
+        "key": "lessonsPerTurn",
+        "title": "Lessons per agent turn",
+        "description": "The most teachable changes of each finished agent turn become lessons. 0 makes lessons only when you ask.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 3,
+        "default": 1
+      },
+      {
+        "key": "dailyLessonCap",
+        "title": "Lessons per day",
+        "description": "A daily limit keeps learning steady and AI usage predictable.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 50,
+        "default": 8
+      },
+      {
+        "key": "learningGoals",
+        "title": "What you want to learn",
+        "description": "Optional. For example: React hooks, SQL, error handling in Go. Changes that touch these are picked first.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      },
+      {
+        "key": "notify",
+        "title": "Notify me about new lessons",
+        "description": "Off by default so lessons never interrupt you; the status bar shows a count instead.",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "key": "gitFallback",
+        "title": "Read changes with git when an agent does not report its edits",
+        "description": "Compares the workspace before and after a turn. Local workspaces only.",
+        "type": "boolean",
+        "default": true
+      },
+      {
+        "key": "skipPaths",
+        "title": "Never teach from these paths",
+        "description": "One glob per line, for example: migrations/** or *.generated.ts. Lockfiles and build output are always skipped.",
+        "type": "string",
+        "multiline": true,
+        "default": ""
+      }
+    ]
+  },
+  "capabilities": [
+    { "kind": "storage:own" },
+    { "kind": "settings:own" },
+    { "kind": "secrets:own" },
+    { "kind": "agent:read" },
+    { "kind": "workspace:read" },
+    { "kind": "workspace:write" },
+    { "kind": "notifications:show" }
+  ]
+}
