@@ -27,6 +27,7 @@ import { BotAvatar } from './BotAvatar'
 import { BotHoverNeedsYou } from './BotHoverNeedsYou'
 import { BotHoverLatestLine, botHostDownText, useBotRowLine } from './BotRowActivityLine'
 import { useBotSoulDescription } from './bot-soul-description'
+import { BotRoleBadge, useBotRole } from './BotRoleBadge'
 import { useBotHostLabel } from './use-bot-host-label'
 import { BotHoverShareLine, useBotShareLine } from './sharing/BotShareMark'
 import { useSharedBotHostOf } from '@/runtime/hosts/shared-bot-hosts/shared-bot-host-catalog'
@@ -59,6 +60,7 @@ export function BotHoverDetails({
   const { workspaceId, status, hostLabel, down, description, line, now } = details
   const t = useTranslate()
   const shareLine = useBotShareLine(bot)
+  const role = useBotRole(bot, description)
   const others = useBotOthersWorkScope(bot)
   const current = useWorktreeAgentRows(workspaceId).find(
     (row) => row.state === 'working' && !others.hasPane(row.paneKey)
@@ -106,6 +108,7 @@ export function BotHoverDetails({
                 {description ? `${bot.name}\n${description}` : bot.name}
               </TooltipContent>
             </Tooltip>
+            <BotRoleBadge role={role} />
           </div>
           <Tooltip>
             <TooltipTrigger asChild>

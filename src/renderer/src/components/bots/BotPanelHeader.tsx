@@ -27,6 +27,7 @@ import type { useBotPictureSetting } from '../settings/bots/use-bot-picture-sett
 import { botErrorMessage } from './bot-presentation'
 import { setBotSettingsPlace } from './settings-view/bot-settings-place'
 import { BotPictureButton } from './BotPictureButton'
+import { BotRoleBadge, useBotRole } from './BotRoleBadge'
 import { BotPanelHostLine } from './BotPanelHostLine'
 import { BotRowLineText, useBotRowLine } from './BotRowActivityLine'
 import { BotShareFlow } from './sharing/BotShareFlow'
@@ -173,6 +174,7 @@ export function BotPanelHeader({
   const home = useAppStore((state) =>
     selectFolderWorkspaceOnHost(state, bot.folderWorkspaceId, bot.hostId)
   )
+  const role = useBotRole(bot)
   const folderPath = home?.folderPath ?? null
   const settingsLabel = t('bots.row.settings', 'Bot settings…')
   const setRightSidebarTab = useAppStore((state) => state.setRightSidebarTab)
@@ -205,7 +207,10 @@ export function BotPanelHeader({
         </BotPictureButton>
       </fieldset>
       <div className="min-w-0 flex-1">
-        <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
+        <div className="flex min-w-0 items-center gap-1.5">
+          <div className="truncate text-sm font-semibold leading-5">{bot.name}</div>
+          <BotRoleBadge role={role} />
+        </div>
         {home ? (
           <BotNowLine
             bot={bot}
