@@ -11,6 +11,8 @@ export type SettingsSyncState = {
   revision: number
   /** When each synced key last changed, as this computer knows it (epoch ms). */
   stamps: Record<string, number>
+  /** Each key's value (as JSON) when it last matched the account, so a rewrite of it isn't an edit. */
+  synced?: Record<string, string>
 }
 
 export const SETTINGS_SYNC_STATE_FILE = 'octotek-settings-sync.json'
@@ -35,7 +37,16 @@ export async function readSettingsSyncState(path: string): Promise<SettingsSyncS
         }
       }
     }
+    const synced: Record<string, string> = {}
+    if (raw.synced && typeof raw.synced === 'object') {
+      for (const [key, value] of Object.entries(raw.synced)) {
+        if (typeof value === 'string') {
+          synced[key] = value
+        }
+      }
+    }
     return {
+      synced,
       enabled: raw.enabled !== false,
       ...(typeof raw.userId === 'string' ? { userId: raw.userId } : {}),
       revision:

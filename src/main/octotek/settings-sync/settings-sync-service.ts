@@ -165,7 +165,11 @@ export class OctotekSettingsSync {
     if (this.applying) {
       return
     }
-    const keys = Object.keys(updates).filter(isSyncedDocumentKey)
+    // Startup and side-effect writes often put back the value the account already has.
+    const synced = this.state.synced ?? {}
+    const keys = Object.keys(updates).filter(
+      (key) => isSyncedDocumentKey(key) && synced[key] !== JSON.stringify(updates[key])
+    )
     if (keys.length === 0) {
       return
     }
@@ -207,7 +211,13 @@ export class OctotekSettingsSync {
     }
     if (this.state.userId !== account.userId) {
       // A new account on this computer: its saved copy wins over what was here.
-      this.state = { enabled: this.state.enabled, userId: account.userId, revision: 0, stamps: {} }
+      this.state = {
+        enabled: this.state.enabled,
+        userId: account.userId,
+        revision: 0,
+        stamps: {},
+        synced: {}
+      }
       await this.save()
     }
     const signedIn = account
@@ -260,7 +270,10 @@ export class OctotekSettingsSync {
           this.rerun = true
         }
       }
-      this.state = { ...this.state, revision: remote.revision, stamps }
+      const synced = Object.fromEntries(
+        Object.entries(merge.merged.values).map(([key, value]) => [key, JSON.stringify(value)])
+      )
+      this.state = { ...this.state, revision: remote.revision, stamps, synced }
       await this.save()
       return changedHere || merge.needsUpload ? 'updated' : 'in-sync'
     }

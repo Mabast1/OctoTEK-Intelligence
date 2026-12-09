@@ -115,6 +115,31 @@ describe('OctotekSettingsSync', () => {
     a.sync.stop()
   })
 
+  it('never counts a rewrite of the value the account already has as an edit', async () => {
+    const server = fakeServer()
+    const clock = { t: 1000 }
+    const mac = computer(server, { theme: 'dark' }, clock)
+    await mac.sync.sync()
+    const fresh = computer(server, { theme: 'system' }, clock)
+    fresh.sync.start()
+    await fresh.sync.sync()
+    expect(fresh.settings.theme).toBe('dark')
+
+    // A restart rewrites the setting it already holds; then the Mac changes it for real.
+    clock.t = 5000
+    fresh.set({ theme: 'dark' })
+    clock.t = 6000
+    mac.set({ theme: 'light' })
+    mac.sync.start()
+    mac.set({ theme: 'light' })
+    await mac.sync.sync()
+    await fresh.sync.sync()
+    expect(server.doc.values.theme).toBe('light')
+    expect(fresh.settings.theme).toBe('light')
+    fresh.sync.stop()
+    mac.sync.stop()
+  })
+
   it('merges and retries when another computer saved first', async () => {
     const server = fakeServer()
     const clock = { t: 1000 }

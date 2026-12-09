@@ -1,4 +1,5 @@
 import { BrowserWindow, ipcMain } from 'electron'
+import { notifyUserSettingsSet } from './user-settings-set-listeners'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import type { PersistedState } from '../../../shared/orca-profiles/persisted-state-types'
@@ -107,6 +108,7 @@ export function registerSettingsHandlers(
       event,
       args
     )
+    notifyUserSettingsSet(sanitizedArgs)
     if ('appIcon' in sanitizedArgs && before.appIcon !== result.appIcon) {
       const { applyAppIcon } = await import('../../window/desktop-integration/app-icon')
       applyAppIcon(result.appIcon)

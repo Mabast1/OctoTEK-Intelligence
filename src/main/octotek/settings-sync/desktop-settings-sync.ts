@@ -9,6 +9,7 @@ import { runWithFreshOrcaCloudSession } from '../../orca-profiles/cloud-session/
 import { readSyncActiveProfile } from './sync-active-profile'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { handleSettingsSet } from '../../ipc/settings/settings-set-handler'
+import { onUserSettingsSet } from '../../ipc/settings/user-settings-set-listeners'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import { SettingsSyncRequestError, settingsSyncEndpoint } from './settings-sync-client'
 import { OctotekSettingsSync, type SettingsSyncAccount } from './settings-sync-service'
@@ -77,8 +78,13 @@ async function currentAccount(
   }
 }
 
+/** Dev builds keep their own test data, so they never sync it into a real account unless asked. */
+function devBuildSyncAllowed(): boolean {
+  return app.isPackaged || process.env.OCTOTEK_DEV_SYNC === '1'
+}
+
 export function startOctotekSettingsSync(store: Store): void {
-  if (service || !OCTOTEK_LOGIN_ACTIVE) {
+  if (service || !OCTOTEK_LOGIN_ACTIVE || !devBuildSyncAllowed()) {
     return
   }
   const projectSync = createDesktopProjectSync(store, projectSyncStatePath(app.getPath('userData')))
@@ -108,9 +114,8 @@ export function startOctotekSettingsSync(store: Store): void {
       }
     },
     onSettingsChanged: (listener) => {
-      const stopSettings = store.onSettingsChanged((updates) =>
-        listener(updates as Record<string, unknown>)
-      )
+      // Only edits made in Settings count; startup and side-effect writes never reach the account.
+      const stopSettings = onUserSettingsSet(listener)
       const stopProjects = projectSync.onChange((list) =>
         listener({ [OCTOTEK_PROJECTS_SYNC_KEY]: list })
       )
