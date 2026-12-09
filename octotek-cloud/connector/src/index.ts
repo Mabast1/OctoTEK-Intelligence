@@ -31,6 +31,8 @@ export { DirectoryObject } from './directory-object'
 export const CONNECTOR_TOKEN_AUDIENCE = 'orca-connector'
 const MACHINE_ID = /^[A-Za-z0-9_-]{16,64}$/
 const INSTALLS_FRESH_MS = 10 * 60_000
+// Until the app is installed somewhere, look again soon: the person is likely installing it now.
+const INSTALLS_PENDING_MS = 10_000
 
 type Caller = { account: string; mid: string }
 
@@ -151,11 +153,26 @@ class Service {
     })
   }
 
+  /** Adds or drops an installation on every account linked to this GitHub user, as GitHub tells us. */
+  async noteInstallation(githubUserId: string, installationId: string, present: boolean): Promise<void> {
+    for (const account of await this.directory.accountsOf(githubUserId)) {
+      const link = (await this.directory.links(account)).find((entry) => entry.userId === githubUserId)
+      if (!link) {
+        continue
+      }
+      const others = link.installations.filter((id) => id !== installationId)
+      await this.directory.updateLink(account, githubUserId, {
+        installations: present ? [...others, installationId] : others
+      })
+    }
+  }
+
   /** The person's reachable installations, refreshed through their token when stale. */
   async freshLinks(account: string): Promise<GitHubLink[]> {
     const links = await this.directory.links(account)
     for (const link of links) {
-      if (Date.now() - link.checkedAt < INSTALLS_FRESH_MS || !link.token) {
+      const freshFor = link.installations.length > 0 ? INSTALLS_FRESH_MS : INSTALLS_PENDING_MS
+      if (Date.now() - link.checkedAt < freshFor || !link.token) {
         continue
       }
       try {
@@ -366,6 +383,25 @@ async function gitHubCallback(service: Service, url: URL): Promise<Response> {
   const code = url.searchParams.get('code')
   const trip = state ? await service.directory.trip(state) : null
   if (!trip) {
+    const setupAction = url.searchParams.get('setup_action')
+    if (setupAction === 'install' || setupAction === 'update' || url.searchParams.get('installation_id')) {
+      // Installed from a plain install link (no connect trip): note it for whoever installed it.
+      if (code) {
+        await refreshInstaller(service, code).catch((error) =>
+          console.warn('[connector] install return', error instanceof Error ? error.message : error)
+        )
+      }
+      return messagePage(
+        'OctoTEK Bots is installed',
+        'You can close this tab and go back to OctoTEK. It picks up the new repositories in a few seconds.'
+      )
+    }
+    if (setupAction === 'request') {
+      return messagePage(
+        'Install requested',
+        'An owner of that account needs to approve OctoTEK Bots. OctoTEK picks it up once they do.'
+      )
+    }
     return messagePage(
       'This link has expired',
       'Start connecting GitHub again from OctoTEK. If you just installed the app, it is installed; OctoTEK will see it.'
@@ -437,6 +473,27 @@ async function gitHubCallback(service: Service, url: URL): Promise<Response> {
   return openAppPage(`orca://github/link?t=${encodeURIComponent(result)}`)
 }
 
+/** After a plain install: refresh the installer's links with what their token now reaches. */
+async function refreshInstaller(service: Service, code: string): Promise<void> {
+  const token = await service.github.exchangeUserCode(
+    code,
+    `${service.config.publicUrl}/v1/github/callback`
+  )
+  const user = await service.github.userOf(token.accessToken)
+  const installations = await service.github.userInstallations(token.accessToken)
+  for (const installation of installations) {
+    await service.rememberInstallation(installation)
+  }
+  const ids = installations.map((installation) => String(installation.id))
+  for (const account of await service.directory.accountsOf(String(user.id))) {
+    await service.directory.updateLink(account, String(user.id), {
+      installations: ids,
+      checkedAt: Date.now(),
+      token
+    })
+  }
+}
+
 async function appCreated(service: Service, url: URL): Promise<Response> {
   const code = url.searchParams.get('code')
   if (!code) {
@@ -484,10 +541,17 @@ async function webhook(service: Service, request: Request): Promise<Response> {
   const payload = JSON.parse(body) as Record<string, any>
   if (name === 'installation' || name === 'installation_repositories') {
     const installation = payload.installation as GitHubInstallation | undefined
+    const senderId = payload.sender?.id ? String(payload.sender.id) : ''
     if (installation && payload.action === 'deleted') {
       await service.directory.deleteInstallation(String(installation.id))
+      if (senderId) {
+        await service.noteInstallation(senderId, String(installation.id), false)
+      }
     } else if (installation) {
       await service.rememberInstallation(installation)
+      if (senderId && name === 'installation' && payload.action === 'created') {
+        await service.noteInstallation(senderId, String(installation.id), true)
+      }
     }
     return json(202, { ok: true })
   }
