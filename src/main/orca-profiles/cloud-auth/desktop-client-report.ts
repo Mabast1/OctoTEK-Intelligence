@@ -7,6 +7,7 @@ import { getDesktopReportingOrgIds } from '../../../shared/orca-profiles/orca-cl
 import type { OrcaCloudSessionIdentity } from '../cloud-session/profile-cloud-session-store'
 import { getRequiredPluginFailureHeader } from '../../plugins/catalog/required-plugin-failures'
 import { isDeviceManaged } from '../managed-policy/managed-policy-state'
+import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
 
 let readUpdateStatus: (() => UpdateStatus) | undefined
 
@@ -74,4 +75,22 @@ export function collectAuthorizedDesktopReport(
     'x-orca-app-version': version,
     ...(failures !== undefined ? { 'x-orca-required-plugin-failures': failures } : {})
   }
+}
+
+/** OctoTEK: names this computer to the OctoTEK login service so its staff portal can list it. */
+export function collectOctotekClientReport(): Record<string, string> {
+  if (!OCTOTEK_LOGIN_ACTIVE || !hasAppEnvironment()) {
+    return {}
+  }
+  const version = getAppEnvironment().getVersion()
+  const channel = getVersionChannel(version)
+  const fields = [`v=${version}`, `os=${process.platform}-${process.arch}`]
+  if (channel) {
+    fields.push(`ch=${channel}`)
+  }
+  const label = hostname().slice(0, 128).toWellFormed()
+  if (label) {
+    fields.push(`label=${encodeURIComponent(label)}`)
+  }
+  return { 'x-octotek-client': fields.join('; ') }
 }

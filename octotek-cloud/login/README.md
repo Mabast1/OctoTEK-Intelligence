@@ -90,6 +90,25 @@ Free plans cover personal use (Cloudflare: 100,000 requests a day). Supabase
 pauses free projects after about a week without traffic; settings checks from a
 running app keep it awake, or move to Pro to rule it out.
 
+### 5. Super admin portal (`/admin`)
+
+A web page for OctoTEK staff that lists every account: sign-up and sign-in dates, sign-in methods,
+computers (name, OS, app version, first and last seen), phone relay and GitHub connector use,
+settings sync (counts and dates only), synced colleagues (names and roles only), share links and
+two-step status. It never shows chats, setting values, colleague personality files, share page
+contents or tokens. Every user page opened is written to an audit log.
+
+1. Run `supabase/migrations/0004_octotek_admin.sql` in the Supabase SQL editor (after 0001 and 0002;
+   0003 is optional, colleagues show once it is in).
+2. Put yourself on the staff list (sign in to the app once first):
+   `insert into public.octotek_staff (user_id, email) select id, email from auth.users where email = 'you@octotek.io';`
+3. Deploy this worker, then open `https://<worker>/admin`. Sign in with an email code, then set up
+   an authenticator app (required for every staff member; Supabase TOTP, free and on by default).
+
+Admin sessions last at most 12 hours. The emailed sign-in link comes back through
+`/v1/desktop/auth/oauth-callback?admin=1`, which the existing Supabase redirect URL already allows.
+Computers show up once they run an app version that sends `x-octotek-client` on sign-in refresh.
+
 ## Develop
 
 ```sh

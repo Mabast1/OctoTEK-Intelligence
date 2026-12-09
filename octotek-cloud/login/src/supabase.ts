@@ -23,7 +23,7 @@ export function isLegacyJwtKey(key: string): boolean {
 
 const TIMEOUT_MS = 15_000
 
-async function call(fetchImpl: Fetch, url: string, init: RequestInit): Promise<unknown> {
+export async function call(fetchImpl: Fetch, url: string, init: RequestInit): Promise<unknown> {
   const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
   const text = await response.text()
   const body: unknown = text ? safeJson(text) : null
@@ -50,7 +50,7 @@ function safeJson(text: string): unknown {
   }
 }
 
-function toSession(value: unknown): SupabaseSession {
+export function toSession(value: unknown): SupabaseSession {
   const record = (value ?? {}) as Record<string, unknown>
   const user = record.user as SupabaseUser | undefined
   if (

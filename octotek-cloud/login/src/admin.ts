@@ -1,0 +1,458 @@
+// OctoTEK super admin portal: /admin on the login service. Staff only (octotek_staff), with an
+// email code and a required authenticator app code (Supabase TOTP, aal2). Server-rendered, no JS.
+import type { LoginConfig } from './config'
+import { randomToken, seal, sha256Base64Url, unseal } from './crypto'
+import {
+  ADMIN_CSP,
+  adminMessagePage,
+  auditPage,
+  emailCodePage,
+  mfaChallengePage,
+  mfaEnrollPage,
+  overviewPage,
+  signInPage,
+  staffPage,
+  userPage,
+  usersPage
+} from './admin-pages'
+import type { AdminStore, MfaProvider, StaffMember } from './admin-supabase'
+import { UpstreamError, type AuthProvider, type SupabaseSession, type SupabaseUser } from './types'
+
+export type AdminDeps = {
+  config: LoginConfig
+  auth: AuthProvider
+  mfa: MfaProvider
+  store: AdminStore
+  now: () => number
+}
+
+const SESSION_COOKIE = '__Host-octotek-admin'
+const PENDING_COOKIE = '__Host-octotek-admin-pending'
+/** An admin signs in again (email code and authenticator) at least every 12 hours. */
+export const ADMIN_SESSION_MAX_MS = 12 * 60 * 60_000
+const PENDING_MAX_MS = 15 * 60_000
+const PAGE_SIZE = 50
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+/** The admin email link comes back through the sign-in callback Supabase already allows. */
+export const ADMIN_CALLBACK_FLAG = 'admin'
+
+type AdminSession = { a: string; r: string; e: number; s: number }
+type Pending = { email: string; verifier: string; exp: number }
+
+function page(status: number, body: string, cookies: string[] = []): Response {
+  const headers = new Headers({
+    'content-type': 'text/html; charset=utf-8',
+    'cache-control': 'no-store',
+    'content-security-policy': ADMIN_CSP,
+    'x-frame-options': 'DENY',
+    'referrer-policy': 'no-referrer',
+    'x-content-type-options': 'nosniff',
+    'x-robots-tag': 'noindex, nofollow'
+  })
+  for (const cookie of cookies) headers.append('set-cookie', cookie)
+  return new Response(body, { status, headers })
+}
+
+function redirect(location: string, cookies: string[] = []): Response {
+  const headers = new Headers({ location, 'cache-control': 'no-store' })
+  for (const cookie of cookies) headers.append('set-cookie', cookie)
+  return new Response(null, { status: 303, headers })
+}
+
+// Lax, not Strict: the emailed sign-in link arrives from a mail client (another site).
+// Every POST also checks Origin, so Lax does not open the forms to other sites.
+function cookie(name: string, value: string, maxAgeMs: number): string {
+  return `${name}=${value}; Path=/; Max-Age=${Math.max(0, Math.floor(maxAgeMs / 1000))}; Secure; HttpOnly; SameSite=Lax`
+}
+const clear = (name: string) => cookie(name, '', 0)
+
+function readCookie(request: Request, name: string): string | null {
+  for (const part of (request.headers.get('cookie') ?? '').split(';')) {
+    const [key, ...rest] = part.trim().split('=')
+    if (key === name) return rest.join('=')
+  }
+  return null
+}
+
+function open<T>(request: Request, name: string, secret: string): T | null {
+  const raw = readCookie(request, name)
+  if (!raw) return null
+  try {
+    return JSON.parse(unseal(raw, `admin:${secret}`)) as T
+  } catch {
+    return null
+  }
+}
+
+const close = (value: unknown, secret: string) => seal(JSON.stringify(value), `admin:${secret}`)
+
+/** Claims of a token Supabase has already accepted (getUser), so no signature check here. */
+export function tokenClaims(token: string): Record<string, unknown> {
+  try {
+    const payload = token.split('.')[1] ?? ''
+    return JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as Record<string, unknown>
+  } catch {
+    return {}
+  }
+}
+
+/** Forms only count when this page sent them: blocks other sites posting with the cookie. */
+// Browsers send Origin "null" under this portal's no-referrer policy, so Sec-Fetch-Site (which a
+// page cannot set) decides when present, and a real Origin otherwise.
+export function isSameOrigin(request: Request): boolean {
+  const site = request.headers.get('sec-fetch-site')
+  if (site) return site === 'same-origin'
+  const origin = request.headers.get('origin')
+  return !!origin && origin !== 'null' && origin === new URL(request.url).origin
+}
+
+async function readForm(request: Request): Promise<URLSearchParams> {
+  return new URLSearchParams((await request.text()).slice(0, 4096))
+}
+
+export function isAdminPath(path: string): boolean {
+  return path === '/admin' || path.startsWith('/admin/')
+}
+
+export function createAdminHandler(deps: AdminDeps) {
+  const { config, auth, mfa, store, now } = deps
+  const secret = config.codeSecret
+
+  const sessionCookie = (session: SupabaseSession, startedAt: number) =>
+    cookie(
+      SESSION_COOKIE,
+      close(
+        { a: session.accessToken, r: session.refreshToken, e: session.expiresAt, s: startedAt },
+        secret
+      ),
+      startedAt + ADMIN_SESSION_MAX_MS - now()
+    )
+
+  type Signed =
+    | { kind: 'none'; cookies: string[] }
+    | { kind: 'denied'; cookies: string[] }
+    | {
+        kind: 'mfa' | 'admin'
+        session: AdminSession
+        user: SupabaseUser
+        staff: StaffMember
+        cookies: string[]
+      }
+
+  /** Who is signed in: refreshes an expiring token and checks the staff list and aal2. */
+  async function signedIn(request: Request): Promise<Signed> {
+    const session = open<AdminSession>(request, SESSION_COOKIE, secret)
+    if (!session || session.s + ADMIN_SESSION_MAX_MS <= now()) {
+      return { kind: 'none', cookies: session ? [clear(SESSION_COOKIE)] : [] }
+    }
+    const cookies: string[] = []
+    let current = session
+    if (current.e - 60_000 <= now()) {
+      try {
+        const fresh = await auth.refresh(current.r)
+        current = { a: fresh.accessToken, r: fresh.refreshToken, e: fresh.expiresAt, s: session.s }
+        cookies.push(sessionCookie(fresh, session.s))
+      } catch (error) {
+        if (error instanceof UpstreamError && error.status < 500) {
+          return { kind: 'none', cookies: [clear(SESSION_COOKIE)] }
+        }
+        throw error
+      }
+    }
+    let user: SupabaseUser
+    try {
+      user = await auth.getUser(current.a)
+    } catch (error) {
+      if (error instanceof UpstreamError && (error.status === 401 || error.status === 403)) {
+        return { kind: 'none', cookies: [clear(SESSION_COOKIE)] }
+      }
+      throw error
+    }
+    const claims = tokenClaims(current.a)
+    if (claims.sub !== user.id) {
+      return { kind: 'none', cookies: [clear(SESSION_COOKIE)] }
+    }
+    const staff = await store.staffByUserId(user.id)
+    if (!staff) {
+      await auth.logout(current.a).catch(() => undefined)
+      return { kind: 'denied', cookies: [clear(SESSION_COOKIE)] }
+    }
+    return { kind: claims.aal === 'aal2' ? 'admin' : 'mfa', session: current, user, staff, cookies }
+  }
+
+  async function mfaStep(
+    session: AdminSession,
+    cookies: string[],
+    error?: string
+  ): Promise<Response> {
+    const factors = (await mfa.listFactors(session.a)).filter((f) => f.type === 'totp')
+    const verified = factors.find((f) => f.status === 'verified')
+    if (verified) {
+      return page(error ? 400 : 200, mfaChallengePage(verified.id, error), cookies)
+    }
+    // Leftover half-finished setups would block a new one with the same name.
+    for (const factor of factors) {
+      await mfa.unenroll(session.a, factor.id).catch(() => undefined)
+    }
+    const enrollment = await mfa.enrollTotp(session.a)
+    return page(error ? 400 : 200, mfaEnrollPage({ ...enrollment, error }), cookies)
+  }
+
+  async function startSession(fresh: SupabaseSession): Promise<Response> {
+    return redirect('/admin', [clear(PENDING_COOKIE), sessionCookie(fresh, now())])
+  }
+
+  async function signIn(request: Request, url: URL): Promise<Response> {
+    const email = ((await readForm(request)).get('email') ?? '').trim().toLowerCase()
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || email.length > 254) {
+      return page(400, signInPage('Enter a valid email address.'))
+    }
+    const verifier = randomToken()
+    // Only staff get an email; everyone sees the same page, so the list cannot be probed.
+    if (await store.staffByEmail(email)) {
+      const back = new URL('/v1/desktop/auth/oauth-callback', config.publicUrl || url.origin)
+      back.searchParams.set(ADMIN_CALLBACK_FLAG, '1')
+      try {
+        await auth.sendEmailCode(email, back.toString(), sha256Base64Url(verifier))
+      } catch (error) {
+        const message =
+          error instanceof UpstreamError && error.status === 429
+            ? 'Too many codes were sent. Wait a minute and try again.'
+            : 'We could not send a code right now. Try again in a moment.'
+        return page(502, signInPage(message))
+      }
+    }
+    const pending: Pending = { email, verifier, exp: now() + PENDING_MAX_MS }
+    return page(200, emailCodePage(email), [
+      cookie(PENDING_COOKIE, close(pending, secret), PENDING_MAX_MS)
+    ])
+  }
+
+  function livePending(request: Request): Pending | null {
+    const pending = open<Pending>(request, PENDING_COOKIE, secret)
+    return pending && pending.exp > now() ? pending : null
+  }
+
+  async function verifyEmail(request: Request): Promise<Response> {
+    const pending = livePending(request)
+    if (!pending) {
+      return page(400, signInPage('That sign-in expired. Enter your email again.'), [
+        clear(PENDING_COOKIE)
+      ])
+    }
+    const code = ((await readForm(request)).get('code') ?? '').replace(/\s+/g, '')
+    let fresh: SupabaseSession
+    try {
+      fresh = await auth.verifyEmailCode(pending.email, code)
+    } catch {
+      return page(
+        400,
+        emailCodePage(pending.email, 'That code did not work. Check it and try again.')
+      )
+    }
+    return startSession(fresh)
+  }
+
+  /** The emailed link: Supabase sends it back to the sign-in callback with ?admin=1. */
+  async function emailLink(request: Request, url: URL): Promise<Response> {
+    const pending = livePending(request)
+    const authCode = url.searchParams.get('code')
+    if (!pending || !authCode) {
+      return page(
+        400,
+        adminMessagePage(
+          'Sign-in link expired',
+          'Open the link in the browser where you asked for it, or enter the code instead.'
+        ),
+        [clear(PENDING_COOKIE)]
+      )
+    }
+    try {
+      return await startSession(await auth.exchangeOAuthCode(authCode, pending.verifier))
+    } catch {
+      return page(
+        400,
+        adminMessagePage('Sign-in link expired', 'Ask for a new code and try again.'),
+        [clear(PENDING_COOKIE)]
+      )
+    }
+  }
+
+  async function verifyMfa(request: Request): Promise<Response> {
+    const who = await signedIn(request)
+    if (who.kind === 'none') return redirect('/admin', who.cookies)
+    if (who.kind === 'denied') return page(403, noAccess(), who.cookies)
+    if (who.kind === 'admin') return redirect('/admin', who.cookies)
+    const form = await readForm(request)
+    const factorId = form.get('factor') ?? ''
+    const code = (form.get('code') ?? '').replace(/\s+/g, '')
+    const before = await mfa.listFactors(who.session.a)
+    const factor = before.find((f) => f.id === factorId && f.type === 'totp')
+    if (!factor || !/^\d{6}$/.test(code)) {
+      return mfaStep(
+        who.session,
+        who.cookies,
+        'Enter the 6-digit code from your authenticator app.'
+      )
+    }
+    let fresh: SupabaseSession
+    try {
+      fresh = await mfa.verifyTotp(who.session.a, factorId, code)
+    } catch (error) {
+      if (error instanceof UpstreamError && error.status < 500) {
+        // A new setup's QR code cannot be fetched again, so a failed first check starts a fresh one.
+        return factor.status === 'verified'
+          ? page(
+              400,
+              mfaChallengePage(
+                factorId,
+                'That code did not work. Try the newest code in your app.'
+              ),
+              who.cookies
+            )
+          : mfaStep(
+              who.session,
+              who.cookies,
+              'That code did not work. Scan this new QR code and try again.'
+            )
+      }
+      throw error
+    }
+    await store.audit({
+      staffUserId: who.user.id,
+      staffEmail: who.staff.email,
+      action: factor.status === 'verified' ? 'sign_in' : 'mfa_enrolled'
+    })
+    return redirect('/admin', [sessionCookie(fresh, who.session.s)])
+  }
+
+  async function signOut(request: Request): Promise<Response> {
+    const session = open<AdminSession>(request, SESSION_COOKIE, secret)
+    if (session) {
+      const user = await auth.getUser(session.a).catch(() => null)
+      const staff = user ? await store.staffByUserId(user.id).catch(() => null) : null
+      if (user && staff) {
+        await store
+          .audit({ staffUserId: user.id, staffEmail: staff.email, action: 'sign_out' })
+          .catch(() => undefined)
+      }
+      await auth.logout(session.a).catch(() => undefined)
+    }
+    return redirect('/admin', [clear(SESSION_COOKIE), clear(PENDING_COOKIE)])
+  }
+
+  const noAccess = () =>
+    adminMessagePage(
+      'No admin access',
+      'This account is not on the OctoTEK staff list. You have been signed out.'
+    )
+
+  async function adminPage(request: Request, url: URL, path: string): Promise<Response> {
+    const who = await signedIn(request)
+    if (who.kind === 'none') {
+      return path === '/admin'
+        ? page(200, signInPage(), who.cookies)
+        : redirect('/admin', who.cookies)
+    }
+    if (who.kind === 'denied') return page(403, noAccess(), who.cookies)
+    if (who.kind === 'mfa') return mfaStep(who.session, who.cookies)
+    const staffEmail = who.staff.email
+    const audit = (action: string, targetUserId?: string, detail?: string) =>
+      store.audit({ staffUserId: who.user.id, staffEmail, action, targetUserId, detail })
+    const t = now()
+
+    if (path === '/admin') {
+      return page(200, overviewPage(staffEmail, await store.overview()), who.cookies)
+    }
+    if (path === '/admin/users') {
+      const search = (url.searchParams.get('q') ?? '').trim().slice(0, 120)
+      const pageNumber = Math.max(
+        1,
+        Math.min(10_000, Number.parseInt(url.searchParams.get('page') ?? '1', 10) || 1)
+      )
+      const result = await store.users(search, PAGE_SIZE, (pageNumber - 1) * PAGE_SIZE)
+      await audit(search ? 'search_users' : 'view_users', undefined, search || undefined)
+      return page(
+        200,
+        usersPage({
+          staffEmail,
+          search,
+          page: pageNumber,
+          pageSize: PAGE_SIZE,
+          total: result.total,
+          users: result.users,
+          now: t
+        }),
+        who.cookies
+      )
+    }
+    const userMatch = /^\/admin\/users\/([^/]+)$/.exec(path)
+    if (userMatch) {
+      const id = decodeURIComponent(userMatch[1])
+      const found = UUID.test(id) ? await store.user(id) : null
+      if (!found) {
+        return page(
+          404,
+          adminMessagePage('User not found', 'That user does not exist.'),
+          who.cookies
+        )
+      }
+      await audit('view_user', id, typeof found.email === 'string' ? found.email : undefined)
+      const shareBase = config.shareUrl || `${config.publicUrl || url.origin}/a`
+      return page(200, userPage(staffEmail, found, t, shareBase), who.cookies)
+    }
+    if (path === '/admin/staff') {
+      return page(200, staffPage(staffEmail, await store.listStaff(), t), who.cookies)
+    }
+    if (path === '/admin/audit') {
+      return page(200, auditPage(staffEmail, await store.recentAudit(200), t), who.cookies)
+    }
+    return page(
+      404,
+      adminMessagePage('Page not found', 'That admin page does not exist.'),
+      who.cookies
+    )
+  }
+
+  /** Handles /admin and /admin/*; returns null for any other path. */
+  async function handle(request: Request, url: URL, path: string): Promise<Response | null> {
+    if (!isAdminPath(path)) return null
+    try {
+      if (request.method === 'GET') {
+        return await adminPage(request, url, path)
+      }
+      if (request.method !== 'POST') {
+        return page(405, adminMessagePage('Not allowed', 'That request is not allowed here.'))
+      }
+      if (!isSameOrigin(request)) {
+        return page(
+          403,
+          adminMessagePage('Request blocked', 'Open the admin portal directly and try again.')
+        )
+      }
+      switch (path) {
+        case '/admin/sign-in':
+          return await signIn(request, url)
+        case '/admin/verify':
+          return await verifyEmail(request)
+        case '/admin/mfa':
+          return await verifyMfa(request)
+        case '/admin/sign-out':
+          return await signOut(request)
+        default:
+          return page(404, adminMessagePage('Page not found', 'That admin page does not exist.'))
+      }
+    } catch (error) {
+      console.error('octotek-admin', path, error instanceof Error ? error.message : error)
+      return page(
+        502,
+        adminMessagePage(
+          'Something went wrong',
+          'The admin portal could not reach its database. Try again in a moment.'
+        )
+      )
+    }
+  }
+
+  return { handle, emailLink }
+}

@@ -1,10 +1,13 @@
 import { readLoginConfig } from './config'
 import { createHandler } from './handler'
 import { createSupabaseArtifactStore, createSupabaseAuth, createSupabaseStore } from './supabase'
+import { createSupabaseAdminStore, createSupabaseMfa } from './admin-supabase'
 
 type Env = Record<string, string | undefined>
 
-let cached: { env: Env; handle: (request: Request) => Promise<Response> } | undefined
+type Handle = ReturnType<typeof createHandler>
+
+let cached: { env: Env; handle: Handle } | undefined
 
 function handlerFor(env: Env) {
   if (!cached || cached.env !== env) {
@@ -15,7 +18,8 @@ function handlerFor(env: Env) {
         config,
         auth: createSupabaseAuth(config),
         store: createSupabaseStore(config),
-        artifacts: createSupabaseArtifactStore(config)
+        artifacts: createSupabaseArtifactStore(config),
+        admin: { mfa: createSupabaseMfa(config), store: createSupabaseAdminStore(config) }
       })
     }
   }
@@ -24,8 +28,12 @@ function handlerFor(env: Env) {
 
 // Cloudflare Workers entry point (see wrangler.toml).
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
-    let handle: (request: Request) => Promise<Response>
+  async fetch(
+    request: Request,
+    env: Env,
+    ctx?: { waitUntil(work: Promise<unknown>): void }
+  ): Promise<Response> {
+    let handle: Handle
     try {
       handle = handlerFor(env)
     } catch (error) {
@@ -36,6 +44,6 @@ export default {
         headers: { 'content-type': 'application/json' }
       })
     }
-    return handle(request)
+    return handle(request, ctx ? (work) => ctx.waitUntil(work) : undefined)
   }
 }
