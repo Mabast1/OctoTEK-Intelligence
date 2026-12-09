@@ -38,7 +38,7 @@ function html(status: number, body: string): Response {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'x-frame-options': 'DENY',
-      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src '${CODE_SCRIPT_HASH}'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`
+      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src '${CODE_SCRIPT_HASH}'; img-src data:; form-action 'self' http://127.0.0.1:* http://localhost:*; base-uri 'none'; frame-ancestors 'none'`
     }
   })
 }
