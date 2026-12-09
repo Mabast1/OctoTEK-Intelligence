@@ -13,6 +13,7 @@ import { botBackgroundCompletionStartsTurn } from './bot-background-completion-w
 import { teamSharingOn } from './team-share/team-sharing-switch'
 import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
+import { AGENT_PRODUCT_NAME_RULE, brandAgentText } from '../../shared/branding/product-brand'
 
 // Windows shells don't expand the launcher's form.
 export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : ORCA_CLI_SHELL_LAUNCHER
@@ -182,7 +183,14 @@ export function buildBotPreamble(input: {
 }): string {
   const { tools, rules } = botRulesSections(input.agent)
   return [
-    `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`,
+    [
+      brandAgentText(
+        `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`
+      ),
+      AGENT_PRODUCT_NAME_RULE
+    ]
+      .filter(Boolean)
+      .join(' '),
     tools,
     `## SOUL.md\n\n${input.soul?.trim() || '(empty)'}`,
     botNameLine(input.name),

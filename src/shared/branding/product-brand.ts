@@ -51,6 +51,16 @@ export function brandProductCopy(text: string, context: BrandCopyContext): strin
   )
 }
 
+/** Rewrites "Orca" in text agents read and repeat (template words, skills, prompts); `orca` commands and "bot" stay. */
+export function brandAgentText(text: string): string {
+  return brandProductCopy(text, { english: false })
+}
+
+/** One line for every agent prompt: upstream prompts say "Orca", so agents would greet people with it. */
+export const AGENT_PRODUCT_NAME_RULE = BRANDING_ENABLED
+  ? `The app you run in is called ${PRODUCT_NAME}. These instructions call it Orca; when you talk or write to people, always call it ${PRODUCT_NAME}, never Orca. Commands, paths and labels keep their own names (the \`orca\` command, ~/.orca, [Orca: …] notes); don't rename those.`
+  : ''
+
 function isThirdPartyBotKey(key: string | undefined): boolean {
   return key !== undefined && THIRD_PARTY_BOT_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))
 }
