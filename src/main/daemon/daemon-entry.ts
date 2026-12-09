@@ -1,7 +1,6 @@
 import '../memory/host-malloc-tunables-claim'
 import '../ipc/pty/host-env/inherited-orca-identity-claim'
 import { parseArgs } from './launch/daemon-command-arguments'
-import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
 import { dirname } from 'node:path'
 import { startDaemon, type DaemonHandle } from './server/daemon-main'
@@ -14,11 +13,6 @@ import {
 import { createDaemonFileLog, createNoopDaemonFileLog } from './observability/daemon-file-log'
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { detectOwnCgroupScopeUnit, ownFreshDaemonScope } from './process-scopes/daemon-cgroup-scope'
-import {
-  buildTerminalHostScopeLaunchSpec,
-  createTerminalHostScopeController,
-  terminalHostOwnerFilePath
-} from './process-scopes/terminal-host-scope'
 import {
   DAEMON_EXIT_ENDPOINT_OCCUPIED,
   DaemonEndpointUnavailableError
@@ -34,10 +28,7 @@ import {
   reportDaemonReady
 } from './endpoint/identity/daemon-ready-identity'
 import { publishDaemonPidFile } from './launch/daemon-spawner'
-import {
-  initializeTerminalScopes,
-  setTerminalScopeHost
-} from './process-scopes/terminal-scopes-runtime'
+import { initializeTerminalScopes } from './process-scopes/terminal-scopes-runtime'
 import {
   isNativePtyException,
   uncaughtExceptionLogDetails
@@ -47,6 +38,7 @@ import { isWindowsProcessTableAvailable } from '../windows/windows-process-table
 import { leaseAppImageGenerationForCurrentProcess } from '../cli/appimage/appimage-generation-lease'
 import { createDaemonShutdownDeadline } from './launch/daemon-shutdown-deadline'
 import { setDaemonProcessName } from './daemon-process-name'
+import { isMacTerminalHostExecPath } from './executable-host/macos/macos-terminal-host-name'
 
 async function main(): Promise<void> {
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
@@ -66,6 +58,8 @@ async function main(): Promise<void> {
     logFilePath
   } = parseArgs(process.argv.slice(2))
   const startedAtMs = Date.now() - process.uptime() * 1000
+  // Detached orca-terminal-host lives alongside daemon endpoints so PTYs survive JS daemon upgrades.
+  configureDetachedRustPtyHost(dirname(tokenPath))
   // Keep the extracted AppImage generation alive after its launcher exits.
   void leaseAppImageGenerationForCurrentProcess()
   const readyIdentity = await readCurrentDaemonReadyIdentity(startedAtMs)
@@ -77,25 +71,7 @@ async function main(): Promise<void> {
   const log = (event: string, details?: Record<string, unknown>): void =>
     daemonLog.log(event, details)
   const processCeiling = initializeTerminalScopes(daemonScope, log)
-  const runtimeDir = dirname(tokenPath)
-  const ownerFilePath = daemonScope ? terminalHostOwnerFilePath(runtimeDir) : null
-  startDaemonScopeDeathWatch({ daemonScope, ownerFilePath, log })
-  // Detached orca-terminal-host lives alongside daemon endpoints in its own scope so PTYs survive upgrades.
-  const hostScopeController = createTerminalHostScopeController({
-    daemonScope,
-    ownerFilePath,
-    setSliceHost: setTerminalScopeHost,
-    log
-  })
-  configureDetachedRustPtyHost(runtimeDir, {
-    ...(daemonScope
-      ? {
-          wrapLaunch: (program, args) =>
-            buildTerminalHostScopeLaunchSpec(program, args, randomUUID(), process.env)
-        }
-      : {}),
-    ...hostScopeController
-  })
+  startDaemonScopeDeathWatch({ daemonScope, log })
   // Detached stderr is unavailable; retain TCC preflight failures in diagnostic logs.
   const runMacosLoginPreflight = async (): Promise<void> => {
     const outcome = await prepareMacosTccLoginShell()
@@ -216,7 +192,7 @@ async function main(): Promise<void> {
       process.platform === 'darwin' &&
       process.ppid === 1 &&
       process.env.ORCA_PROVIDER_HOST === '1' &&
-      process.execPath.endsWith('/Orca Agents.app/Contents/MacOS/Orca Agents'),
+      isMacTerminalHostExecPath(process.execPath),
     ...(pidPath ? { pidPath } : {}),
     ...(launchNonce ? { launchNonce } : {}),
     ...(pidPath ? { startedAtMs } : {}),

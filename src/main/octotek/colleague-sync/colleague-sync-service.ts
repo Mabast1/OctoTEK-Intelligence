@@ -1,12 +1,11 @@
-import { createHash, randomUUID } from 'node:crypto'
+import { randomUUID } from 'node:crypto'
 import {
-  canonicalColleagueSnapshot,
+  colleagueSnapshotProblem,
   parseColleagueSnapshot,
   type ColleagueSnapshot
 } from '../../../shared/octotek/colleague-sync-snapshot'
 import type { SettingsSyncAccount } from '../settings-sync/settings-sync-service'
-import type { SettingsSyncFetch } from '../settings-sync/settings-sync-client'
-import { SyncPoll, type SyncPollOutcome } from '../settings-sync/sync-poll'
+import { SyncPoll } from '../settings-sync/sync-poll'
 import {
   getRemoteColleague,
   listRemoteColleagues,
@@ -19,39 +18,16 @@ import {
   writeColleagueSyncState,
   type ColleagueSyncState
 } from './colleague-sync-state'
-
-/** This computer's colleagues, as sync sees them. */
-export type ColleagueHost = {
-  /** False while bots are off or not loaded: an empty list then must not read as every colleague removed. */
-  ready(): boolean
-  /** Colleagues that may sync (set up, owned here). */
-  list(): { botId: string; name: string }[]
-  read(botId: string): Promise<ColleagueSnapshot | null>
-  /** Makes a colleague from a snapshot; resolves its bot id. */
-  create(snapshot: ColleagueSnapshot): Promise<string>
-  apply(botId: string, snapshot: ColleagueSnapshot): Promise<void>
-  remove(botId: string): Promise<void>
-}
-
-export type ColleagueSyncDeps = {
-  statePath: string
-  fetch: SettingsSyncFetch
-  host: ColleagueHost
-  /** Shares the settings sync switch, so one choice covers both. */
-  isEnabled(): boolean | Promise<boolean>
-  getAccount(): Promise<SettingsSyncAccount | null>
-  now?: () => number
-  log?: (message: string, error?: unknown) => void
-}
-
-export type ColleagueSyncOutcome = SyncPollOutcome
+import {
+  colleagueSnapshotHash,
+  ColleagueSyncStatusBoard,
+  type ColleagueSyncDeps,
+  type ColleagueSyncOutcome,
+  type ColleagueSyncStatus
+} from './colleague-sync-types'
 
 const POLL_BASE_MS = 5 * 60_000
 const POLL_MAX_MS = 60 * 60_000
-
-export function colleagueSnapshotHash(snapshot: ColleagueSnapshot): string {
-  return createHash('sha256').update(canonicalColleagueSnapshot(snapshot)).digest('hex')
-}
 
 const sameName = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase()
 
@@ -64,6 +40,8 @@ export class OctotekColleagueSync {
   private saving: Promise<void>
   // SOUL.md and skill edits don't announce themselves, so a backing-off check catches those.
   private readonly poll = new SyncPoll(() => this.sync(), POLL_BASE_MS, POLL_MAX_MS)
+  private readonly board = new ColleagueSyncStatusBoard()
+  private problems: { name: string; message: string }[] = []
 
   constructor(private readonly deps: ColleagueSyncDeps) {
     this.state = { links: [] }
@@ -76,6 +54,14 @@ export class OctotekColleagueSync {
 
   stop(): void {
     this.poll.cancel()
+  }
+
+  getStatus(): ColleagueSyncStatus {
+    return this.board.get()
+  }
+
+  onStatus(listener: (status: ColleagueSyncStatus) => void): () => void {
+    return this.board.on(listener)
   }
 
   /** Overlapping calls coalesce into one rerun. */
@@ -91,6 +77,11 @@ export class OctotekColleagueSync {
         outcome = await this.syncOnce()
       } while (this.rerun)
       this.poll.settle(outcome)
+      this.board.publish(outcome, this.now(), {
+        colleagues: this.state.links.length,
+        problems: this.problems,
+        blocked: outcome === 'waiting' ? this.deps.host.notReadyReason?.() : undefined
+      })
       return outcome
     })().finally(() => {
       this.running = null
@@ -100,8 +91,12 @@ export class OctotekColleagueSync {
 
   private async syncOnce(): Promise<ColleagueSyncOutcome> {
     await this.loaded
-    if (!(await this.deps.isEnabled()) || !this.deps.host.ready()) {
+    this.problems = []
+    if (!(await this.deps.isEnabled())) {
       return 'disabled'
+    }
+    if (!this.deps.host.ready()) {
+      return 'waiting'
     }
     let account: SettingsSyncAccount | null
     try {
@@ -128,20 +123,34 @@ export class OctotekColleagueSync {
     }
   }
 
+  private problem(name: string, error: unknown): void {
+    const message = error instanceof Error ? error.message : String(error)
+    this.problems = [...this.problems, { name, message }]
+    this.deps.log?.(`colleague "${name}" could not sync: ${message}`)
+  }
+
   private async readLocal(): Promise<{
     entries: LocalColleague[]
     snapshots: Map<string, ColleagueSnapshot>
+    unreadable: Map<string, string>
   }> {
     const entries: LocalColleague[] = []
     const snapshots = new Map<string, ColleagueSnapshot>()
+    const unreadable = new Map<string, string>()
     for (const { botId, name } of this.deps.host.list()) {
-      const snapshot = await this.deps.host.read(botId)
-      if (snapshot) {
-        snapshots.set(botId, snapshot)
-        entries.push({ botId, name, hash: colleagueSnapshotHash(snapshot) })
+      try {
+        const snapshot = await this.deps.host.read(botId)
+        if (snapshot) {
+          snapshots.set(botId, snapshot)
+          entries.push({ botId, name, hash: colleagueSnapshotHash(snapshot) })
+        }
+      } catch (error) {
+        // Left out of this pass only: its link stays, so it is never taken for removed.
+        unreadable.set(botId, name)
+        this.problem(name, error)
       }
     }
-    return { entries, snapshots }
+    return { entries, snapshots, unreadable }
   }
 
   private async exchange(
@@ -155,20 +164,32 @@ export class OctotekColleagueSync {
     const remoteById = new Map(remote.map((entry) => [entry.syncId, entry]))
     const local = await this.readLocal()
     const localById = new Map(local.entries.map((entry) => [entry.botId, entry]))
-    const actions = planColleagueSync(local.entries, remote, this.state.links)
+    const actions = planColleagueSync(
+      local.entries,
+      remote,
+      this.state.links.filter((link) => !local.unreadable.has(link.botId))
+    )
     const links = new Map(this.state.links.map((link) => [link.syncId, link]))
     const adopted = new Set<string>()
     let changed = false
 
     const fetchRecord = (syncId: string) =>
       getRemoteColleague(this.deps.fetch, account.endpoint, token, syncId)
-    const linkTo = async (botId: string, syncId: string, updatedAt: number) => {
+    const linkTo = async (
+      botId: string,
+      syncId: string,
+      updatedAt: number,
+      remote?: ColleagueSnapshot
+    ) => {
       const snapshot = await this.deps.host.read(botId)
+      // A copy from an older build lacks the badge shown here: an empty hash sends it back once.
+      const stale = remote !== undefined && snapshot?.roleShown !== remote.roleShown
+      this.rerun ||= stale
       links.set(syncId, {
         botId,
         syncId,
         updatedAt,
-        hash: snapshot ? colleagueSnapshotHash(snapshot) : ''
+        hash: snapshot && !stale ? colleagueSnapshotHash(snapshot) : ''
       })
     }
     const takeOn = async (record: RemoteColleagueRecord, botId: string | null) => {
@@ -183,15 +204,14 @@ export class OctotekColleagueSync {
       const snapshot = parseColleagueSnapshot(record.data)
       if (!snapshot) {
         // A newer OctoTEK's colleague, or a damaged one: leave it for a later version.
-        this.deps.log?.(`skipped colleague ${record.syncId}: unreadable snapshot`)
-        return
+        throw new Error(colleagueSnapshotProblem(record.data) ?? 'unsupported colleague')
       }
       const target = botId ?? (await this.deps.host.create(snapshot))
       if (botId) {
         await this.deps.host.apply(botId, snapshot)
       }
       // The hash is of what landed here, so a re-encoded picture doesn't send it straight back.
-      await linkTo(target, record.syncId, record.updatedAt)
+      await linkTo(target, record.syncId, record.updatedAt, snapshot)
       changed = true
     }
     const upload = async (botId: string, syncId: string, deleted: boolean) => {
@@ -265,6 +285,12 @@ export class OctotekColleagueSync {
               : undefined
             if (twin) {
               adopted.add(twin.botId)
+            } else if (
+              snapshot &&
+              [...local.unreadable.values()].some((name) => sameName(name, snapshot.name))
+            ) {
+              // Its twin here can't be read this pass; making another would duplicate it.
+              break
             }
             await takeOn(record, twin?.botId ?? null)
             break
@@ -277,7 +303,11 @@ export class OctotekColleagueSync {
         }
       } catch (error) {
         // One colleague failing never holds up the rest; it is retried on the next pass.
-        this.deps.log?.(`colleague ${action.kind} failed`, error)
+        const botId = 'botId' in action ? action.botId : null
+        const name =
+          (botId && localById.get(botId)?.name) ||
+          ('syncId' in action ? `colleague ${action.syncId.slice(0, 8)}` : 'colleague')
+        this.problem(name, error)
       }
     }
 

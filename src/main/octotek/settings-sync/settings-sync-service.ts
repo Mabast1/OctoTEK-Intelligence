@@ -1,10 +1,13 @@
-import { isOctotekSyncedSettingKey } from '../../../shared/octotek/settings-sync-keys'
 import {
   downloadSyncedSettings,
   uploadSyncedSettings,
   type SettingsSyncFetch
 } from './settings-sync-client'
-import { mergeSyncedSettings, type SyncedSettingsDocument } from './settings-sync-merge'
+import {
+  isSyncedDocumentKey,
+  mergeSyncedSettings,
+  type SyncedSettingsDocument
+} from './settings-sync-merge'
 import { SyncPoll, type SyncPollOutcome } from './sync-poll'
 import {
   defaultSettingsSyncState,
@@ -34,6 +37,12 @@ export type SettingsSyncDeps = {
 
 export type SettingsSyncOutcome = SyncPollOutcome
 
+export type SettingsSyncStatus = {
+  outcome: SettingsSyncOutcome | null
+  lastAttemptAt: number | null
+  lastSyncedAt: number | null
+}
+
 const UPLOAD_DELAY_MS = 2_000
 const POLL_BASE_MS = 5 * 60_000
 const POLL_MAX_MS = 60 * 60_000
@@ -46,6 +55,8 @@ export class OctotekSettingsSync {
   private rerun = false
   private uploadTimer: ReturnType<typeof setTimeout> | null = null
   private readonly poll = new SyncPoll(() => this.sync(), POLL_BASE_MS, POLL_MAX_MS)
+  private status: SettingsSyncStatus = { outcome: null, lastAttemptAt: null, lastSyncedAt: null }
+  private readonly statusListeners = new Set<(status: SettingsSyncStatus) => void>()
   private unsubscribe: (() => void) | null = null
   private readonly now: () => number
   private enabledSetBeforeLoad = false
@@ -88,6 +99,15 @@ export class OctotekSettingsSync {
     this.uploadTimer = null
   }
 
+  getStatus(): SettingsSyncStatus {
+    return this.status
+  }
+
+  onStatus(listener: (status: SettingsSyncStatus) => void): () => void {
+    this.statusListeners.add(listener)
+    return () => this.statusListeners.delete(listener)
+  }
+
   /** Resolves once this computer's saved sync state is read. */
   whenLoaded(): Promise<void> {
     return this.loaded
@@ -95,6 +115,11 @@ export class OctotekSettingsSync {
 
   isEnabled(): boolean {
     return this.state.enabled
+  }
+
+  /** The account this computer last synced with. */
+  accountUserId(): string | undefined {
+    return this.state.userId
   }
 
   setEnabled(enabled: boolean): void {
@@ -119,6 +144,16 @@ export class OctotekSettingsSync {
         outcome = await this.syncOnce()
       } while (this.rerun)
       this.poll.settle(outcome)
+      const now = this.now()
+      const reached = outcome === 'updated' || outcome === 'in-sync'
+      this.status = {
+        outcome,
+        lastAttemptAt: now,
+        lastSyncedAt: reached ? now : this.status.lastSyncedAt
+      }
+      for (const listener of this.statusListeners) {
+        listener(this.status)
+      }
       return outcome
     })().finally(() => {
       this.running = null
@@ -130,7 +165,11 @@ export class OctotekSettingsSync {
     if (this.applying) {
       return
     }
-    const keys = Object.keys(updates).filter(isOctotekSyncedSettingKey)
+    // Startup and side-effect writes often put back the value the account already has.
+    const synced = this.state.synced ?? {}
+    const keys = Object.keys(updates).filter(
+      (key) => isSyncedDocumentKey(key) && synced[key] !== JSON.stringify(updates[key])
+    )
     if (keys.length === 0) {
       return
     }
@@ -172,7 +211,13 @@ export class OctotekSettingsSync {
     }
     if (this.state.userId !== account.userId) {
       // A new account on this computer: its saved copy wins over what was here.
-      this.state = { enabled: this.state.enabled, userId: account.userId, revision: 0, stamps: {} }
+      this.state = {
+        enabled: this.state.enabled,
+        userId: account.userId,
+        revision: 0,
+        stamps: {},
+        synced: {}
+      }
       await this.save()
     }
     const signedIn = account
@@ -225,7 +270,10 @@ export class OctotekSettingsSync {
           this.rerun = true
         }
       }
-      this.state = { ...this.state, revision: remote.revision, stamps }
+      const synced = Object.fromEntries(
+        Object.entries(merge.merged.values).map(([key, value]) => [key, JSON.stringify(value)])
+      )
+      this.state = { ...this.state, revision: remote.revision, stamps, synced }
       await this.save()
       return changedHere || merge.needsUpload ? 'updated' : 'in-sync'
     }

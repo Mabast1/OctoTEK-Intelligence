@@ -92,8 +92,12 @@ function supports_packaged_node() {
 	return 0
 }
 
-NODE_CONTENTS="$CONTENTS/Helpers/Orca Agents.app/Contents"
-NODE="$NODE_CONTENTS/MacOS/Orca Agents"
+NODE_CONTENTS="$CONTENTS/Helpers/OctoTEK Agents.app/Contents"
+NODE="$NODE_CONTENTS/MacOS/OctoTEK Agents"
+if [ ! -x "$NODE" ]; then
+	NODE_CONTENTS="$CONTENTS/Helpers/Orca Agents.app/Contents"
+	NODE="$NODE_CONTENTS/MacOS/Orca Agents"
+fi
 if [ -x "$NODE" ] && supports_packaged_node; then
 	export ORCA_CLI_ELECTRON_EXECUTABLE="$ELECTRON"
 	unset ELECTRON_RUN_AS_NODE

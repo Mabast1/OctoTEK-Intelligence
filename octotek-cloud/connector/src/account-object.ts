@@ -8,6 +8,8 @@ import {
   CONNECTOR_WAKE_KEEPALIVE_ACK_FRAME,
   CONNECTOR_WAKE_KEEPALIVE_FRAME,
   CONNECTOR_WAKE_MAX_HOLD_MS,
+  ConnectorActionRequestSchema,
+  parseConnectorRef,
   type PrEvent
 } from '@orca-cloud/connector-contract'
 import {
@@ -15,12 +17,17 @@ import {
   type GitHubEventInput,
   type HttpAnswer,
   type MentionOutcome,
-  type MentionRequest
+  type MentionRequest,
+  type SlackMessageInput,
+  type SlackMessageOutcome,
+  type SlackPoster
 } from './account'
 import { appCredentialsFromEnv, type Env } from './env'
 import { GitHubClient } from './github'
 import { GitHubVerbs } from './github-verbs'
 import type { Kv } from './kv'
+import { slackCall, splitForSlack } from './slack'
+import { slackCapabilities, SlackVerbs } from './slack-verbs'
 
 // A poll with no wake socket is held this long at most, well under the machine's 70 s timeout.
 const LONG_HOLD_MS = 25_000
@@ -56,8 +63,55 @@ export class AccountObject extends DurableObject<Env> {
       publicUrl: context.publicUrl,
       mention: `@${context.slug}`,
       github: new GitHubVerbs(this.github, this.kv).poster(),
+      slack: this.slackPoster(),
       wake: (mid) => this.wake(mid)
     })
+  }
+
+  private get directory() {
+    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName('global'))
+  }
+
+  /** Posts as the colleague's own app, in its thread; long answers go as several posts. */
+  private slackPoster(): SlackPoster {
+    return {
+      post: async (thread, text) => {
+        const app = await this.directory.slackApp(thread.appId)
+        if (!app?.install) {
+          throw new Error('slack app not installed')
+        }
+        let last = ''
+        for (const part of splitForSlack(text)) {
+          const posted = await slackCall<{ ts: string }>(
+            'chat.postMessage',
+            {
+              channel: thread.channelId,
+              thread_ts: thread.threadTs,
+              markdown_text: part,
+              unfurl_links: false
+            },
+            app.install.botToken
+          )
+          last = posted.ts
+        }
+        return { id: `${thread.channelId}:${last}` }
+      },
+      finished: async (thread, askedTs) => {
+        const app = await this.directory.slackApp(thread.appId)
+        if (!app?.install) {
+          return
+        }
+        const at = { channel: thread.channelId, timestamp: askedTs }
+        await slackCall('reactions.remove', { ...at, name: 'eyes' }, app.install.botToken).catch(
+          () => undefined
+        )
+        await slackCall(
+          'reactions.add',
+          { ...at, name: 'white_check_mark' },
+          app.install.botToken
+        ).catch(() => undefined)
+      }
+    }
   }
 
   private wake(mid: string): void {
@@ -136,7 +190,30 @@ export class AccountObject extends DurableObject<Env> {
     const installations = (bot?.sharedAppWorkspaces ?? [])
       .filter((workspace) => workspace.source === 'github')
       .map((workspace) => workspace.workspaceId)
-    return new GitHubVerbs(this.github, this.kv).act(body, installations)
+    const parsed = ConnectorActionRequestSchema.safeParse(body)
+    const slackApps =
+      typeof botId === 'string'
+        ? (await this.directory.slackAppsOf(context.account, botId)).filter(
+            (app) => app.install && !app.removed
+          )
+        : []
+    const github = new GitHubVerbs(this.github, this.kv)
+    if (parsed.success && parsed.data.verb === 'capabilities') {
+      const answer = await github.act(body, installations)
+      const result = (answer.body as { result?: { sources?: unknown[] } }).result
+      return slackApps.length > 0 && result?.sources
+        ? {
+            status: 200,
+            body: { ok: true, result: { sources: [...result.sources, slackCapabilities(true)] } }
+          }
+        : answer
+    }
+    const ref = parsed.success && parsed.data.ref ? parseConnectorRef(parsed.data.ref) : null
+    const slackLink = parsed.success && /slack\.com\/archives\//.test(parsed.data.ref ?? '')
+    if (parsed.success && (ref?.source === 'slack' || slackLink)) {
+      return new SlackVerbs(this.kv, slackApps).act(parsed.data)
+    }
+    return github.act(body, installations)
   }
 
   async defaultBot(context: AccountContext, githubUserId: string): Promise<string | null> {
@@ -166,6 +243,31 @@ export class AccountObject extends DurableObject<Env> {
     appBotUserId: string
   ): Promise<number> {
     return this.core(context).githubEvent(input, owners, appBotUserId)
+  }
+
+  async slackMessage(
+    context: AccountContext,
+    input: SlackMessageInput
+  ): Promise<SlackMessageOutcome> {
+    return this.core(context).slackMessage(input)
+  }
+
+  /** The colleague's Who can ask list and whether a machine hosting it takes Slack now. */
+  async slackBot(
+    context: AccountContext,
+    botId: string
+  ): Promise<{ name: string; members: string[]; paused: boolean } | null> {
+    const host = await this.core(context).hostOf(botId)
+    return host ? { name: host.bot.name, members: host.bot.members, paused: host.bot.paused } : null
+  }
+
+  /** What an earlier try under this key recorded, if any (one post per post id). */
+  async claimOnce(key: string): Promise<string | undefined> {
+    return this.kv.get<string>(`once:${key}`)
+  }
+
+  async markOnce(key: string, value: string): Promise<void> {
+    await this.kv.put(`once:${key}`, value)
   }
 
   async prEvent(context: AccountContext, event: PrEvent, installationId: string): Promise<number> {

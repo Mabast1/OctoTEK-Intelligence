@@ -1,6 +1,8 @@
 # OctoTEK connector
 
-The cloud side of OctoTEK's GitHub connector, at parity with Orca Cloud's: a person mentions a
+The cloud side of OctoTEK's GitHub and Slack connectors.
+
+**GitHub**, at parity with Orca Cloud's: a person mentions a
 colleague in an issue or pull request comment (`@octotek-bots ranger fix the login`), the
 colleague's computer picks it up and answers in the thread, GitHub events start colleague
 automations, and pull request events reach the worker that opened the pull request.
@@ -19,8 +21,25 @@ see `wrangler.jsonc`), so the desktop app needs no changes beyond its address
 - Colleagues act on GitHub through the GitHub App (replies, reactions, reads), and as their owner
   through `gh` on the owner's computer (opening and reviewing pull requests).
 
-Not here yet: Slack, Linear and Discord (dropped), teammate sharing, access requests and hooks;
-the desktop reads those routes' bare 404 as "not offered".
+**Slack**: each colleague gets its own Slack app (its own name and bot user), made from a
+manifest with the workspace's app configuration token. People mention it in a channel or message
+it directly; the colleague's computer picks it up (an :eyes: reaction), and its answer is posted
+in that thread (then a :white_check_mark:). Replies in the thread go back to the same chat. Only
+the Slack user who connected the workspace (the owner) and the people on the colleague's Who can
+ask list can ask; anyone else gets a private note saying so. Colleagues can also read, post,
+react, edit and find channels through the shared verbs.
+
+- The desktop pastes the config refresh token (`xoxe-…`) once; it is rotated at once and only the
+  rotation is kept (in `DirectoryObject`, refreshed before it expires every 12 hours).
+- Setting up a colleague calls `apps.manifest.create`, keeps the app's secrets, then turns its
+  events on with `apps.manifest.update` (events go to `/v1/slack/events/<app id>`, signed with
+  that app's signing secret). The install link returns to `/v1/slack/oauth`; only the token's own
+  Slack user may approve it.
+- One workspace per colleague (this cloud doesn't list `slack.teams`).
+
+Not here yet: Linear and Discord (dropped), Sign in with Slack, Slack hand-offs and post-as,
+the Slack app's icon (set it in Slack's app settings), teammate sharing, access requests and
+hooks; the desktop reads those routes' bare 404 as "not offered".
 
 ## Routes
 
@@ -33,7 +52,12 @@ the desktop reads those routes' bare 404 as "not offered".
 | `POST /v1/github/webhook` | The GitHub App's webhooks |
 | `GET /v1/github/callback` | GitHub sign-in and install return |
 | `GET /v1/github/app/setup` | One-click creation of the GitHub App (once) |
-| `GET /v1/health` | `{ ok, github }` |
+| `POST /v1/connector/slack/grants`, `DELETE …/slack/grants/<team>` | A workspace's config token |
+| `GET`, `DELETE /v1/connector/bots/<id>/slack`, `POST …/slack/apps`, `GET …/slack/members` | A colleague's Slack app |
+| `POST /v1/connector/bots/<id>/posts` | A colleague posts in a channel on its own |
+| `POST /v1/slack/events/<app id>` | Slack's events for one colleague's app |
+| `GET /v1/slack/oauth` | Slack's install return |
+| `GET /v1/health` | `{ ok, github, slack }` |
 
 ## Setup
 
@@ -48,7 +72,10 @@ the desktop reads those routes' bare 404 as "not offered".
    press Create. GitHub creates the app "OctoTEK Bots" (`@octotek-bots`) and sends the browser back;
    the service keeps the app's keys. Nothing to paste. To use an existing app instead, set the six
    `GITHUB_*` secrets listed in `wrangler.jsonc`.
-4. In OctoTEK, open a colleague's GitHub settings and connect GitHub: sign in, then install the app
+4. Slack needs no setup here: in OctoTEK, open a colleague's Slack settings, paste the
+   workspace's config token (Slack, Your App Configuration Tokens, Generate Token), then press
+   Install in the page Slack opens.
+5. In OctoTEK, open a colleague's GitHub settings and connect GitHub: sign in, then install the app
    on the repositories it may work in.
 
 `https://connector.octotek.io/v1/health` answers `{"ok":true,"github":true}` once it is ready.

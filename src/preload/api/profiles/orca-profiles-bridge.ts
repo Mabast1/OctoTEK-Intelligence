@@ -8,6 +8,10 @@ import {
   type SwitchOrcaProfileResult,
   type TransferOrcaProfileProjectResult
 } from '../../../shared/orca-profiles/orca-profiles'
+import {
+  OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL,
+  type OctotekSyncStatus
+} from '../../../shared/octotek/octotek-sync-status'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
@@ -68,5 +72,14 @@ export const orcaProfilesApi = {
   orgMemberRemove: (args) => ipcRenderer.invoke('orcaProfiles:orgMemberRemove', args),
   openCloudConsole: (args) => ipcRenderer.invoke('orcaProfiles:openCloudConsole', args),
   accountDeletionPreview: () => ipcRenderer.invoke('orcaProfiles:accountDeletionPreview'),
-  accountDeletionStart: (args) => ipcRenderer.invoke('orcaProfiles:accountDeletionStart', args)
+  accountDeletionStart: (args) => ipcRenderer.invoke('orcaProfiles:accountDeletionStart', args),
+  octotekSyncStatus: () => ipcRenderer.invoke('octotekSync:status'),
+  octotekSyncNow: () => ipcRenderer.invoke('octotekSync:syncNow'),
+  octotekSyncSetEnabled: (enabled) => ipcRenderer.invoke('octotekSync:setEnabled', enabled),
+  octotekSyncDismissProject: (key) => ipcRenderer.invoke('octotekSync:dismissProject', key),
+  onOctotekSyncStatusChanged: (callback: (status: OctotekSyncStatus) => void): (() => void) => {
+    const listener = (_event: unknown, status: OctotekSyncStatus): void => callback(status)
+    ipcRenderer.on(OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL, listener)
+  }
 } satisfies PreloadApi['orcaProfiles']

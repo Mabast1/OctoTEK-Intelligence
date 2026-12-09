@@ -28,6 +28,12 @@ import {
 } from './developer-permission-status'
 import { showDeveloperPermissionRequestNotice } from './developer-permission-request-notice'
 import { TerminalTccAttributionNotice } from './TerminalTccAttributionNotice'
+import { TerminalHostFullDiskAccessNote } from './TerminalHostFullDiskAccessNote'
+import {
+  ComputerUseHelperPermissionNote,
+  hasComputerUseHelperNote,
+  useComputerUseHelperPermissions
+} from './ComputerUseHelperPermissionNote'
 import { SETTINGS_GROUP_ROW_BLEED_CLASS, SettingsGroup } from '../section-layout/SettingsGroup'
 import { cn } from '@/lib/class-names'
 import {
@@ -230,6 +236,8 @@ export function DeveloperPermissionsPane(): React.JSX.Element {
   const [pendingId, setPendingId] = useState<DeveloperPermissionId | null>(null)
   const mountedRef = useRef(true)
   const refreshSequenceRef = useRef(0)
+  const [helperRevision, setHelperRevision] = useState(0)
+  const helperPermissions = useComputerUseHelperPermissions(helperRevision)
 
   const stateById = useMemo(
     () => new Map(states.map((state) => [state.id, state] as const)),
@@ -248,6 +256,7 @@ export function DeveloperPermissionsPane(): React.JSX.Element {
     const refreshId = refreshSequenceRef.current + 1
     refreshSequenceRef.current = refreshId
     setLoading(true)
+    setHelperRevision((revision) => revision + 1)
     try {
       const nextStates = await window.api.developerPermissions.getStatus()
       if (mountedRef.current && refreshId === refreshSequenceRef.current) {
@@ -362,29 +371,19 @@ export function DeveloperPermissionsPane(): React.JSX.Element {
                           status
                         )}`}
                       >
-                        {permission.id === 'full-disk-access' &&
+                        {(permission.id === 'full-disk-access' ||
+                          hasComputerUseHelperNote(permission.id)) &&
                           t('auto.components.settings.DeveloperPermissionsPane.appStatus', 'App: ')}
                         {developerPermissionStatusLabel(permission.id, status, t)}
                       </span>
                     </div>
                     <p className="text-xs text-muted-foreground">{permission.description}</p>
-                    {permission.id === 'full-disk-access' && state?.terminalHostStatus && (
-                      <p className="text-xs text-muted-foreground">
-                        {t(
-                          'auto.components.settings.DeveloperPermissionsPane.terminalHostStatus',
-                          'Terminal hosts: '
-                        )}
-                        {developerPermissionStatusLabel(permission.id, state.terminalHostStatus, t)}
-                        {state.terminalHostStatus !== 'granted' && (
-                          <>
-                            {' '}
-                            {t(
-                              'auto.components.settings.DeveloperPermissionsPane.terminalHostRecovery',
-                              'If a terminal cannot read protected files, save its work and close it in Terminal → Manage Sessions. Restart the daemon if new terminals are also affected; restarting closes its current terminals.'
-                            )}
-                          </>
-                        )}
-                      </p>
+                    <ComputerUseHelperPermissionNote
+                      id={permission.id}
+                      result={helperPermissions}
+                    />
+                    {permission.id === 'full-disk-access' && (
+                      <TerminalHostFullDiskAccessNote status={state?.terminalHostStatus} />
                     )}
                   </div>
                 </div>

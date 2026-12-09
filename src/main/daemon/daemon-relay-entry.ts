@@ -22,6 +22,7 @@ import { MacosLoginSessionDeathWatch } from './process-scopes/macos-login-sessio
 import { PROTOCOL_VERSION } from './protocol/daemon-protocol-version'
 import { uncaughtExceptionLogDetails } from './pty-subprocess/daemon-native-pty-exception'
 import { DaemonRelayServer } from './server/daemon-relay-server'
+import { isMacTerminalHostExecPath } from './executable-host/macos/macos-terminal-host-name'
 
 function canHostProviderSpawn(): boolean {
   if (
@@ -31,7 +32,7 @@ function canHostProviderSpawn(): boolean {
   ) {
     return false
   }
-  return process.execPath.endsWith('/Orca Agents.app/Contents/MacOS/Orca Agents')
+  return isMacTerminalHostExecPath(process.execPath)
 }
 
 export async function runRelayDaemonEntry(argv = process.argv.slice(2)): Promise<void> {

@@ -25,7 +25,8 @@
     "opencode": {
       "updateRequired": "OpenCode cannot safely start with a chosen model on this version. Update OpenCode to a supported release, or omit the model choice.",
       "invalidConfig": "OpenCode could not apply this model choice to the launch configuration. Check the OpenCode launch configuration and try again, or omit the model choice.",
-      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice."
+      "unsupportedLaunch": "OpenCode cannot apply this model choice to this launch. Start a fresh local terminal with supported launch arguments, or omit the model choice.",
+      "notFound": "OpenCode could not be found. Install OpenCode or set the OpenCode command in Settings to its full path, or omit the model choice."
     }
   },
   "csv": {
@@ -1765,7 +1766,18 @@
       "inlineBlameKeywordBlame": "blame",
       "inlineBlameKeywordGit": "git",
       "inlineBlameKeywordAuthor": "author",
-      "inlineBlameKeywordAnnotation": "annotation"
+      "inlineBlameKeywordAnnotation": "annotation",
+      "defaultWorktreeHost": {
+        "title": "Default host for new worktrees",
+        "description": "Pre-selected in Run on when creating a worktree, if the project is set up there.",
+        "automatic": "Automatic",
+        "automaticDetail": "Follow active workspace",
+        "keywordHost": "default host",
+        "keywordRemote": "remote host",
+        "keywordRunOn": "run on",
+        "keywordSsh": "ssh",
+        "keywordServer": "server"
+      }
     },
     "openInApp": {
       "preset": {
@@ -2961,6 +2973,26 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "octotekSync": {
+      "clone": "Clone",
+      "colleagueProblem": "{{name}} didn’t sync: {{message}}",
+      "counts": "{{colleagues}} colleagues, {{projects}} projects and {{keys}} kinds of setting sync.",
+      "description": "Your settings, colleagues and projects follow you to any computer where you sign in with this account.",
+      "dismiss": "Dismiss",
+      "failed": "The last try failed. Check your connection and try again.",
+      "last": "Last synced {{when}}.",
+      "locate": "Locate",
+      "missingTitle": "Projects from your other computers",
+      "never": "Not synced yet on this computer.",
+      "off": "Off. Your settings and colleagues stay on this computer only.",
+      "projectCloned": "Cloned {{name}}",
+      "projectFailed": "That didn’t work",
+      "reconnect": "Your session expired. Sign in again to sync.",
+      "running": "Syncing…",
+      "signedOut": "Sign in to sync.",
+      "syncNow": "Sync now",
+      "title": "Sync across computers"
     }
   },
   "menu": {
@@ -10345,6 +10377,10 @@
           "connectionTestPort": "Port",
           "connectionTestRunning": "Testing...",
           "appStatus": "App: ",
+          "computerUseHelperStatus": "Computer Use helper (agents controlling apps): ",
+          "computerUseHelperNotGranted": "Not granted",
+          "openComputerUseSettings": "Set up Computer Use",
+          "agentsHelperNote": "Agent terminals use the \"OctoTEK Agents\" entry in System Settings. The app status above only covers OctoTEK itself. After changing a switch, quit and reopen OctoTEK.",
           "terminalHostStatus": "Terminal hosts: ",
           "terminalHostRecovery": "If a terminal cannot read protected files, save its work and close it in Terminal → Manage Sessions. Restart the daemon if new terminals are also affected; restarting closes its current terminals.",
           "28350e590b": "Trigger prompt",
@@ -25262,8 +25298,23 @@
         "localOnlyNotice": "Low-level compatibility settings for troubleshooting. These settings are saved on this computer, not on {{host}}."
       },
       "mobile": {
-        "localOnlyNotice": "Control terminals and agents from your phone. These settings apply to this computer, not {{host}}.",
-        "pairingLocalOnlyNotice": "This QR code is for this computer, not {{host}}."
+        "remoteHostDescription": "Control terminals and agents on {{host}} from your phone.",
+        "remote": {
+          "title": "Pair a phone to {{host}}",
+          "overview": "Your phone connects directly to {{host}}.",
+          "offline": "{{host}} is offline. Reconnect to {{host}} to pair a phone.",
+          "updateRequired": "Update Orca on {{host}} to pair a phone from here.",
+          "terminalFallback": "Until then, run this in a terminal on {{host}}:",
+          "pathGroup": "How the phone reaches {{host}}",
+          "relayDescription": "Phone can be on cellular or any Wi‑Fi. Uses {{host}}’s Orca account.",
+          "localDescription": "Phone must be on the same network or Tailscale as {{host}}.",
+          "relaySignedOutTitle": "{{host}} needs to sign in to Orca for Relay.",
+          "signInWaiting": "Approve the sign-in in your browser. Confirmation code: {{code}}",
+          "signInHost": "Sign {{host}} in to Orca",
+          "relayNotEntitled": "Orca Relay isn’t included with the Orca account {{host}} is signed in to.",
+          "useRelay": "Use Relay",
+          "relayOnlyNote": "Relay only: {{host}} only listens on itself, so your phone connects through Orca Relay."
+        }
       },
       "repositoryHooks": {
         "availableEnvVars": "Available environment variables"
@@ -32664,6 +32715,7 @@
           "securityAlert": "security alert",
           "githubEvent": "GitHub event",
           "slackReply": "Slack reply",
+          "slackReaction": "Slack reaction",
           "linearIssue": "Linear issue",
           "email": "email",
           "calendarEvent": "calendar event",
@@ -33698,6 +33750,9 @@
       "needAttention_other": "{{count}} need attention",
       "busy": "Busy",
       "busyOn": "Busy: {{names}}"
+    },
+    "plugins": {
+      "unavailableOnPage": "Not available on this page"
     }
   },
   "files": {

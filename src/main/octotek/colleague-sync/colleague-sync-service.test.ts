@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ColleagueSnapshot } from '../../../shared/octotek/colleague-sync-snapshot'
-import { OctotekColleagueSync, type ColleagueHost } from './colleague-sync-service'
+import { OctotekColleagueSync } from './colleague-sync-service'
+import type { ColleagueHost } from './colleague-sync-types'
 
 type Row = { syncId: string; updatedAt: number; deleted: boolean; hash: string; data: unknown }
 const ENDPOINT = 'https://login.test/v1/octotek/colleagues'
@@ -47,10 +48,18 @@ function computer(server: ReturnType<typeof fakeServer>, clock: { t: number }) {
   const bots = new Map<string, ColleagueSnapshot>()
   let next = 0
   let ready = true
+  const broken = new Set<string>()
+  let roleShown: string | undefined
   const host: ColleagueHost = {
     ready: () => ready,
     list: () => (ready ? [...bots].map(([botId, s]) => ({ botId, name: s.name })) : []),
-    read: async (botId) => bots.get(botId) ?? null,
+    read: async (botId) => {
+      if (broken.has(botId)) {
+        throw new Error('unsupported imagePng')
+      }
+      const found = bots.get(botId)
+      return found ? { ...found, ...(roleShown ? { roleShown } : {}) } : null
+    },
     create: async (s) => {
       const botId = `bot-${(next += 1)}`
       bots.set(botId, structuredClone(s))
@@ -82,7 +91,19 @@ function computer(server: ReturnType<typeof fakeServer>, clock: { t: number }) {
       ready = value
     },
     add: (s: ColleagueSnapshot) => {
-      bots.set(`bot-${(next += 1)}`, s)
+      const botId = `bot-${(next += 1)}`
+      bots.set(botId, s)
+      return botId
+    },
+    showRole: (value: string) => {
+      roleShown = value
+    },
+    breakBot: (botId: string, value: boolean) => {
+      if (value) {
+        broken.add(botId)
+      } else {
+        broken.delete(botId)
+      }
     }
   }
 }
@@ -121,6 +142,20 @@ describe('colleague sync', () => {
     expect([...server.rows.values()][0]).toMatchObject({ deleted: true, data: null })
   })
 
+  it('sends back the badge shown here when the account copy came from an older build', async () => {
+    const server = fakeServer()
+    const clock = { t: 1000 }
+    const old = computer(server, clock)
+    old.add(snapshot('Mark', 'I am the CTO.'))
+    await old.sync.sync()
+
+    const fresh = computer(server, clock)
+    fresh.showRole('CTO')
+    clock.t = 2000
+    await fresh.sync.sync()
+    expect([...server.rows.values()][0].data).toMatchObject({ roleShown: 'CTO' })
+  })
+
   it('adopts a same-named colleague on a new computer instead of making a second one', async () => {
     const server = fakeServer()
     const clock = { t: 1000 }
@@ -144,7 +179,26 @@ describe('colleague sync', () => {
     await a.sync.sync()
 
     a.setReady(false)
-    expect(await a.sync.sync()).toBe('disabled')
+    expect(await a.sync.sync()).toBe('waiting')
     expect([...server.rows.values()][0].deleted).toBe(false)
+  })
+
+  it('keeps a colleague it cannot read, reports it, and still syncs the rest', async () => {
+    const server = fakeServer()
+    const clock = { t: 1000 }
+    const a = computer(server, clock)
+    const markId = a.add(snapshot('Mark', 'I lead engineering.'))
+    a.add(snapshot('Echo', 'I review designs.'))
+    await a.sync.sync()
+    expect(server.rows.size).toBe(2)
+
+    clock.t = 2000
+    a.breakBot(markId, true)
+    a.add(snapshot('Quinn', 'I test things.'))
+    expect(await a.sync.sync()).toBe('updated')
+    expect(server.rows.size).toBe(3)
+    expect([...server.rows.values()].every((row) => !row.deleted)).toBe(true)
+    expect(a.sync.getStatus().problems).toEqual([{ name: 'Mark', message: 'unsupported imagePng' }])
+    expect(a.bots.has(markId)).toBe(true)
   })
 })
