@@ -49,6 +49,10 @@ export const ColleagueSnapshotSchema = lazyZodSchema(() =>
       .regex(/^[A-Za-z0-9+/]+=*$/)
       .optional(),
     role: z.string().max(BOT_ROLE_MAX_LENGTH).optional(),
+    /** The badge's role as shown (typed or picked from its name and SOUL.md); display only, never applied. */
+    roleShown: z.string().max(BOT_ROLE_MAX_LENGTH).optional().catch(undefined),
+    /** Still in first-run setup: it stays so on the other computers too. */
+    setupPending: z.literal(true).optional().catch(undefined),
     roleColor: z.enum(BOT_ROLE_COLORS).optional(),
     soul: z.string().max(COLLEAGUE_SOUL_MAX_CHARS).nullable(),
     skills: z
@@ -70,6 +74,18 @@ export function parseColleagueSnapshot(value: unknown): ColleagueSnapshot | null
   return parsed.success ? parsed.data : null
 }
 
+/** Why a snapshot doesn't fit, by field (`imagePng`, `skills.3.path`), for the sync status. */
+export function colleagueSnapshotProblem(value: unknown): string | null {
+  const parsed = ColleagueSnapshotSchema.safeParse(value)
+  if (parsed.success) {
+    return null
+  }
+  const fields = [
+    ...new Set(parsed.error.issues.map((issue) => issue.path.join('.') || 'snapshot'))
+  ]
+  return `unsupported ${fields.slice(0, 3).join(', ')}`
+}
+
 /** The same snapshot always serializes the same way, so its hash says whether anything changed. */
 export function canonicalColleagueSnapshot(snapshot: ColleagueSnapshot): string {
   const skills = [...snapshot.skills].sort((a, b) =>
@@ -86,6 +102,8 @@ export function canonicalColleagueSnapshot(snapshot: ColleagueSnapshot): string 
     avatarOutfit: snapshot.avatarOutfit ?? null,
     imagePng: snapshot.imagePng ?? null,
     role: snapshot.role ?? null,
+    roleShown: snapshot.roleShown ?? null,
+    setupPending: snapshot.setupPending ?? null,
     roleColor: snapshot.roleColor ?? null,
     soul: snapshot.soul,
     skills

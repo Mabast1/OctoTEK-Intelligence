@@ -18,6 +18,7 @@ import {
 import { LOCAL_EXECUTION_HOST_ID } from '../../../../../../shared/execution-host/execution-host'
 import { LinkedAccountsSettings } from './LinkedAccountsSettings'
 import { OrcaConsoleRow } from './OrcaConsoleRow'
+import { OctotekSyncSection } from './OctotekSyncSection'
 
 export function accountStatusCopy(
   state: 'local' | 'unconfigured' | 'connected' | 'reconnect-required' | undefined,
@@ -231,6 +232,7 @@ export function OrcaAccountSettingsPane(): React.JSX.Element {
           </div>
         )}
         {isOrcaCloudConsoleAvailable(authStatus) ? <OrcaConsoleRow /> : null}
+        {connected ? <OctotekSyncSection /> : null}
         {connected ? (
           <LinkedAccountsSettings hostId={LOCAL_EXECUTION_HOST_ID} hostName={null} />
         ) : null}

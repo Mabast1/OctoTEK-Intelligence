@@ -47,10 +47,16 @@ function computer(server: ReturnType<typeof fakeServer>, clock: { t: number }) {
   const bots = new Map<string, ColleagueSnapshot>()
   let next = 0
   let ready = true
+  const broken = new Set<string>()
   const host: ColleagueHost = {
     ready: () => ready,
     list: () => (ready ? [...bots].map(([botId, s]) => ({ botId, name: s.name })) : []),
-    read: async (botId) => bots.get(botId) ?? null,
+    read: async (botId) => {
+      if (broken.has(botId)) {
+        throw new Error('unsupported imagePng')
+      }
+      return bots.get(botId) ?? null
+    },
     create: async (s) => {
       const botId = `bot-${(next += 1)}`
       bots.set(botId, structuredClone(s))
@@ -82,7 +88,16 @@ function computer(server: ReturnType<typeof fakeServer>, clock: { t: number }) {
       ready = value
     },
     add: (s: ColleagueSnapshot) => {
-      bots.set(`bot-${(next += 1)}`, s)
+      const botId = `bot-${(next += 1)}`
+      bots.set(botId, s)
+      return botId
+    },
+    breakBot: (botId: string, value: boolean) => {
+      if (value) {
+        broken.add(botId)
+      } else {
+        broken.delete(botId)
+      }
     }
   }
 }
@@ -144,7 +159,26 @@ describe('colleague sync', () => {
     await a.sync.sync()
 
     a.setReady(false)
-    expect(await a.sync.sync()).toBe('disabled')
+    expect(await a.sync.sync()).toBe('waiting')
     expect([...server.rows.values()][0].deleted).toBe(false)
+  })
+
+  it('keeps a colleague it cannot read, reports it, and still syncs the rest', async () => {
+    const server = fakeServer()
+    const clock = { t: 1000 }
+    const a = computer(server, clock)
+    const markId = a.add(snapshot('Mark', 'I lead engineering.'))
+    a.add(snapshot('Echo', 'I review designs.'))
+    await a.sync.sync()
+    expect(server.rows.size).toBe(2)
+
+    clock.t = 2000
+    a.breakBot(markId, true)
+    a.add(snapshot('Quinn', 'I test things.'))
+    expect(await a.sync.sync()).toBe('updated')
+    expect(server.rows.size).toBe(3)
+    expect([...server.rows.values()].every((row) => !row.deleted)).toBe(true)
+    expect(a.sync.getStatus().problems).toEqual([{ name: 'Mark', message: 'unsupported imagePng' }])
+    expect(a.bots.has(markId)).toBe(true)
   })
 })

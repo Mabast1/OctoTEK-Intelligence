@@ -34,6 +34,12 @@ export type SettingsSyncDeps = {
 
 export type SettingsSyncOutcome = SyncPollOutcome
 
+export type SettingsSyncStatus = {
+  outcome: SettingsSyncOutcome | null
+  lastAttemptAt: number | null
+  lastSyncedAt: number | null
+}
+
 const UPLOAD_DELAY_MS = 2_000
 const POLL_BASE_MS = 5 * 60_000
 const POLL_MAX_MS = 60 * 60_000
@@ -46,6 +52,8 @@ export class OctotekSettingsSync {
   private rerun = false
   private uploadTimer: ReturnType<typeof setTimeout> | null = null
   private readonly poll = new SyncPoll(() => this.sync(), POLL_BASE_MS, POLL_MAX_MS)
+  private status: SettingsSyncStatus = { outcome: null, lastAttemptAt: null, lastSyncedAt: null }
+  private readonly statusListeners = new Set<(status: SettingsSyncStatus) => void>()
   private unsubscribe: (() => void) | null = null
   private readonly now: () => number
   private enabledSetBeforeLoad = false
@@ -88,6 +96,15 @@ export class OctotekSettingsSync {
     this.uploadTimer = null
   }
 
+  getStatus(): SettingsSyncStatus {
+    return this.status
+  }
+
+  onStatus(listener: (status: SettingsSyncStatus) => void): () => void {
+    this.statusListeners.add(listener)
+    return () => this.statusListeners.delete(listener)
+  }
+
   /** Resolves once this computer's saved sync state is read. */
   whenLoaded(): Promise<void> {
     return this.loaded
@@ -119,6 +136,16 @@ export class OctotekSettingsSync {
         outcome = await this.syncOnce()
       } while (this.rerun)
       this.poll.settle(outcome)
+      const now = this.now()
+      const reached = outcome === 'updated' || outcome === 'in-sync'
+      this.status = {
+        outcome,
+        lastAttemptAt: now,
+        lastSyncedAt: reached ? now : this.status.lastSyncedAt
+      }
+      for (const listener of this.statusListeners) {
+        listener(this.status)
+      }
       return outcome
     })().finally(() => {
       this.running = null

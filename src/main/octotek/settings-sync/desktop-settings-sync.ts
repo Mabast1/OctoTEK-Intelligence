@@ -1,4 +1,4 @@
-import { app, type IpcMainInvokeEvent } from 'electron'
+import { app, BrowserWindow, nativeImage, type IpcMainInvokeEvent } from 'electron'
 import type { Store } from '../../persistence/loading-store/store'
 import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
@@ -18,6 +18,11 @@ import { colleagueHost } from '../colleague-sync/colleague-host'
 import { colleagueSyncEndpoint } from '../colleague-sync/colleague-sync-client'
 import { OctotekColleagueSync } from '../colleague-sync/colleague-sync-service'
 import { colleagueSyncStatePath } from '../colleague-sync/colleague-sync-state'
+import { OCTOTEK_SYNCED_SETTING_KEYS } from '../../../shared/octotek/settings-sync-keys'
+import {
+  OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL,
+  type OctotekSyncStatus
+} from '../../../shared/octotek/octotek-sync-status'
 
 let service: OctotekSettingsSync | null = null
 let colleagues: OctotekColleagueSync | null = null
@@ -115,13 +120,16 @@ function startColleagueSync(): void {
     host: colleagueHost({
       bots: () => state.core.runtime?.bots ?? null,
       botsRoot: () => botsRootFolder(),
-      filesystem: localBotHomeFilesystem
+      filesystem: localBotHomeFilesystem,
+      shrinkPng: shrinkAvatarPng
     }),
     isEnabled: () => settings.whenLoaded().then(() => settings.isEnabled()),
     getAccount: () => currentAccount(colleagueSyncEndpoint),
     log: (message, error) => console.warn(`[octotek-colleague-sync] ${message}`, error ?? '')
   })
   colleagues = sync
+  settings.onStatus(broadcastStatus)
+  sync.onStatus(broadcastStatus)
   let changeTimer: ReturnType<typeof setTimeout> | null = null
   let unsubscribe: (() => void) | null = null
   const listen = () => {
@@ -142,6 +150,76 @@ function startColleagueSync(): void {
   }
   listen()
   void sync.sync().finally(listen)
+}
+
+const AVATAR_SYNC_SIZE = 512
+
+/** Uploaded pictures may be up to 2000 px; 512 px keeps each colleague small enough to sync. */
+function shrinkAvatarPng(png: Buffer): Buffer {
+  const image = nativeImage.createFromBuffer(png)
+  const { width, height } = image.getSize()
+  if (image.isEmpty() || (width <= AVATAR_SYNC_SIZE && height <= AVATAR_SYNC_SIZE)) {
+    return png
+  }
+  return image
+    .resize({ width: AVATAR_SYNC_SIZE, height: AVATAR_SYNC_SIZE, quality: 'best' })
+    .toPNG()
+}
+
+let running = 0
+
+export function getOctotekSyncStatus(): OctotekSyncStatus {
+  const settings = service?.getStatus()
+  const people = colleagues?.getStatus()
+  return {
+    available: service !== null,
+    enabled: service?.isEnabled() ?? false,
+    running: running > 0,
+    settings: {
+      outcome: settings?.outcome ?? null,
+      lastSyncedAt: settings?.lastSyncedAt ?? null,
+      keys: OCTOTEK_SYNCED_SETTING_KEYS.length
+    },
+    colleagues: {
+      outcome: people?.outcome ?? null,
+      lastSyncedAt: people?.lastSyncedAt ?? null,
+      count: people?.colleagues ?? 0,
+      problems: people?.problems ?? [],
+      ...(people?.blocked ? { blocked: people.blocked } : {})
+    }
+  }
+}
+
+function broadcastStatus(): void {
+  const status = getOctotekSyncStatus()
+  for (const window of BrowserWindow.getAllWindows()) {
+    if (!window.isDestroyed()) {
+      window.webContents.send(OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL, status)
+    }
+  }
+}
+
+/** Settings' Sync now: both parts, then the fresh status. */
+export async function syncOctotekNow(): Promise<OctotekSyncStatus> {
+  running += 1
+  broadcastStatus()
+  try {
+    await Promise.all([service?.sync(), colleagues?.sync()])
+  } finally {
+    running -= 1
+  }
+  broadcastStatus()
+  return getOctotekSyncStatus()
+}
+
+export async function setOctotekSyncEnabled(enabled: boolean): Promise<OctotekSyncStatus> {
+  await service?.whenLoaded()
+  service?.setEnabled(enabled)
+  if (enabled) {
+    return syncOctotekNow()
+  }
+  broadcastStatus()
+  return getOctotekSyncStatus()
 }
 
 /** After sign-in, take on the account's look and colleagues right away instead of at the next check. */
