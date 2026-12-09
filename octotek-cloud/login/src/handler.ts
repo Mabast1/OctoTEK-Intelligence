@@ -604,8 +604,6 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
           return await connectorToken(request)
         case 'GET /.well-known/jwks.json':
           return json(200, relayJwks(config.codeSecret))
-        case 'POST /v1/desktop/auth/connector-token':
-          return json(501, { error: 'not_available_yet' })
         case 'GET /v1/octotek/settings':
         case 'PUT /v1/octotek/settings':
           return await settings(request)
