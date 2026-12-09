@@ -75,7 +75,7 @@ export function ComputerUseHelperPermissionNote(props: {
           'auto.components.settings.DeveloperPermissionsPane.computerUseHelperStatus',
           'Computer Use helper (agents controlling apps): '
         )}
-        <span className={granted ? 'text-emerald-700 dark:text-emerald-300' : 'text-destructive'}>
+        <span className={granted ? 'text-status-success' : 'text-destructive'}>
           {granted
             ? t('auto.components.settings.DeveloperPermissionsPane.statusGranted', 'Granted')
             : t(
@@ -83,13 +83,9 @@ export function ComputerUseHelperPermissionNote(props: {
                 'Not granted'
               )}
         </span>
+        {!granted && ' '}
         {!granted && (
-          <Button
-            variant="link"
-            size="sm"
-            className="h-auto px-1.5 py-0 text-xs"
-            onClick={openComputerUseSettings}
-          >
+          <Button variant="link" size="inlineText" onClick={openComputerUseSettings}>
             {t(
               'auto.components.settings.DeveloperPermissionsPane.openComputerUseSettings',
               'Set up Computer Use'
