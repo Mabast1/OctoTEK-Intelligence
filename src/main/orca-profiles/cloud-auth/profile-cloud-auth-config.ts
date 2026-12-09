@@ -67,13 +67,15 @@ export function getOrcaCloudAuthConfig(
     cleanUrl(value, allowLoopbackHttp)
   const configuredApiBaseUrl = effectiveEnv.ORCA_CLOUD_API_URL?.trim()
   // Packaged builds need defaults; first-party endpoints and public client IDs are not secrets.
+  // OctoTEK: dev runs (pnpm dev) use the OctoTEK login service too, so the menu's Sign in shows there.
+  const useDefaults = packaged || OCTOTEK_LOGIN_ACTIVE
   const apiBaseUrl = configuredApiBaseUrl
     ? cleanEndpointUrl(configuredApiBaseUrl)
-    : packaged
+    : useDefaults
       ? PRODUCTION_API_BASE_URL
       : null
   const clientId =
-    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim() || (packaged ? PRODUCTION_CLIENT_ID : undefined)
+    effectiveEnv.ORCA_CLOUD_CLIENT_ID?.trim() || (useDefaults ? PRODUCTION_CLIENT_ID : undefined)
   if (!apiBaseUrl || !clientId) {
     return {
       configured: false,
