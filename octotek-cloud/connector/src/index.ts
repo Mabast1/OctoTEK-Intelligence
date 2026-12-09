@@ -24,6 +24,7 @@ import {
 import { GitHubClient, GitHubError, type GitHubInstallation } from './github'
 import { readWebhook } from './github-webhook'
 import { appSetupPage, messagePage, openAppPage } from './pages'
+import * as slack from './slack-routes'
 
 export { AccountObject } from './account-object'
 export { DirectoryObject } from './directory-object'
@@ -275,14 +276,57 @@ async function connectorRoute(service: Service, request: Request, path: string):
       })
     }
   }
+  const slackAnswer = await slackRoute(service, who.account, request, path, body)
+  if (slackAnswer) {
+    return answer(slackAnswer)
+  }
   const unlinkOne = /^\/v1\/connector\/links\/github\/github\.com\/(\d+)$/.exec(path)
   if (method === 'DELETE' && unlinkOne) {
     return (await service.directory.unlink(who.account, unlinkOne[1]))
       ? json(204)
       : json(404, { error: 'not_linked' })
   }
-  // Slack, Linear, Discord, shares and the rest: a bare 404 reads as "not offered" on the desktop.
+  // Linear, Discord, shares, Sign in with Slack and the rest: a bare 404 reads as "not offered" on the desktop.
   return notFound()
+}
+
+/** The desktop's Slack routes; null when the path is none of them. */
+async function slackRoute(
+  service: Service,
+  account: string,
+  request: Request,
+  path: string,
+  body: unknown
+): Promise<{ status: number; body?: unknown } | null> {
+  const method = request.method
+  const query = new URL(request.url).searchParams
+  const team = query.get('team')
+  if (path === '/v1/connector/slack/grants' && method === 'POST') {
+    return slack.saveGrant(service, account, body)
+  }
+  const grant = /^\/v1\/connector\/slack\/grants\/([^/]+)$/.exec(path)
+  if (grant && method === 'DELETE') {
+    await service.directory.forgetSlackGrant(account, decodeURIComponent(grant[1]!))
+    return { status: 204 }
+  }
+  const bot = /^\/v1\/connector\/bots\/([^/]+)\/(slack|slack\/apps|slack\/members|posts)$/.exec(path)
+  if (!bot) {
+    return null
+  }
+  const botId = decodeURIComponent(bot[1]!)
+  switch (`${method} ${bot[2]}`) {
+    case 'GET slack':
+      return slack.appState(service, account, botId, team)
+    case 'DELETE slack':
+      return slack.removeApp(service, account, botId, team)
+    case 'POST slack/apps':
+      return slack.setUpApp(service, account, botId, body)
+    case 'GET slack/members':
+      return slack.members(service, account, botId, query.get('q') ?? '', team)
+    case 'POST posts':
+      return slack.post(service, account, botId, body)
+  }
+  return null
 }
 
 async function gitHubState(service: Service, account: string): Promise<Response> {
@@ -669,18 +713,25 @@ async function wakeSocket(service: Service, request: Request): Promise<Response>
 }
 
 export default {
-  async fetch(request: Request, env: Env): Promise<Response> {
+  async fetch(request: Request, env: Env, ctx: ExecutionContext): Promise<Response> {
     const url = new URL(request.url)
     const service = new Service(env, request.url)
     try {
       if (url.pathname === '/v1/health') {
-        return json(200, { ok: true, github: (await service.app()) !== null })
+        return json(200, { ok: true, github: (await service.app()) !== null, slack: true })
       }
       if (url.pathname === CONNECTOR_WAKE_PATH) {
         return wakeSocket(service, request)
       }
       if (url.pathname.startsWith('/v1/connector/')) {
         return await connectorRoute(service, request, url.pathname)
+      }
+      const slackEvents = /^\/v1\/slack\/events\/([A-Z0-9]+)$/.exec(url.pathname)
+      if (slackEvents && request.method === 'POST') {
+        return await slack.events(service, request, slackEvents[1]!, (work) => ctx.waitUntil(work))
+      }
+      if (url.pathname === '/v1/slack/oauth' && request.method === 'GET') {
+        return await slack.oauthReturn(service, url)
       }
       if (url.pathname === '/v1/github/webhook' && request.method === 'POST') {
         return await webhook(service, request)
