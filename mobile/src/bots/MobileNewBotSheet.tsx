@@ -396,6 +396,7 @@ function NewBotForm(props: NewBotSheetProps) {
             <ListRow
               key="template"
               title={t('bots.new.fromTemplate', 'Use template')}
+              navigates
               onPress={() => pick('template')}
             />
             {/* Only a computer that lists other apps' bots takes `importFrom`; an older one drops it. */}
