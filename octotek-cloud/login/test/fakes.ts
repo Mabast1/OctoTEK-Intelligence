@@ -6,6 +6,7 @@ import {
   type IssuedCode,
   type LoginStore,
   type PendingRequest,
+  type ColleagueRecord,
   type SettingsDocument,
   type SupabaseSession,
   type SupabaseUser
@@ -87,12 +88,33 @@ export function fakeAuth(): AuthProvider & {
   return fake
 }
 
-export function memoryStore(): LoginStore & { settings: Map<string, SettingsDocument> } {
+export function memoryStore(): LoginStore & {
+  settings: Map<string, SettingsDocument>
+  colleagues: Map<string, ColleagueRecord>
+} {
+  const colleagues = new Map<string, ColleagueRecord>()
   const requests = new Map<string, PendingRequest>()
   const codes = new Map<string, IssuedCode>()
   const settings = new Map<string, SettingsDocument>()
   return {
     settings,
+    colleagues,
+    async listColleagues(_token, userId) {
+      return [...colleagues.entries()]
+        .filter(([key]) => key.startsWith(`${userId}/`))
+        .map(([, { data: _data, ...summary }]) => summary)
+    },
+    async getColleague(_token, userId, syncId) {
+      return colleagues.get(`${userId}/${syncId}`) ?? null
+    },
+    async saveColleague(_token, colleague) {
+      const key = `${user.id}/${colleague.syncId}`
+      const current = colleagues.get(key)
+      if (current && current.updatedAt >= colleague.updatedAt) return { status: 'stale', current }
+      const saved = { ...colleague, data: colleague.deleted ? null : colleague.data }
+      colleagues.set(key, saved)
+      return { status: 'saved', colleague: saved }
+    },
     async createRequest(request) {
       requests.set(request.id, { ...request })
     },
@@ -136,7 +158,11 @@ export function memoryArtifacts(): ArtifactStore & { rows: Map<string, StoredArt
     rows,
     async insert(artifact) {
       for (const row of rows.values()) {
-        if (artifact.idempotencyKey && row.userId === artifact.userId && row.idempotencyKey === artifact.idempotencyKey)
+        if (
+          artifact.idempotencyKey &&
+          row.userId === artifact.userId &&
+          row.idempotencyKey === artifact.idempotencyKey
+        )
           return 'duplicate'
       }
       rows.set(artifact.slug, { ...artifact })
