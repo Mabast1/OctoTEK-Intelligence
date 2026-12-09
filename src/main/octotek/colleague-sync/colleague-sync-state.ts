@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import type { ColleagueLink } from './colleague-sync-plan'
 
@@ -16,7 +16,10 @@ export function colleagueSyncStatePath(userDataPath: string): string {
 }
 
 function readLink(value: unknown): ColleagueLink | null {
-  const link = (value ?? {}) as Record<string, unknown>
+  if (typeof value !== 'object' || value === null) {
+    return null
+  }
+  const link: Record<string, unknown> = { ...value }
   return typeof link.botId === 'string' &&
     typeof link.syncId === 'string' &&
     typeof link.hash === 'string' &&
@@ -26,9 +29,11 @@ function readLink(value: unknown): ColleagueLink | null {
     : null
 }
 
-export function readColleagueSyncState(path: string): ColleagueSyncState {
+export async function readColleagueSyncState(path: string): Promise<ColleagueSyncState> {
   try {
-    const raw = JSON.parse(readFileSync(path, 'utf8')) as Record<string, unknown>
+    const parsed: unknown = JSON.parse(await readFile(path, 'utf8'))
+    const raw: Record<string, unknown> =
+      typeof parsed === 'object' && parsed !== null ? { ...parsed } : {}
     const links = (Array.isArray(raw.links) ? raw.links : []).flatMap((entry) => {
       const link = readLink(entry)
       return link ? [link] : []
@@ -39,9 +44,12 @@ export function readColleagueSyncState(path: string): ColleagueSyncState {
   }
 }
 
-export function writeColleagueSyncState(path: string, state: ColleagueSyncState): void {
-  mkdirSync(dirname(path), { recursive: true })
+export async function writeColleagueSyncState(
+  path: string,
+  state: ColleagueSyncState
+): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
   const temp = `${path}.tmp`
-  writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
-  renameSync(temp, path)
+  await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+  await rename(temp, path)
 }

@@ -6,7 +6,7 @@ import { mainSessionFetch } from '../../network/main-session-fetch'
 import { getOrcaCloudAuthConfig } from '../../orca-profiles/cloud-auth/profile-cloud-auth-config'
 import { OrcaCloudRequestError } from '../../orca-profiles/cloud-auth/profile-cloud-client'
 import { runWithFreshOrcaCloudSession } from '../../orca-profiles/cloud-session/profile-cloud-session-refresh'
-import { ensureActiveOrcaProfile } from '../../orca-profiles/profile-index-store'
+import { readSyncActiveProfile } from './sync-active-profile'
 import { getProfileUserDataPath } from '../../orca-profiles/profile-storage-paths'
 import { handleSettingsSet } from '../../ipc/settings/settings-set-handler'
 import { mainProcessState as state } from '../../startup/main-process-state'
@@ -22,7 +22,6 @@ import { colleagueSyncStatePath } from '../colleague-sync/colleague-sync-state'
 let service: OctotekSettingsSync | null = null
 let colleagues: OctotekColleagueSync | null = null
 const FOCUS_SYNC_MIN_GAP_MS = 60_000
-const COLLEAGUE_POLL_MS = 5 * 60_000
 const COLLEAGUE_CHANGE_DELAY_MS = 3_000
 
 // Remote values go through the same path as a Settings change, so they are sanitized and their
@@ -41,7 +40,11 @@ async function currentAccount(
     return null
   }
   const userDataPath = getProfileUserDataPath()
-  const active = ensureActiveOrcaProfile(userDataPath)
+  const startup = state.activeOrcaProfile
+  if (!startup) {
+    return null
+  }
+  const active = await readSyncActiveProfile(startup, userDataPath)
   const cloud = active.profile.cloud
   if (!cloud) {
     return null
@@ -114,13 +117,11 @@ function startColleagueSync(): void {
       botsRoot: () => botsRootFolder(),
       filesystem: localBotHomeFilesystem
     }),
-    isEnabled: () => settings.isEnabled(),
+    isEnabled: () => settings.whenLoaded().then(() => settings.isEnabled()),
     getAccount: () => currentAccount(colleagueSyncEndpoint),
     log: (message, error) => console.warn(`[octotek-colleague-sync] ${message}`, error ?? '')
   })
   colleagues = sync
-  // SOUL.md and skill edits don't announce themselves, so a slow poll catches those.
-  setInterval(() => void sync.sync(), COLLEAGUE_POLL_MS).unref?.()
   let changeTimer: ReturnType<typeof setTimeout> | null = null
   let unsubscribe: (() => void) | null = null
   const listen = () => {

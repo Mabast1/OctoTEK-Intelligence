@@ -16,18 +16,20 @@ export function colleagueSyncEndpoint(apiBaseUrl: string): string {
 
 const SYNC_ID = /^[a-z0-9-]{8,64}$/
 
-function readRecord(value: unknown): RemoteColleagueRecord | null {
-  const record = (value ?? {}) as Record<string, unknown>
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+function readRecord(record: unknown): RemoteColleagueRecord | null {
+  if (!isRecord(record)) {
+    return null
+  }
   if (typeof record.syncId !== 'string' || !SYNC_ID.test(record.syncId)) {
     return null
   }
   if (typeof record.updatedAt !== 'number' || !Number.isFinite(record.updatedAt)) {
     return null
   }
-  const data =
-    record.data && typeof record.data === 'object' && !Array.isArray(record.data)
-      ? (record.data as Record<string, unknown>)
-      : null
+  const data = isRecord(record.data) ? record.data : null
   return {
     syncId: record.syncId,
     updatedAt: record.updatedAt,
@@ -68,8 +70,8 @@ export async function listRemoteColleagues(
   if (!response.ok) {
     throw new SettingsSyncRequestError(response.status)
   }
-  const body = (await response.json()) as { colleagues?: unknown }
-  const list = Array.isArray(body.colleagues) ? body.colleagues : []
+  const body: unknown = await response.json()
+  const list = isRecord(body) && Array.isArray(body.colleagues) ? body.colleagues : []
   return list.flatMap((entry) => {
     const record = readRecord(entry)
     if (!record) {
@@ -117,7 +119,8 @@ export async function uploadRemoteColleague(
     }
   )
   if (response.status === 409) {
-    const current = readRecord(((await response.json()) as { current?: unknown }).current)
+    const body: unknown = await response.json()
+    const current = readRecord(isRecord(body) ? body.current : null)
     if (!current) {
       throw new SettingsSyncRequestError(409)
     }
