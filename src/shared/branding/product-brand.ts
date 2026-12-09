@@ -7,9 +7,8 @@ export const PRODUCT_NAME = 'OctoTEK'
 /** Electron userData folder: package.json productName, so CLI and offline hooks must use the same name. */
 export const USER_DATA_FOLDER_NAME = PRODUCT_NAME
 
-// Nested helper bundles keep their upstream names on disk, so copy naming them must match.
-// "Orca Computer Use skill" names the agent skill, not the helper app, so it is rebranded.
-const UPSTREAM_NAME = /\bOrca\b(?! (?:Computer Use(?! skill)|Menu Bar|Agents)\b)/g
+// Helper bundles still named Orca on disk keep that name in copy; Computer Use ships as OctoTEK Computer Use.
+const UPSTREAM_NAME = /\bOrca\b(?! (?:Menu Bar|Agents)\b)/g
 // All-caps wordmarks such as the start screen title keep OctoTEK's own casing; ORCA_* env names stay intact.
 const UPSTREAM_WORDMARK = /\bORCA\b/g
 
