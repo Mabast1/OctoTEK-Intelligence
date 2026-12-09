@@ -8,7 +8,6 @@ import {
 } from '@orca-cloud/connector-contract'
 import type { GitHubEventInput, GitHubThread, MentionRequest } from './account'
 
-/* eslint-disable @typescript-eslint/no-explicit-any */
 type Payload = Record<string, any>
 
 export type WebhookRead = {
