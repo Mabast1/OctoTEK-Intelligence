@@ -1,5 +1,5 @@
 // OctoTEK's colleague pictures. Upstream Orca ships 20 mascots under fixed ids that bots store, so the
-// ids stay and only their art changes: twelve ids show the twelve OctoTEK octopus robots and are the
+// ids stay and only their art changes: fifteen ids show the fifteen OctoTEK octopus robots and are the
 // ones the picker offers; every other id shows the octopus whose role fits it best, so a colleague made
 // before the swap (or from a template) shows an octopus too. The art lives under src/shared/bot-mascots
 // and mobile/assets/bot-mascots; the outfits are refitted to each octopus in src/shared/bot-mascots/outfits.
@@ -17,7 +17,10 @@ export const OCTOTEK_PICKABLE_MASCOT_IDS = [
   'J1',
   'K2',
   'M1',
-  'N1'
+  'N1',
+  'E1',
+  'F1',
+  'I1'
 ] as const
 
 /** Each pickable picture's character, suggested as a new colleague's name. */
@@ -33,7 +36,10 @@ export const OCTOTEK_MASCOT_NAMES: Readonly<Record<string, string>> = {
   J1: 'Kiki',
   K2: 'Boba',
   M1: 'Zuzu',
-  N1: 'Lumi'
+  N1: 'Lumi',
+  E1: 'Bosco',
+  F1: 'Suds',
+  I1: 'Peek'
 }
 
 /** The character a picture's name suggestion comes from, for a mascot id; null for any other picture. */
@@ -43,9 +49,6 @@ export function octotekMascotName(id: string | null | undefined): string | null 
 
 /** Which octopus each other upstream mascot id shows. Not shown in the app. */
 export const OCTOTEK_MASCOT_ALIASES = {
-  E1: 'Echo',
-  F1: 'Mochi',
-  I1: 'Echo',
   L2: 'Orbit',
   O1: 'Echo',
   P3: 'Orbit',
