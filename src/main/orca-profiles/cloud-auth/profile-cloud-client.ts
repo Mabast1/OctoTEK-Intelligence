@@ -1,6 +1,6 @@
 import { mainSessionFetch } from '../../network/main-session-fetch'
 import { cleanCloudServiceOrigin } from '../../../shared/network/cloud-service-url'
-import { collectAuthorizedDesktopReport } from './desktop-client-report'
+import { collectAuthorizedDesktopReport, collectOctotekClientReport } from './desktop-client-report'
 import type {
   OrcaCloudCapabilities,
   OrcaCloudOrgSummary,
@@ -229,15 +229,19 @@ export async function exchangeOrcaCloudAuthCode(
   args: ExchangeCodeArgs
 ): Promise<OrcaCloudSessionExchangeResponse> {
   return normalizeSessionResponse(
-    await postJson(config.sessionEndpoint, {
-      code: args.code,
-      codeVerifier: args.codeVerifier,
-      nonce: args.nonce,
-      redirectUri: args.redirectUri,
-      state: args.state,
-      localProfileId: args.localProfileId,
-      ...wakeTokenRequest(args.machineId)
-    })
+    await postJson(
+      config.sessionEndpoint,
+      {
+        code: args.code,
+        codeVerifier: args.codeVerifier,
+        nonce: args.nonce,
+        redirectUri: args.redirectUri,
+        state: args.state,
+        localProfileId: args.localProfileId,
+        ...wakeTokenRequest(args.machineId)
+      },
+      { reportHeaders: collectOctotekClientReport() }
+    )
   )
 }
 
@@ -282,7 +286,7 @@ export async function refreshOrcaCloudSession(
     await postJson(
       config.refreshEndpoint,
       { refreshToken: session.refreshToken, ...wakeTokenRequest(machineId) },
-      { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS }
+      { timeoutMs: CLOUD_REFRESH_TIMEOUT_MS, reportHeaders: collectOctotekClientReport() }
     )
   )
 }
