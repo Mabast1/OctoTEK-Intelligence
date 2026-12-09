@@ -40,6 +40,24 @@ describe('agent-facing OctoTEK branding', () => {
     )
   })
 
+  it('tells agents to call the CLI the OctoTEK CLI in what people read', async () => {
+    const { AGENT_PRODUCT_NAME_RULE } = await brandedModule()
+    expect(AGENT_PRODUCT_NAME_RULE).toContain('call it "the OctoTEK CLI", never "the orca CLI"')
+  })
+
+  it('rebrands the Computer Use skill but keeps helper app names', async () => {
+    const { brandProductCopy } = await brandedModule()
+    const english = { english: true }
+    expect(brandProductCopy('Orca Computer Use skill', english)).toBe('OctoTEK Computer Use skill')
+    expect(brandProductCopy('Install the Orca Computer Use skill; macOS also', english)).toBe(
+      'Install the OctoTEK Computer Use skill; macOS also'
+    )
+    expect(brandProductCopy('Allow Orca Computer Use in Accessibility', english)).toBe(
+      'Allow Orca Computer Use in Accessibility'
+    )
+    expect(brandProductCopy('Orca Menu Bar', english)).toBe('Orca Menu Bar')
+  })
+
   it('stays out of the way in upstream tests', async () => {
     vi.resetModules()
     const { AGENT_PRODUCT_NAME_RULE, brandAgentText } = await import('./product-brand')

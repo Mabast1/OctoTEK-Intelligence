@@ -125,6 +125,18 @@ const KNOWN_CLI_DETAILS: {
     vars: (match) => ({ path: match?.[1] ?? '' })
   },
   {
+    test: /(.+) points to an older Orca launcher\.?$/,
+    key: 'auto.lib.cli.detail.pointsToOlderLauncher',
+    fallback: '{{path}} points to an older launcher.',
+    vars: (match) => ({ path: match?.[1] ?? '' })
+  },
+  {
+    test: /(.+) points to a non-Orca launcher\.?$/,
+    key: 'auto.lib.cli.detail.pointsToNonOrcaLauncher',
+    fallback: '{{path}} points to a non-Orca launcher.',
+    vars: (match) => ({ path: match?.[1] ?? '' })
+  },
+  {
     test: /^(.+) cannot be read\. Register again to repair it\.?$/i,
     key: 'auto.lib.cli.detail.unreadableSymlink',
     fallback: '{{path}} cannot be read. Register again to repair it.',
