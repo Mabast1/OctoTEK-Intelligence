@@ -96,7 +96,8 @@ function organizations(user: SupabaseUser) {
 }
 
 function capabilities(now: number) {
-  return { flags: { [SETTINGS_SYNC_FLAG]: true }, refreshedAt: now }
+  // relay.use: every OctoTEK account may pair a phone through the OctoTEK relay.
+  return { flags: { [SETTINGS_SYNC_FLAG]: true, 'relay.use': true }, refreshedAt: now }
 }
 
 function sessionBody(session: SupabaseSession, now: number) {
