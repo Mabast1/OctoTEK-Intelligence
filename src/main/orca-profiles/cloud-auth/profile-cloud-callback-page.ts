@@ -1,4 +1,5 @@
 import type { ConnectCurrentOrcaProfileResult } from '../../../shared/orca-profiles/orca-profiles'
+import { brandAgentText } from '../../../shared/branding/product-brand'
 
 export const ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS = {
   'cache-control': 'no-store',
@@ -10,8 +11,9 @@ export const ORCA_CLOUD_CALLBACK_RESPONSE_HEADERS = {
 } as const
 
 // The standalone loopback callback mirrors renderer tokens without loading external assets.
+// OctoTEK: every sign-in tab's text goes through here, so "Orca" is rewritten once for all callers.
 const escapeHtml = (text: string): string =>
-  text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
+  brandAgentText(text).replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 
 const CHECK_MARK = '<path d="m5 12 4 4L19 6"></path>'
 const CROSS_MARK = '<path d="M18 6 6 18"></path><path d="m6 6 12 12"></path>'

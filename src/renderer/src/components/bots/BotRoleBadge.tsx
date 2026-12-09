@@ -1,4 +1,4 @@
-// OctoTEK: a colleague's role as a small pink badge by its name (see octotek-bot-role.ts).
+// OctoTEK: a colleague's role as a small colored badge by its name (see octotek-bot-role.ts).
 import { useRef, useState } from 'react'
 import { Input } from '@/components/ui/input'
 import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip'
@@ -8,25 +8,31 @@ import { isImeCompositionKeyDown } from '@/lib/text-input/ime/ime-composition-ke
 import type { Bot } from '../../../../shared/bot-types'
 import {
   BOT_ROLE_MAX_LENGTH,
+  botRoleColor,
   botRoleLabel,
-  cleanBotRole
+  cleanBotRole,
+  type BotRoleColor
 } from '../../../../shared/branding/octotek-bot-role'
 import type { BotUpdateParams } from '../../../../shared/rpc-contract/bots-params'
 import { useBotHome } from '../settings/bots/use-bot-home-file'
 import { useBotSoulDescription } from './bot-soul-description'
+import { BotRoleColorPicker } from './BotRoleColorPicker'
+
+export type BotRole = { label: string; color: BotRoleColor }
 
 /** Its badge's role; reads SOUL.md only when the owner hasn't typed one and no description is given. */
-export function useBotRole(bot: Bot, description?: string | null): string | null {
+export function useBotRole(bot: Bot, description?: string | null): BotRole | null {
   const home = useBotHome(bot)
   const read = useBotSoulDescription(bot.role || description !== undefined ? null : home)
-  return botRoleLabel(bot, description === undefined ? read : description)
+  const label = botRoleLabel(bot, description === undefined ? read : description)
+  return label ? { label, color: botRoleColor(bot, label) } : null
 }
 
 export function BotRoleBadge({
   role,
   className
 }: {
-  role: string | null
+  role: BotRole | null
   className?: string
 }): React.JSX.Element | null {
   if (!role) {
@@ -34,13 +40,13 @@ export function BotRoleBadge({
   }
   return (
     <span
-      data-octotek-role-badge=""
+      data-octotek-role-badge={role.color}
       className={cn(
         'inline-flex h-4 max-w-28 shrink-0 items-center truncate rounded-full px-1.5 text-3xs leading-4 font-medium',
         className
       )}
     >
-      <span className="truncate">{role}</span>
+      <span className="truncate">{role.label}</span>
     </span>
   )
 }
@@ -62,7 +68,7 @@ export function BotRoleInlineEdit({
       return
     }
     const next = cleanBotRole(value)
-    if (next !== (bot.role ?? role ?? '')) {
+    if (next !== (bot.role ?? role?.label ?? '')) {
       await update({ role: next || null })
     }
     setValue(null)
@@ -103,29 +109,32 @@ export function BotRoleInlineEdit({
     ? t('octotek.role.ownTip', 'Click to change the role. Clear it to pick one from the Soul.')
     : t('octotek.role.autoTip', 'Picked from its name and Soul. Click to type your own.')
   return (
-    <Tooltip>
-      <TooltipTrigger asChild>
-        <button
-          type="button"
-          className="flex shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
-          aria-label={t('octotek.role.edit', 'Edit role')}
-          onClick={() => {
-            cancelled.current = false
-            setValue(bot.role ?? role ?? '')
-          }}
-        >
-          {role ? (
-            <BotRoleBadge role={role} className="cursor-text" />
-          ) : (
-            <span className="inline-flex h-4 items-center rounded-full border border-dashed border-border px-1.5 text-3xs leading-4 text-muted-foreground">
-              {t('octotek.role.add', '+ Role')}
-            </span>
-          )}
-        </button>
-      </TooltipTrigger>
-      <TooltipContent side="bottom" className="max-w-64">
-        {tip}
-      </TooltipContent>
-    </Tooltip>
+    <span className="flex shrink-0 items-center gap-1">
+      <Tooltip>
+        <TooltipTrigger asChild>
+          <button
+            type="button"
+            className="flex shrink-0 rounded-full outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            aria-label={t('octotek.role.edit', 'Edit role')}
+            onClick={() => {
+              cancelled.current = false
+              setValue(bot.role ?? role?.label ?? '')
+            }}
+          >
+            {role ? (
+              <BotRoleBadge role={role} className="cursor-text" />
+            ) : (
+              <span className="inline-flex h-4 items-center rounded-full border border-dashed border-border px-1.5 text-3xs leading-4 text-muted-foreground">
+                {t('octotek.role.add', '+ Role')}
+              </span>
+            )}
+          </button>
+        </TooltipTrigger>
+        <TooltipContent side="bottom" className="max-w-64">
+          {tip}
+        </TooltipContent>
+      </Tooltip>
+      {role ? <BotRoleColorPicker bot={bot} role={role} update={update} /> : null}
+    </span>
   )
 }

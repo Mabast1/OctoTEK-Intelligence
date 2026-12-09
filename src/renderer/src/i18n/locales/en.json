@@ -2151,7 +2151,6 @@
       "keywordCooldown": "cooldown",
       "keywordSecurity": "security",
       "1b4d825e0e": "Update delay",
-      "organizationManaged": "Set by your organization",
       "teamManaged": "Set by your team"
     },
     "editorFormatOnSave": {
@@ -2340,7 +2339,6 @@
       "modeOffDescription": "No background checks. Check manually anytime.",
       "modeNotifyDescription": "Checks in the background and notifies you when an update is ready.",
       "modeAutoDescription": "Downloads eligible updates and restarts to install them automatically.",
-      "organizationDisabled": "Disabled by your organization",
       "teamDisabled": "Disabled by your team",
       "teamRequired": "Required by your team"
     },
@@ -3986,6 +3984,8 @@
           "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",
           "notOrcaSymlink": "{{path}} exists but is not an Orca symlink.",
           "olderLauncher": "{{path}} contains an older Orca launcher.",
+          "pointsToNonOrcaLauncher": "{{path}} points to a non-Orca launcher.",
+          "pointsToOlderLauncher": "{{path}} points to an older launcher.",
           "platformUnsupported": "CLI registration is not implemented on this platform.",
           "readlinkPermissionDenied": "Orca does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.",
           "registeredAt": "Registered at {{path}}.",
@@ -10214,6 +10214,8 @@
           "d363e5929b": "Checking CLI registration…",
           "installFailureUnknownReason": "Orca could not finish CLI registration and reported no reason.",
           "installFailureConflictRemedy": "Remove {{value0}} and register again if it is no longer needed.",
+          "productAliasAdd": "Add command",
+          "productAliasMissing": "{{path}} is not set up yet.",
           "6f894ef9c2": "Show in Finder",
           "cbe55e4d48": "Show in Explorer",
           "71e5d9feae": "Show in file manager"
@@ -25853,6 +25855,7 @@
       "fileDuplicateFailed": "Failed to duplicate '{{name}}'.",
       "fileCreateFailed": "Failed to create '{{name}}'.",
       "undoCreateKeptContent": "'{{name}}' has content added after it was created, so Undo kept it.",
+      "redoDeleteKeptChanges": "'{{name}}' changed after Undo restored it, so Redo kept it.",
       "fileMoveFailed": "Failed to move '{{name}}'.",
       "fileRenameFailed": "Failed to rename '{{name}}'.",
       "worktreeCreateFailed": "Failed to create worktree.",
@@ -27875,7 +27878,6 @@
       "rateLimitedInMinutes_other": "GitHub rate limit reached. Try again in about {{count}} minutes.",
       "rateLimitedInMinutesSignedOut_one": "GitHub rate limit reached. Try again in about {{count}} minute, or run `gh auth login` so Orca can use your account's higher limit.",
       "rateLimitedInMinutesSignedOut_other": "GitHub rate limit reached. Try again in about {{count}} minutes, or run `gh auth login` so Orca can use your account's higher limit.",
-      "organizationUpdatePolicy": "Your organization manages Orca updates.",
       "teamUpdatePolicy": "Your team manages Orca updates."
     },
     "automatic": {
@@ -29190,6 +29192,7 @@
       "agent": "Agent",
       "agentInChat": "This chat's agent",
       "agentInChatHelp": "A run in a chat continues on that chat's agent.",
+      "sessionInChat": "Continues the chat",
       "agentSameAsBot": "Same as {{name}}"
     },
     "botEvents": {
@@ -32710,6 +32713,9 @@
         "sendOther": "Send answer",
         "answered": "Answered",
         "answeredCount": "{{count}} of {{total}} answered",
+        "answeredSkippedCount": "{{count}} answered, {{skipped}} skipped",
+        "skip": "Skip",
+        "skipQuestion": "Skip this question",
         "change": "Change",
         "replaced": "The agent asked a new question. Read it, then reply.",
         "replacedByNewer": "Replaced by a newer question",
@@ -33693,7 +33699,20 @@
       "ownTip": "Click to change the role. Clear it to pick one from the Soul.",
       "autoTip": "Picked from its name and Soul. Click to type your own.",
       "edit": "Edit role",
-      "add": "+ Role"
+      "add": "+ Role",
+      "color": {
+        "pink": "OctoTEK pink",
+        "orange": "Orange",
+        "amber": "Amber",
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "violet": "Violet",
+        "slate": "Slate"
+      },
+      "colorTitle": "Badge color",
+      "colorAuto": "Auto",
+      "colorHint": "Auto gives each role its own color."
     }
   }
 }

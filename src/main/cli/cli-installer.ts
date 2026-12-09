@@ -13,10 +13,10 @@ import {
   resolveLegacyAppImageNamespacePath
 } from './appimage/appimage-extracted-root'
 import { isAppImageStableLauncherReady } from './appimage/appimage-stable-launcher'
-import { CliPathRegistration } from './command-paths/cli-path-registration'
+import { CliProductAlias } from './installation/cli-product-alias'
 import { removeLinuxBareOrcaDispatcher } from './launchers/linux-bare-orca-dispatcher'
 
-export class CliInstaller extends CliPathRegistration {
+export class CliInstaller extends CliProductAlias {
   isAppImageRegistrationOwnedBySibling(status: CliInstallStatus): boolean {
     if (
       status.currentTarget !== status.launcherPath ||
@@ -97,7 +97,7 @@ export class CliInstaller extends CliPathRegistration {
             state: 'stale' as const,
             detail: `${spec.commandPath} does not point to the current Orca AppImage payload.`
           }
-        : inspectedStatus
+        : await this.withProductAliasStatus(inspectedStatus)
     const pathDirectory = dirname(spec.commandPath)
     const pathProbe = await this.probePathConfiguration(pathDirectory)
     return this.withPathInfo(baseStatus, pathDirectory, pathProbe)
@@ -137,6 +137,7 @@ export class CliInstaller extends CliPathRegistration {
 
     if (status.installMethod === 'symlink') {
       await this.installSymlink(status)
+      await this.installProductAlias(status)
       await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
     } else if (this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath)) {
       // Why: packaged Windows already ships resources/bin/orca.exe; registration only owns the PATH entry.
@@ -172,6 +173,7 @@ export class CliInstaller extends CliPathRegistration {
       return status
     }
     if (status.state === 'not_installed') {
+      await this.removeProductAlias(status)
       await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
       if (this.platform === 'win32') {
         await this.removeWindowsPathEntry(dirname(status.commandPath))
@@ -194,6 +196,7 @@ export class CliInstaller extends CliPathRegistration {
 
     if (status.installMethod === 'symlink') {
       await this.removeSymlink(status.commandPath)
+      await this.removeProductAlias(status)
       await this.removeLegacyLinuxCommandIfManaged(status.launcherPath)
     } else if (this.isWindowsPackagedBundledCommand(status.commandPath, status.launcherPath)) {
       await this.removeWindowsPathEntry(dirname(status.commandPath))

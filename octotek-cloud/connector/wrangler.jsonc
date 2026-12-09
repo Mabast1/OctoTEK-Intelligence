@@ -1,0 +1,34 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // OctoTEK's connector: the desktop's /v1/connector routes and the GitHub App's webhooks. See README.md.
+  "name": "octotek-connector",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // global_fetch_strictly_public: the login worker's JWKS lives on another Worker of this account.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  // The open-source wire contract, read from source (cloud/packages), with this package's zod.
+  "alias": {
+    "@orca-cloud/connector-contract": "../../cloud/packages/connector-contract/src/index.ts",
+    "@orca-cloud/push-contract": "../../cloud/packages/push-contract/src/index.ts",
+    "zod": "./node_modules/zod"
+  },
+  "workers_dev": true,
+  "routes": [{ "pattern": "connector.octotek.io", "custom_domain": true }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNTS", "class_name": "AccountObject" },
+      { "name": "DIRECTORY", "class_name": "DirectoryObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountObject", "DirectoryObject"] }],
+  "observability": { "enabled": true },
+  "vars": {
+    "PUBLIC_URL": "https://connector.octotek.io",
+    "LOGIN_ISSUER": "https://octotek-login.mabast-cea.workers.dev",
+    "LOGIN_JWKS_URL": "https://octotek-login.mabast-cea.workers.dev/.well-known/jwks.json",
+    "GITHUB_APP_OWNER": "Mabast1"
+  }
+  // No secrets are needed: /v1/github/app/setup creates the GitHub App and keeps its keys. To use an
+  // existing app instead, set GITHUB_APP_ID, GITHUB_APP_SLUG, GITHUB_APP_PRIVATE_KEY,
+  // GITHUB_WEBHOOK_SECRET, GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET as secrets.
+}

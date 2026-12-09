@@ -860,6 +860,11 @@ module.exports = {
         from: 'resources/win32/bin/orca.cmd',
         to: 'bin/orca.cmd'
       },
+      // OctoTEK: `octotek` beside `orca`; it runs the same orca.exe, so the PATH entry covers both.
+      {
+        from: 'resources/win32/bin/octotek.cmd',
+        to: 'bin/octotek.cmd'
+      },
       {
         from: 'native/windows-cli-launcher/.build/orca.exe',
         to: 'bin/orca.exe'

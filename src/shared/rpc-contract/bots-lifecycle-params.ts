@@ -1,4 +1,4 @@
-import { BOT_ROLE_MAX_LENGTH } from '../branding/octotek-bot-role'
+import { BOT_ROLE_COLORS, BOT_ROLE_MAX_LENGTH } from '../branding/octotek-bot-role'
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -194,7 +194,9 @@ export const BotUpdate = lazyZodSchema(() =>
         itemsStale: BotItemsStaleSchema.optional(),
         slackMirror: z.boolean().optional(),
         /** OctoTEK: the badge's role; null goes back to the picked one. */
-        role: z.string().max(BOT_ROLE_MAX_LENGTH).nullable().optional()
+        role: z.string().max(BOT_ROLE_MAX_LENGTH).nullable().optional(),
+        /** OctoTEK: the badge color; null goes back to the role's own. */
+        roleColor: z.enum(BOT_ROLE_COLORS).nullable().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()

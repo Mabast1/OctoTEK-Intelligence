@@ -8,6 +8,9 @@ export const OCTOTEK_LOGIN_URL: string = 'https://octotek-login.mabast-cea.worke
 /** OctoTEK's phone relay director (octotek-cloud/relay). Phones and this app reach each other through it. */
 export const OCTOTEK_RELAY_URL = 'https://relay.octotek.io'
 
+/** OctoTEK's connector (octotek-cloud/connector): GitHub mentions, automations and replies for bots. */
+export const OCTOTEK_CONNECTOR_URL = 'https://connector.octotek.io'
+
 /** The desktop app's public client id at the OctoTEK login service (not a secret). */
 export const OCTOTEK_DESKTOP_CLIENT_ID = 'octotek-desktop'
 

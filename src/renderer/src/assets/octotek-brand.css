@@ -44,13 +44,67 @@
   color: var(--octotek-pink);
 }
 
-/* Colleague role badge (BotRoleBadge): soft pink pill by the name. */
+/* Colleague role badge (BotRoleBadge) and its color swatches (BotRoleColorPicker). Each color sets a
+   base (tint and swatch) and a text color per theme, picked to stay readable on both. */
+[data-octotek-role-badge],
+[data-octotek-role-swatch] {
+  --role-base: var(--octotek-pink);
+  --role-ink: #c42a4c;
+  --role-ink-dark: var(--octotek-pink-soft);
+}
+[data-octotek-role-badge='orange'],
+[data-octotek-role-swatch='orange'] {
+  --role-base: #f97316;
+  --role-ink: #c2410c;
+  --role-ink-dark: #fdba74;
+}
+[data-octotek-role-badge='amber'],
+[data-octotek-role-swatch='amber'] {
+  --role-base: #eab308;
+  --role-ink: #a16207;
+  --role-ink-dark: #fde047;
+}
+[data-octotek-role-badge='green'],
+[data-octotek-role-swatch='green'] {
+  --role-base: #22c55e;
+  --role-ink: #15803d;
+  --role-ink-dark: #86efac;
+}
+[data-octotek-role-badge='teal'],
+[data-octotek-role-swatch='teal'] {
+  --role-base: #14b8a6;
+  --role-ink: #0f766e;
+  --role-ink-dark: #5eead4;
+}
+[data-octotek-role-badge='blue'],
+[data-octotek-role-swatch='blue'] {
+  --role-base: #3b82f6;
+  --role-ink: #1d4ed8;
+  --role-ink-dark: #93c5fd;
+}
+[data-octotek-role-badge='violet'],
+[data-octotek-role-swatch='violet'] {
+  --role-base: #8b5cf6;
+  --role-ink: #6d28d9;
+  --role-ink-dark: #c4b5fd;
+}
+[data-octotek-role-badge='slate'],
+[data-octotek-role-swatch='slate'] {
+  --role-base: #64748b;
+  --role-ink: #475569;
+  --role-ink-dark: #cbd5e1;
+}
+
 [data-octotek-role-badge] {
-  background-color: color-mix(in srgb, var(--octotek-pink) 14%, transparent);
-  color: color-mix(in srgb, var(--octotek-pink) 85%, var(--octotek-charcoal));
+  background-color: color-mix(in srgb, var(--role-base) 14%, transparent);
+  color: var(--role-ink);
 }
 
 .dark [data-octotek-role-badge] {
-  background-color: color-mix(in srgb, var(--octotek-pink) 22%, transparent);
-  color: var(--octotek-pink-soft);
+  background-color: color-mix(in srgb, var(--role-base) 22%, transparent);
+  color: var(--role-ink-dark);
+}
+
+[data-octotek-role-swatch] {
+  background-color: var(--role-base);
 }

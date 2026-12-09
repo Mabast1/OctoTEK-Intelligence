@@ -266,3 +266,10 @@ export function buildMacPrivilegedSymlinkTransaction(
     `/bin/rmdir ${quotePosixShellDoubleQuotedApostrophe(transactionDirectory)}; else ${rollback}; fi`
   )
 }
+
+/** The companion can't change the main command's result: it is skipped on failure and its exit is ignored. */
+export function appendPrivilegedCompanion(command: string, companion: string | null): string {
+  return companion
+    ? `${command}; status=$?; if [ "$status" -eq 0 ]; then ( ${companion} ) || :; fi; exit "$status"`
+    : command
+}
