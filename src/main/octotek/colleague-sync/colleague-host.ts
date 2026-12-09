@@ -16,11 +16,14 @@ import {
   COLLEAGUE_SKILLS_MAX_CHARS,
   COLLEAGUE_SNAPSHOT_VERSION,
   COLLEAGUE_SOUL_MAX_CHARS,
+  colleagueSnapshotProblem,
   isColleagueSkillPath,
   parseColleagueSnapshot,
   type ColleagueSnapshot
 } from '../../../shared/octotek/colleague-sync-snapshot'
-import type { ColleagueHost } from './colleague-sync-service'
+import { soulDescription } from '../../../shared/bot-soul'
+import { botRoleLabel } from '../../../shared/branding/octotek-bot-role'
+import type { ColleagueHost } from './colleague-sync-types'
 
 /** The parts of BotController sync uses (kept structural so this module stays light). */
 export type ColleagueBots = {
@@ -46,6 +49,8 @@ export type ColleagueHostDeps = {
   bots: () => ColleagueBots | null
   botsRoot: () => string
   filesystem: ColleagueHomeFiles
+  /** Shrinks an uploaded picture to the 512 px every computer accepts; absent keeps it as is. */
+  shrinkPng?: (png: Buffer) => Buffer
 }
 
 type SkillFile = { path: string; text: string }
@@ -144,11 +149,14 @@ export function colleagueHost(deps: ColleagueHostDeps): ColleagueHost {
       return controller !== null && controller.enabled()
     },
 
-    // A colleague still in first-run setup has nothing of its own yet.
+    notReadyReason: () =>
+      deps.bots() === null
+        ? 'Colleagues are still loading on this computer.'
+        : 'Colleagues are turned off on this computer.',
+
     list: () =>
       bots()
         .list()
-        .filter((bot) => !bot.firstRun)
         .map((bot) => ({ botId: bot.id, name: bot.name })),
 
     async read(botId) {
@@ -158,8 +166,10 @@ export function colleagueHost(deps: ColleagueHostDeps): ColleagueHost {
       }
       const folder = home(bot)
       const soul = await deps.filesystem.readText(join(folder, 'SOUL.md'))
-      const image = isUploadAvatar(bot.avatar) ? await bots().readAvatarImage(botId) : null
-      const snapshot = parseColleagueSnapshot({
+      const stored = isUploadAvatar(bot.avatar) ? await bots().readAvatarImage(botId) : null
+      const image = stored && deps.shrinkPng ? deps.shrinkPng(stored) : stored
+      const roleShown = botRoleLabel(bot, soul ? soulDescription(soul) : null)
+      const candidate = {
         v: COLLEAGUE_SNAPSHOT_VERSION,
         name: bot.name,
         agent: bot.agent,
@@ -170,10 +180,16 @@ export function colleagueHost(deps: ColleagueHostDeps): ColleagueHost {
         ...(bot.avatarOutfit ? { avatarOutfit: bot.avatarOutfit } : {}),
         ...(image ? { imagePng: image.toString('base64') } : {}),
         ...(bot.role ? { role: bot.role } : {}),
+        ...(roleShown ? { roleShown } : {}),
+        ...(bot.firstRun ? { setupPending: true } : {}),
         ...(bot.roleColor ? { roleColor: bot.roleColor } : {}),
         soul: soul === null ? null : soul.slice(0, COLLEAGUE_SOUL_MAX_CHARS),
         skills: await readSkillFiles(join(folder, BOT_OWN_SKILLS_FOLDER))
-      })
+      }
+      const snapshot = parseColleagueSnapshot(candidate)
+      if (!snapshot) {
+        throw new Error(colleagueSnapshotProblem(candidate) ?? 'unsupported colleague')
+      }
       return snapshot
     },
 
@@ -188,8 +204,10 @@ export function colleagueHost(deps: ColleagueHostDeps): ColleagueHost {
         ...(snapshot.avatarOutfit ? { avatarOutfit: snapshot.avatarOutfit } : {})
       })
       try {
-        // It arrives set up: its SOUL.md comes with it, so no first-run interview.
-        await bots().endFirstRun(made.id)
+        // It arrives set up, with its SOUL.md, unless it was still being set up where it came from.
+        if (!snapshot.setupPending) {
+          await bots().endFirstRun(made.id)
+        }
         await host.apply(made.id, snapshot)
       } catch (error) {
         await bots()

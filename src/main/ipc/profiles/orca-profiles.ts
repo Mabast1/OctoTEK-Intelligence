@@ -20,6 +20,7 @@ import {
 } from '../../orca-profiles/cloud-auth/profile-cloud-sign-in-progress'
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
+import { OCTOTEK_SYNC_IPC_CHANNELS } from '../../../shared/octotek/octotek-sync-status'
 
 const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:createLocal',
@@ -80,6 +81,19 @@ export function registerOrcaProfileHandlers(
     const { registerOrcaProfileOrgMemberHandlers } =
       await import('./orca-profile-org-members-handlers')
     registerOrcaProfileOrgMemberHandlers(ipc)
+  })
+
+  // OctoTEK: Settings' sync section (status, Sync now, on/off).
+  registerLazyIpcHandleGroup(OCTOTEK_SYNC_IPC_CHANNELS, async (ipc) => {
+    const sync = await import('../../octotek/settings-sync/desktop-settings-sync')
+    ipc.handle('octotekSync:status', () => sync.getOctotekSyncStatus())
+    ipc.handle('octotekSync:syncNow', () => sync.syncOctotekNow())
+    ipc.handle('octotekSync:setEnabled', (_event, enabled: unknown) =>
+      sync.setOctotekSyncEnabled(enabled === true)
+    )
+    ipc.handle('octotekSync:dismissProject', (_event, key: unknown) =>
+      typeof key === 'string' ? sync.dismissOctotekProject(key) : sync.getOctotekSyncStatus()
+    )
   })
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {

@@ -99,7 +99,8 @@ two-step status. It never shows chats, setting values, colleague personality fil
 contents or tokens. Every user page opened is written to an audit log.
 
 1. Run `supabase/migrations/0004_octotek_admin.sql` in the Supabase SQL editor (after 0001 and 0002;
-   0003 is optional, colleagues show once it is in).
+   0003 is optional, colleagues show once it is in). Then run `0005_octotek_admin_colleague_role.sql`
+   so the Role column shows the badge the app shows.
 2. Put yourself on the staff list (sign in to the app once first):
    `insert into public.octotek_staff (user_id, email) select id, email from auth.users where email = 'you@octotek.io';`
 3. Deploy this worker, then open `https://<worker>/admin`. Sign in with an email code, then set up

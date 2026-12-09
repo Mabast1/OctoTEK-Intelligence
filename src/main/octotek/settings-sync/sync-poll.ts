@@ -1,6 +1,8 @@
 /** How a sync pass ended, as both sync services report it. */
 export type SyncPollOutcome =
   | 'disabled'
+  /** Not ready yet here (colleagues still loading): try again soon. */
+  | 'waiting'
   | 'signed-out'
   | 'reconnect-required'
   | 'in-sync'
@@ -26,7 +28,7 @@ export class SyncPoll {
 
   settle(outcome: SyncPollOutcome): void {
     this.cancel()
-    if (outcome === 'updated') {
+    if (outcome === 'updated' || outcome === 'waiting') {
       this.delay = this.baseMs
     } else if (outcome === 'in-sync') {
       this.delay = Math.min(this.delay * 2, this.maxMs)

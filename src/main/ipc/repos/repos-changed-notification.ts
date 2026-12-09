@@ -16,8 +16,19 @@ export function setRepoRemoteClientNotifier(notifier: RepoRemoteClientNotifier):
   repoRemoteClientNotifier = notifier
 }
 
+const reposChangedListeners = new Set<() => void>()
+
+/** OctoTEK: project sync re-reads the project list after any add, remove or rename. */
+export function onReposChangedInMain(listener: () => void): () => void {
+  reposChangedListeners.add(listener)
+  return () => reposChangedListeners.delete(listener)
+}
+
 export function notifyReposChanged(mainWindow: BrowserWindow | null): void {
   wakeFolderRepoGitUpgradeWatch()
+  for (const listener of reposChangedListeners) {
+    broadcast('octotek-project-sync', listener)
+  }
   if (mainWindow && !mainWindow.isDestroyed()) {
     mainWindow.webContents.send('repos:changed')
   }

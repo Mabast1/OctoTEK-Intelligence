@@ -35,6 +35,8 @@ import type {
   OrcaCloudConsoleOpenResult
 } from '../../../shared/orca-cloud-console'
 
+import type { OctotekSyncStatus } from '../../../shared/octotek/octotek-sync-status'
+
 export type OrcaProfileApi = {
   /** True when main detected an OS managed policy at birth, before async authStatus resolves. */
   initialManagedDevice?: boolean
@@ -79,4 +81,10 @@ export type OrcaProfileApi = {
   openCloudConsole: (args: OrcaCloudConsoleOpenArgs) => Promise<OrcaCloudConsoleOpenResult>
   accountDeletionPreview: () => Promise<AccountDeletionPreviewResult>
   accountDeletionStart: (args: AccountDeletionStartArgs) => Promise<AccountDeletionStartResult>
+  /** OctoTEK: settings and colleague sync status, plus the Sync now button and on/off switch. */
+  octotekSyncStatus: () => Promise<OctotekSyncStatus>
+  octotekSyncNow: () => Promise<OctotekSyncStatus>
+  octotekSyncSetEnabled: (enabled: boolean) => Promise<OctotekSyncStatus>
+  octotekSyncDismissProject: (key: string) => Promise<OctotekSyncStatus>
+  onOctotekSyncStatusChanged: (callback: (status: OctotekSyncStatus) => void) => () => void
 }

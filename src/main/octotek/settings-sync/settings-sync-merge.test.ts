@@ -75,4 +75,30 @@ describe('mergeSyncedSettings', () => {
     const result = mergeSyncedSettings({ workspaceDir: '/mine' }, {}, remote)
     expect(result.apply).toEqual({})
   })
+
+  it("keeps both computers' projects and restores them after an older build drops the list", () => {
+    const project = (name: string, updatedAt: number) => ({
+      remoteUrl: `https://github.com/acme/${name}.git`,
+      name,
+      updatedAt
+    })
+    const remote = {
+      revision: 2,
+      values: { octotekProjects: { 'github.com/acme/b': project('b', 5) } },
+      updatedAt: {}
+    }
+    const local = { octotekProjects: { 'github.com/acme/a': project('a', 7) } }
+    const result = mergeSyncedSettings(local, {}, remote)
+    const both = {
+      'github.com/acme/a': project('a', 7),
+      'github.com/acme/b': project('b', 5)
+    }
+    expect(result.merged.values.octotekProjects).toEqual(both)
+    expect(result.apply.octotekProjects).toEqual(both)
+    expect(result.needsUpload).toBe(true)
+
+    const droppedByOlderBuild = mergeSyncedSettings({ octotekProjects: both }, {}, empty)
+    expect(droppedByOlderBuild.needsUpload).toBe(true)
+    expect(droppedByOlderBuild.merged.values.octotekProjects).toEqual(both)
+  })
 })

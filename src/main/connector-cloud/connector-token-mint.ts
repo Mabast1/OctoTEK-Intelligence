@@ -10,6 +10,7 @@ import {
 } from '../orca-profiles/cloud-session/profile-cloud-session-refresh'
 import { ensureActiveOrcaProfile } from '../orca-profiles/profile-index-store'
 import type { OrcaCloudWakeToken } from '../orca-profiles/cloud-session/profile-cloud-session-exchange'
+import { collectOctotekClientReport } from '../orca-profiles/cloud-auth/desktop-client-report'
 import { loadOrCreateHostInstallationId } from '../runtime/hosts/platform-probe/host-descriptor'
 import {
   requestConnector,
@@ -249,7 +250,9 @@ async function mintConnectorToken(
               })
             }
           : { machineId },
-        token: session.accessToken
+        token: session.accessToken,
+        // OctoTEK: lets the admin portal show this computer's name, OS and version.
+        headers: collectOctotekClientReport()
       },
       ConnectorTokenResponse
     )
