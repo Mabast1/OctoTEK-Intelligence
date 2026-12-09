@@ -40,7 +40,9 @@ the desktop reads those routes' bare 404 as "not offered".
 1. Cloudflare, account "Mabast@octotek.io's Account": Workers & Pages, Create, Import a
    repository, `Mabast1/octotek-intelligence`. Project name `octotek-connector`, root directory
    `octotek-cloud/connector`, build command `npm ci`, deploy command `npx wrangler deploy`. The
-   custom domain `connector.octotek.io` comes from `wrangler.jsonc`.
+   custom domain `connector.octotek.io` comes from `wrangler.jsonc`. Until this folder is on
+   `main`, set the production branch (Settings, Build) to the branch that holds it. Each push to
+   that branch deploys.
 2. Login worker: deploy the version with `/v1/desktop/auth/connector-token`.
 3. Signed in to GitHub as `Mabast1`, open `https://connector.octotek.io/v1/github/app/setup` and
    press Create. GitHub creates the app "OctoTEK Bots" (`@octotek-bots`) and sends the browser back;
