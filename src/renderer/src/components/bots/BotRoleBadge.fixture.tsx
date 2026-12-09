@@ -4,6 +4,7 @@ import { makeFolderWorkspace } from '@/store/folder-workspaces/folder-workspace.
 import type { Bot } from '../../../../shared/bot-types'
 import { ConfirmationDialogProvider } from '../dismiss/confirmation/confirmation-dialog'
 import { BotRow } from './BotRow'
+import { BotRoleInlineEdit } from './BotRoleBadge'
 
 function bot(id: string, name: string, avatar: string, fields: Partial<Bot> = {}): Bot {
   return {
@@ -33,7 +34,9 @@ const SOULS: Record<string, string> = {
   desk: 'Resets passwords, sets up laptops and VPN access for new staff.',
   leads: 'Finds new leads, writes outreach and keeps the CRM pipeline clean.',
   inbox: 'Keeps my calendar and inbox in order and sends meeting reminders.',
-  blog: 'Writes blog posts and social content in our brand voice.'
+  blog: 'Writes blog posts and social content in our brand voice.',
+  books: 'Sends invoices, tracks expenses and runs payroll.',
+  design: 'Makes mockups in Figma and keeps the UI consistent.'
 }
 
 const BOTS = [
@@ -42,7 +45,9 @@ const BOTS = [
   bot('desk', 'IT Help Desk', 'G1'),
   bot('leads', 'Nova', 'D1'),
   bot('inbox', 'Mochi', 'Q1'),
-  bot('blog', 'Echo', 'T1', { role: 'Content Lead' })
+  bot('blog', 'Echo', 'T1', { role: 'Content Lead' }),
+  bot('books', 'Miso', 'H1'),
+  bot('design', 'Kiki', 'J1', { roleColor: 'pink' })
 ]
 
 function stubSoulFiles(): void {
@@ -84,4 +89,24 @@ export const sidebar = defineFixture({
       </div>
     </ConfirmationDialogProvider>
   )
+})
+
+export const colorPicker = defineFixture({
+  width: 360,
+  setup: () => {
+    publishBots(BOTS, { threadReplies: false, webhooks: undefined, waits: {} })
+    stubSoulFiles()
+  },
+  render: () => (
+    <div className="bg-background p-3 pb-28">
+      <div className="flex items-center gap-1.5 rounded-[10px] bg-foreground/[0.035] p-3">
+        <span className="text-sm font-semibold">Echo</span>
+        <BotRoleInlineEdit bot={BOTS[5]} update={async () => null} />
+      </div>
+    </div>
+  ),
+  interact: async (frame) => {
+    frame.querySelector<HTMLButtonElement>('button[aria-label="Badge color"]')?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
 })

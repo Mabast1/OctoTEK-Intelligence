@@ -180,3 +180,74 @@ export function botRoleLabel(
   const own = bot.role ? cleanBotRole(bot.role) : ''
   return own || suggestBotRole(bot.name, description)
 }
+
+/** Badge colors, brand pink first. Each has light and dark text tuned in octotek-brand.css. */
+export const BOT_ROLE_COLORS = [
+  'pink',
+  'orange',
+  'amber',
+  'green',
+  'teal',
+  'blue',
+  'violet',
+  'slate'
+] as const
+
+export type BotRoleColor = (typeof BOT_ROLE_COLORS)[number]
+
+export function isBotRoleColor(value: unknown): value is BotRoleColor {
+  return BOT_ROLE_COLORS.some((color) => color === value)
+}
+
+/** Picked roles spread over the palette so common teams don't share a color. */
+const PICKED_ROLE_COLORS: Readonly<Record<string, BotRoleColor>> = {
+  engineer: 'blue',
+  devops: 'blue',
+  architect: 'blue',
+  qa: 'teal',
+  strategist: 'violet',
+  'product manager': 'violet',
+  'chief of staff': 'violet',
+  'help desk': 'teal',
+  support: 'teal',
+  'customer success': 'teal',
+  sales: 'green',
+  'account manager': 'green',
+  finance: 'green',
+  accountant: 'green',
+  bookkeeper: 'green',
+  designer: 'orange',
+  marketer: 'orange',
+  'social media': 'orange',
+  writer: 'amber',
+  copywriter: 'amber',
+  editor: 'amber',
+  docs: 'amber',
+  analyst: 'slate',
+  'data analyst': 'slate',
+  researcher: 'slate',
+  ops: 'slate',
+  legal: 'slate',
+  assistant: 'pink',
+  concierge: 'pink',
+  recruiter: 'pink'
+}
+
+/** The color a role gets on its own: a known role's, else one from its letters, so it never changes. */
+export function autoBotRoleColor(role: string): BotRoleColor {
+  const key = role.toLowerCase().replace(/\s+/g, ' ').trim()
+  const known = PICKED_ROLE_COLORS[key]
+  if (known) {
+    return known
+  }
+  let hash = 0
+  for (const char of key) {
+    hash = (hash * 31 + char.charCodeAt(0)) >>> 0
+  }
+  return BOT_ROLE_COLORS[hash % BOT_ROLE_COLORS.length]
+}
+
+/** The badge's color: the owner's pick when set, else the role's own. */
+export function botRoleColor(bot: { roleColor?: string | null }, role: string): BotRoleColor {
+  return isBotRoleColor(bot.roleColor) ? bot.roleColor : autoBotRoleColor(role)
+}

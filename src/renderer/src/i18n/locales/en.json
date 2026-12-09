@@ -33693,7 +33693,20 @@
       "ownTip": "Click to change the role. Clear it to pick one from the Soul.",
       "autoTip": "Picked from its name and Soul. Click to type your own.",
       "edit": "Edit role",
-      "add": "+ Role"
+      "add": "+ Role",
+      "color": {
+        "pink": "OctoTEK pink",
+        "orange": "Orange",
+        "amber": "Amber",
+        "green": "Green",
+        "teal": "Teal",
+        "blue": "Blue",
+        "violet": "Violet",
+        "slate": "Slate"
+      },
+      "colorTitle": "Badge color",
+      "colorAuto": "Auto",
+      "colorHint": "Auto gives each role its own color."
     }
   }
 }

@@ -200,6 +200,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     launch,
     projectId,
     role,
+    roleColor,
     removeMember,
     removeMembers,
     addMembers,
@@ -216,6 +217,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     delete next.role
   } else if (role !== undefined) {
     next.role = role.trim()
+  }
+  if (roleColor === null) {
+    delete next.roleColor
+  } else if (roleColor !== undefined) {
+    next.roleColor = roleColor
   }
   if (projectId === null) {
     delete next.projectId
