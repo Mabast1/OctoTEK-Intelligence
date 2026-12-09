@@ -4,8 +4,9 @@
 import * as z from 'zod'
 import { lazyZodSchema } from './schema/lazy-zod-schema'
 
-/** How people ask a bot on GitHub: "@orca-bots ranger …" in an issue or pull request comment. */
-export const GITHUB_BOT_MENTION = '@orca-bots'
+/** How people ask a bot on GitHub: "@octotek-bots ranger …" in an issue or pull request comment
+ *  (the OctoTEK GitHub App's slug; upstream's is @orca-bots). */
+export const GITHUB_BOT_MENTION = '@octotek-bots'
 
 // Exactly the cloud's (connector-contract), so both sides accept the same ids and logins.
 /** GitHub's numeric ids (users, installations), as strings. */
