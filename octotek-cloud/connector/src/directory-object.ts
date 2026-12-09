@@ -9,8 +9,17 @@ import {
 } from './directory'
 import type { Env, GitHubAppCredentials } from './env'
 import type { Kv } from './kv'
+import type { SlackGrant } from './slack'
+import { SlackStore, type SlackApp } from './slack-store'
 
 export class DirectoryObject extends DurableObject<Env> {
+  private slackStore?: SlackStore
+
+  private get slack(): SlackStore {
+    this.slackStore ??= new SlackStore(this.ctx.storage as unknown as Kv)
+    return this.slackStore
+  }
+
   private get directory(): Directory {
     return new Directory(this.ctx.storage as unknown as Kv)
   }
@@ -74,5 +83,39 @@ export class DirectoryObject extends DurableObject<Env> {
   }
   firstSight(guid: string) {
     return this.directory.firstSight(guid)
+  }
+
+  putSlackGrant(account: string, grant: SlackGrant) {
+    return this.slack.putGrant(account, grant)
+  }
+  slackGrants(account: string) {
+    return this.slack.grants(account)
+  }
+  forgetSlackGrant(account: string, teamId: string) {
+    return this.slack.forgetGrant(account, teamId)
+  }
+  slackGrantToken(account: string, teamId: string) {
+    return this.slack.grantToken(account, teamId)
+  }
+  slackApp(appId: string) {
+    return this.slack.app(appId)
+  }
+  putSlackApp(app: SlackApp) {
+    return this.slack.putApp(app)
+  }
+  updateSlackApp(appId: string, change: Partial<SlackApp>) {
+    return this.slack.updateApp(appId, change)
+  }
+  slackAppsOf(account: string, botId: string, teamId?: string) {
+    return this.slack.appsOf(account, botId, teamId)
+  }
+  installedSlackApps(account: string) {
+    return this.slack.installedApps(account)
+  }
+  startSlackOAuth(appId: string) {
+    return this.slack.startOAuth(appId)
+  }
+  endSlackOAuth(state: string) {
+    return this.slack.endOAuth(state)
   }
 }

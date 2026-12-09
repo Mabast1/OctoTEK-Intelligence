@@ -15,6 +15,7 @@ import {
   matchesTrigger,
   type ConnectorAsker,
   type ConnectorBot,
+  type ConnectorContextItem,
   type ConnectorConversation,
   type ConnectorDelivery,
   type ConnectorEvent,
@@ -70,11 +71,22 @@ export type GitHubThread = {
   kind: 'issue' | 'pull_request'
 }
 
+/** A Slack conversation a colleague answers in: a thread, or a whole DM when threadTs is absent. */
+export type SlackThread = {
+  appId: string
+  teamId: string
+  channelId: string
+  threadTs?: string
+}
+
 export type ConversationRecord = {
   externalId: string
   botId: string
   mid: string
   thread?: GitHubThread
+  slack?: SlackThread
+  /** The Slack message that asked last, which gets the finished mark. */
+  askedTs?: string
   started: boolean
   linked: boolean
   createdAt: number
@@ -88,8 +100,42 @@ type DeliveryRecord = {
   leasedUntil: number
   delivery: ConnectorDelivery
   /** For a person's request: the thread to tell when it can't be answered. */
-  notify?: { thread: GitHubThread; who: string }
+  notify?: { thread?: GitHubThread; slack?: SlackThread; who: string }
 }
+
+/** How the account posts on Slack, as each colleague's own app. */
+export type SlackPoster = {
+  post(thread: SlackThread, text: string): Promise<{ id: string }>
+  /** Swaps the pickup reaction on the asking message for the finished one. */
+  finished?(thread: SlackThread, askedTs: string): Promise<void>
+}
+
+export type SlackMessageInput = {
+  appId: string
+  botId: string
+  teamId: string
+  installerUserId: string
+  channelId: string
+  channelType: 'im' | 'mpim' | 'channel' | 'group'
+  ts: string
+  threadTs?: string
+  userId: string
+  userName?: string
+  avatarUrl?: string
+  /** The words, with the colleague's mention taken out. */
+  text: string
+  /** It @mentioned the colleague (or is a DM, where every message is for it). */
+  mentioned: boolean
+  url?: string
+  /** Earlier messages of the thread, for a conversation's first turn. */
+  context?: ConnectorContextItem[]
+}
+
+export type SlackMessageOutcome =
+  | { status: 'routed' }
+  | { status: 'ignored' }
+  | { status: 'not_allowed' }
+  | { status: 'no_bot' }
 
 /** How the account posts on GitHub (as the OctoTEK app). */
 export type GitHubPoster = {
@@ -150,6 +196,7 @@ export class Account {
       /** The app's mention, e.g. @octotek-bots. */
       mention: string
       github: GitHubPoster
+      slack?: SlackPoster
       now?: () => number
       /** A delivery is waiting for this machine. */
       wake?: (mid: string) => void
@@ -258,7 +305,7 @@ export class Account {
         await this.drop(key, record)
         if (record.notify) {
           await this.tell(
-            record.notify.thread,
+            record.notify,
             `Sorry ${record.notify.who}, this request expired before the computer that runs this colleague came online.`
           )
         }
@@ -332,7 +379,7 @@ export class Account {
       const { result } = ack
       if (record.notify && (result.outcome === 'refused' || result.outcome === 'unknown')) {
         await this.tell(
-          record.notify.thread,
+          record.notify,
           `Sorry ${record.notify.who}, this colleague couldn't take the request (${result.reason}).`
         )
       }
@@ -365,10 +412,10 @@ export class Account {
       } else if (event.kind === 'linked' || event.kind === 'unlinked') {
         conversation.linked = event.kind === 'linked'
         await this.kv.put(`c:${conversation.externalId}`, conversation)
-      } else if (event.kind === 'turn-ended' && event.failure && conversation.thread) {
+      } else if (event.kind === 'turn-ended' && event.failure && placeOf(conversation)) {
         if (await this.firstPost(`t:${conversation.externalId}:${event.turnId}`)) {
           await this.tell(
-            conversation.thread,
+            conversation,
             failureLine(event.failure.category, event.failure.agentName)
           )
         }
@@ -377,11 +424,11 @@ export class Account {
         !event.stateOnly &&
         event.origin !== 'local' &&
         event.lastAssistantMessage?.trim() &&
-        conversation.thread
+        placeOf(conversation)
       ) {
         // A machine that sends its answer on the turn end itself (no reply outbox).
         if (await this.firstPost(`t:${conversation.externalId}:${event.turnId}`)) {
-          await this.tell(conversation.thread, withLinks(event.lastAssistantMessage, event.links))
+          await this.tell(conversation, withLinks(event.lastAssistantMessage, event.links))
         }
       }
     }
@@ -402,10 +449,19 @@ export class Account {
       return { status: 200, body: { status: 'posted', messageId: done } }
     }
     const conversation = await this.conversation(reply.conversation)
-    if (!conversation?.thread || !(await this.machine(mid))) {
+    if (!conversation || !placeOf(conversation) || !(await this.machine(mid))) {
       return { status: 409, body: { error: 'not_this_hosts_thread' } }
     }
-    const { thread } = conversation
+    if (conversation.slack) {
+      if (!this.deps.slack) {
+        return { status: 409, body: { error: 'not_this_hosts_thread' } }
+      }
+      const text = reply.review ? `${reply.text}\n\n${reviewNotes(reply.review.comments)}` : reply.text
+      const posted = await this.deps.slack.post(conversation.slack, text)
+      await this.kv.put(`r:${reply.replyId}`, posted.id)
+      return { status: 200, body: { status: 'posted', messageId: posted.id } }
+    }
+    const thread = conversation.thread!
     const posted =
       reply.review && thread.kind === 'pull_request'
         ? await this.deps.github.review(thread, reply.text, reply.review.comments)
@@ -422,8 +478,7 @@ export class Account {
     conversation: ConversationRecord,
     reply: Extract<ConnectorEvent, { kind: 'reply' }>
   ): Promise<void> {
-    const thread = conversation.thread
-    if (!thread) {
+    if (!placeOf(conversation)) {
       return
     }
     const key = `a:${reply.answerDeliveryId}`
@@ -447,7 +502,10 @@ export class Account {
       return
     }
     if (body) {
-      await this.tell(thread, body)
+      await this.tell(conversation, body)
+    }
+    if (conversation.slack && conversation.askedTs) {
+      await this.deps.slack?.finished?.(conversation.slack, conversation.askedTs).catch(() => undefined)
     }
   }
 
@@ -461,7 +519,7 @@ export class Account {
   }
 
   async conversation(key: ConnectorConversation): Promise<ConversationRecord | undefined> {
-    return key.source === 'github'
+    return key.source === 'github' || key.source === 'slack'
       ? this.kv.get<ConversationRecord>(`c:${key.externalId}`)
       : undefined
   }
@@ -729,6 +787,118 @@ export class Account {
     return sent
   }
 
+  /** The colleague's machine that hosts it now (newest hello wins), when it takes Slack. */
+  async hostOf(botId: string): Promise<{ bot: ConnectorBot; machine: MachineRecord } | undefined> {
+    let found: { bot: ConnectorBot; machine: MachineRecord } | undefined
+    const machines = (await this.machines()).sort((a, b) => a.helloRev - b.helloRev)
+    for (const machine of machines) {
+      const bot = machine.sources.includes('slack')
+        ? machine.bots.find((entry) => entry.id === botId)
+        : undefined
+      if (bot) {
+        found = { bot, machine }
+      }
+    }
+    return found
+  }
+
+  /**
+   * A Slack message to a colleague's own app: a mention or DM starts or continues its conversation
+   * in that thread; any other message counts only in a thread the colleague is already in.
+   */
+  async slackMessage(input: SlackMessageInput): Promise<SlackMessageOutcome> {
+    const host = await this.hostOf(input.botId)
+    if (!host || host.bot.paused) {
+      return { status: 'no_bot' }
+    }
+    const { bot, machine } = host
+    const dm = input.channelType === 'im'
+    const rootTs = input.threadTs ?? (dm ? undefined : input.ts)
+    const slack: SlackThread = {
+      appId: input.appId,
+      teamId: input.teamId,
+      channelId: input.channelId,
+      ...(rootTs ? { threadTs: rootTs } : {})
+    }
+    const externalId = await slackConversationId(slack, bot.id)
+    const existing = await this.kv.get<ConversationRecord>(`c:${externalId}`)
+    if (!input.mentioned && !existing?.started) {
+      return { status: 'ignored' }
+    }
+    const role: 'owner' | 'member' | null =
+      input.userId === input.installerUserId
+        ? 'owner'
+        : bot.members.includes(input.userId)
+          ? 'member'
+          : null
+    if (!role) {
+      return input.mentioned ? { status: 'not_allowed' } : { status: 'ignored' }
+    }
+    const bare = input.text.trim().length === 0
+    const words = bare ? BARE_MENTION_TEXT : input.text.trim()
+    const asker: ConnectorAsker = {
+      userId: input.userId,
+      ...(input.userName ? { name: input.userName.slice(0, CONNECTOR_LIMITS.maxDisplayTextLength) } : {}),
+      role,
+      place: { kind: SLACK_PLACE_KINDS[input.channelType], id: input.channelId },
+      text: words,
+      context: existing?.started ? [] : (input.context ?? []),
+      ...(input.url ? { url: input.url } : {}),
+      ...(input.avatarUrl ? { avatarUrl: input.avatarUrl } : {}),
+      messageRef: formatConnectorRef({
+        source: 'slack',
+        workspaceId: input.teamId,
+        containerId: input.channelId,
+        ...(input.threadTs ? { threadId: input.threadTs } : {}),
+        messageId: input.ts
+      }),
+      note: slackNote(input.channelType)
+    }
+    const conversation: ConnectorConversation = { source: 'slack', externalId }
+    const common = {
+      conversation,
+      expiresAt: this.now() + CONNECTOR_LIMITS.requestWaitMs,
+      asker,
+      askedAt: Math.round(Number(input.ts) * 1000) || this.now(),
+      ...(bare ? { bareMention: true as const } : {})
+    }
+    await this.kv.put(`c:${externalId}`, {
+      externalId,
+      botId: bot.id,
+      mid: machine.mid,
+      slack,
+      askedTs: input.ts,
+      started: true,
+      linked: existing?.linked ?? false,
+      createdAt: existing?.createdAt ?? this.now()
+    } satisfies ConversationRecord)
+    await this.enqueue(
+      machine.mid,
+      (deliveryId, seq) =>
+        existing?.started
+          ? {
+              ...common,
+              deliveryId,
+              seq,
+              kind: 'send',
+              text: words,
+              ...(input.mentioned ? { mentioned: true as const } : {})
+            }
+          : {
+              ...common,
+              deliveryId,
+              seq,
+              kind: 'start',
+              agent: bot.agent,
+              placeId: placeIdOf(bot.id),
+              prompt: words,
+              mentioned: input.mentioned
+            },
+      { slack, who: `<@${input.userId}>` }
+    )
+    return { status: 'routed' }
+  }
+
   async enqueue(
     mid: string,
     build: (deliveryId: string, seq: number) => ConnectorDelivery,
@@ -758,13 +928,52 @@ export class Account {
     await this.kv.delete(`di:${record.deliveryId}`)
   }
 
-  private async tell(thread: GitHubThread, body: string): Promise<void> {
+  private async tell(
+    where: { thread?: GitHubThread; slack?: SlackThread },
+    body: string
+  ): Promise<void> {
     try {
-      await this.deps.github.comment(thread, body)
+      if (where.slack) {
+        await this.deps.slack?.post(where.slack, body)
+      } else if (where.thread) {
+        await this.deps.github.comment(where.thread, body)
+      }
     } catch (error) {
       console.warn('[connector] could not post a note', error)
     }
   }
+}
+
+const SLACK_PLACE_KINDS = {
+  im: 'direct_message',
+  mpim: 'group_message',
+  channel: 'public_channel',
+  group: 'private_channel'
+} as const
+
+/** Where a conversation answers: a GitHub thread or a Slack one. */
+function placeOf(conversation: ConversationRecord): GitHubThread | SlackThread | undefined {
+  return conversation.thread ?? conversation.slack
+}
+
+/** A colleague's conversation in one Slack thread (or DM): short, opaque and stable. */
+export async function slackConversationId(thread: SlackThread, botId: string): Promise<string> {
+  const where = (await sha256Hex(`${thread.channelId}|${thread.threadTs ?? ''}`)).slice(0, 24)
+  const bot = (await sha256Hex(botId)).slice(0, 16)
+  return `sl-${thread.teamId}-${where}-${bot}`
+}
+
+function slackNote(channelType: SlackMessageInput['channelType']): string {
+  const where =
+    channelType === 'im'
+      ? 'a direct message'
+      : channelType === 'mpim'
+        ? 'a group direct message'
+        : 'a Slack channel thread'
+  return `Asked on Slack in ${where}. Your reply is posted there, so write it for Slack: short, plain Markdown. Replies in this thread come back to you.`.slice(
+    0,
+    CONNECTOR_LIMITS.maxAskerNoteLength
+  )
 }
 
 /** A bot's conversation in one GitHub thread: short and opaque, and the same every time. */
