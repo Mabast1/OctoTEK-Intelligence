@@ -198,6 +198,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    role,
     removeMember,
     removeMembers,
     addMembers,
@@ -210,6 +211,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (role === null || role?.trim() === '') {
+    delete next.role
+  } else if (role !== undefined) {
+    next.role = role.trim()
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {

@@ -40,6 +40,7 @@ import { useBotNotificationToggles } from '../../settings/bots/use-bot-notificat
 import { botSkillSourceNames, useBotOwnSkills } from '../../settings/bots/use-bot-skill-projects'
 import { useBotPictureSetting } from '../../settings/bots/use-bot-picture-setting'
 import { BotNameInlineEdit } from '../BotNameInlineEdit'
+import { BotRoleInlineEdit } from '../BotRoleBadge'
 import { BotPictureButton } from '../BotPictureButton'
 import { ACCOUNT_CONNECTORS, useBotConnectorState } from '../bot-connectors'
 import { botAgentLabel } from '../bot-presentation'
@@ -319,11 +320,14 @@ export function BotSettingsRoot({
           </fieldset>
           <div className="min-w-0 flex-1">
             <fieldset disabled={controlsOff} className="contents">
-              <BotNameInlineEdit
-                bot={bot}
-                update={update}
-                className="text-sm font-semibold leading-5"
-              />
+              <div className="flex min-w-0 items-center gap-1.5">
+                <BotNameInlineEdit
+                  bot={bot}
+                  update={update}
+                  className="text-sm font-semibold leading-5"
+                />
+                <BotRoleInlineEdit bot={bot} update={update} />
+              </div>
             </fieldset>
             <BotSharedFromLine bot={bot} />
           </div>

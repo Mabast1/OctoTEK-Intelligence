@@ -33193,5 +33193,15 @@
       "alwaysAllow": "Always allow {{host}}",
       "cancel": "Cancel"
     }
+  },
+  "octotek": {
+    "role": {
+      "placeholder": "Role, e.g. Engineer",
+      "label": "Role",
+      "ownTip": "Click to change the role. Clear it to pick one from the Soul.",
+      "autoTip": "Picked from its name and Soul. Click to type your own.",
+      "edit": "Edit role",
+      "add": "+ Role"
+    }
   }
 }

@@ -1,3 +1,4 @@
+import { BOT_ROLE_MAX_LENGTH } from '../branding/octotek-bot-role'
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -184,7 +185,9 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
-        slackMirror: z.boolean().optional()
+        slackMirror: z.boolean().optional(),
+        /** OctoTEK: the badge's role; null goes back to the picked one. */
+        role: z.string().max(BOT_ROLE_MAX_LENGTH).nullable().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()

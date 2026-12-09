@@ -29,6 +29,7 @@ import {
 import { BotAvatar } from './BotAvatar'
 import { FOLD_TOGGLE_CLASS } from './BotChatRowControls'
 import { botRowLineAge, BotRowLineView } from './BotRowActivityLine'
+import { BotRoleBadge, useBotRole } from './BotRoleBadge'
 import { BotRowMenuFooter, BotRowMenuItems } from './BotRowContextMenu'
 import { BotSidebarRow } from './BotSidebarRow'
 import { revealBotHome } from './BotHoverNeedsYou'
@@ -84,6 +85,7 @@ export function BotRow({
   const upNextNew = useBotUpNextUnseen(bot)
   const age = offline ? null : botRowLineAge(line, now, intlLocale)
   const shareLine = useBotShareLine(bot)
+  const role = useBotRole(bot, description)
   const pendingOpen = useSharedBotPendingOpen()
   const opening = pendingOpen?.hostId === bot.hostId && pendingOpen.botId === bot.id
   // A teammate's agent: its owner's computer runs it, named by the share mark, and only the owner manages it.
@@ -108,7 +110,12 @@ export function BotRow({
       <BotSidebarRow
         avatar={<BotAvatar bot={bot} className="size-8 rounded-md text-sm" />}
         name={bot.name}
-        nameMark={shareLine ? <BotShareMark line={shareLine} /> : null}
+        nameMark={
+          <>
+            <BotRoleBadge role={role} />
+            {shareLine ? <BotShareMark line={shareLine} /> : null}
+          </>
+        }
         workspaceId={workspaceId}
         hostId={bot.hostId}
         status={offline ? null : status}

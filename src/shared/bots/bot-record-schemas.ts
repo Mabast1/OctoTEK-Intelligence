@@ -1,3 +1,4 @@
+import { BOT_ROLE_MAX_LENGTH } from '../branding/octotek-bot-role'
 import * as z from 'zod'
 import { BotImportedFromSchema } from './bot-import'
 import { BotSharedFromSchema } from './bot-shared-from'
@@ -247,6 +248,8 @@ export const BotSchema = lazyZodSchema(() =>
     importedFrom: BotImportedFromSchema.optional().catch(undefined),
     /** The shared link it was made from. */
     sharedFrom: BotSharedFromSchema.optional().catch(undefined),
+    /** OctoTEK: the role its owner typed for its badge; absent, one is picked from its name and SOUL.md. */
+    role: z.string().max(BOT_ROLE_MAX_LENGTH).optional().catch(undefined),
     /** The built-in template it was made from. */
     templateId: z.string().max(64).optional().catch(undefined),
     createdAt: z.number(),
