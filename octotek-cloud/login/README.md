@@ -18,7 +18,8 @@ domain.
 | `POST /v1/desktop/auth/capabilities` | Profile, personal workspace and feature flags |
 | `POST /v1/desktop/auth/profile`, `/org` | Rename yourself; one personal workspace per person |
 | `POST /v1/desktop/auth/logout` | Revokes the session |
-| `POST /v1/desktop/auth/relay-token`, `/connector-token` | `501` until phases 2 and 4 |
+| `POST /v1/desktop/auth/relay-token` | Phone relay token (ES256, checked against `/.well-known/jwks.json`) |
+| `POST /v1/desktop/auth/connector-token` | Connector token and wake token for `octotek-cloud/connector` (same key) |
 | `GET`/`PUT /v1/octotek/settings` | Synced settings, newest change wins per setting |
 
 The app's access token is the Supabase access token, so settings reads and

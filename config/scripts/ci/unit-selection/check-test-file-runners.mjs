@@ -94,6 +94,14 @@ const NON_UNIT_TEST_RUNNERS = [
     include: [`${dir}/${VITEST_DEFAULT_INCLUDE}`],
     sources: [`${dir}/package.json`],
     mirrors: ['vitest run']
+  })),
+  // The OctoTEK workers: own packages, run with `npm test` in each folder.
+  ...['octotek-cloud/login', 'octotek-cloud/connector'].map((dir) => ({
+    name: `${dir} (npm test there)`,
+    manual: true,
+    include: [`${dir}/test/**/*.test.ts`],
+    sources: [`${dir}/package.json`],
+    mirrors: ['vitest run']
   }))
 ]
 

@@ -7,6 +7,7 @@ import {
 } from './artifacts'
 import type { LoginConfig } from './config'
 import { isRelayHostId, mintRelayToken, relayHostIdFor, relayJwks } from './relay-token'
+import { isConnectorMachineId, mintConnectorToken } from './connector-token'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
 import { CODE_SCRIPT_HASH, codePage, emailPage, messagePage } from './pages'
 import {
@@ -436,6 +437,24 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     )
   }
 
+  async function connectorToken(request: Request): Promise<Response> {
+    const { user } = await requireUser(request)
+    const machineId = str((await readJson(request)).machineId)
+    if (!isConnectorMachineId(machineId)) {
+      return json(400, { error: 'invalid_request' })
+    }
+    return json(
+      200,
+      mintConnectorToken({
+        codeSecret: config.codeSecret,
+        issuer: config.publicUrl || url0(request),
+        userId: user.id,
+        machineId,
+        now: now()
+      })
+    )
+  }
+
   async function capabilitiesRoute(request: Request): Promise<Response> {
     const { user } = await requireUser(request)
     return json(200, {
@@ -521,7 +540,12 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
         if (url.pathname === '/' && request.method === 'GET') {
           return html(200, messagePage('OctoTEK', 'Open a shared link to see its page.'))
         }
-        return await handleShareHostRequest(request, url.pathname, { store: deps.artifacts, now }, messagePage)
+        return await handleShareHostRequest(
+          request,
+          url.pathname,
+          { store: deps.artifacts, now },
+          messagePage
+        )
       }
       const artifactResponse =
         (await handleArtifactPage(request, path, { store: deps.artifacts, now }, messagePage)) ??
@@ -576,10 +600,10 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
           return await logout(request)
         case 'POST /v1/desktop/auth/relay-token':
           return await relayToken(request)
+        case 'POST /v1/desktop/auth/connector-token':
+          return await connectorToken(request)
         case 'GET /.well-known/jwks.json':
           return json(200, relayJwks(config.codeSecret))
-        case 'POST /v1/desktop/auth/connector-token':
-          return json(501, { error: 'not_available_yet' })
         case 'GET /v1/octotek/settings':
         case 'PUT /v1/octotek/settings':
           return await settings(request)
