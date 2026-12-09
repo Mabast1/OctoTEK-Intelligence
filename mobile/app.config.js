@@ -1,3 +1,4 @@
+const { withEntitlementsPlist } = require('expo/config-plugins')
 // Bare expo-notifications defaults to sandbox entitlements while non-dev push-token.ts reports production, silently losing TestFlight/App Store pushes.
 // Derive APNs mode from release workflow env; Expo still supplies app.json, including Fastlane version/buildNumber rewrites, for everything else.
 const APS_ENVIRONMENT =
@@ -46,6 +47,17 @@ const octotekBrand = (config) => {
   }
 }
 
+// OctoTEK: no push yet, so no Push Notifications capability. That also lets a free Apple ID
+// (Xcode personal team, which cannot sign push) install the app. OCTOTEK_IOS_PUSH=1 restores it.
+const OCTOTEK_IOS_PUSH = process.env.OCTOTEK_IOS_PUSH === '1'
+const withoutPushEntitlement = (config) =>
+  OCTOTEK_IOS_PUSH
+    ? config
+    : withEntitlementsPlist(config, (mod) => {
+        delete mod.modResults['aps-environment']
+        return mod
+      })
+
 module.exports = ({ config: upstreamConfig }) => {
   const config = octotekBrand(upstreamConfig)
   return {
@@ -55,19 +67,24 @@ module.exports = ({ config: upstreamConfig }) => {
     buildCacheProvider: { plugin: './scripts/native-build-cache.cjs' },
     ios: {
       ...config.ios,
-      entitlements: { ...config.ios?.entitlements, 'aps-environment': APS_ENVIRONMENT }
+      entitlements: OCTOTEK_IOS_PUSH
+        ? { ...config.ios?.entitlements, 'aps-environment': APS_ENVIRONMENT }
+        : config.ios?.entitlements
     },
-    plugins: (config.plugins ?? []).map((plugin) =>
-      plugin === 'expo-notifications'
-        ? [
-            'expo-notifications',
-            {
-              enableBackgroundRemoteNotifications: true,
-              mode: APS_ENVIRONMENT,
-              icon: `${OCTOTEK_ASSETS}/notification-icon.png`
-            }
-          ]
-        : plugin
+    // Registered first so its mod runs last, after expo-notifications adds the entitlement.
+    plugins: [withoutPushEntitlement].concat(
+      (config.plugins ?? []).map((plugin) =>
+        plugin === 'expo-notifications'
+          ? [
+              'expo-notifications',
+              {
+                enableBackgroundRemoteNotifications: true,
+                mode: APS_ENVIRONMENT,
+                icon: `${OCTOTEK_ASSETS}/notification-icon.png`
+              }
+            ]
+          : plugin
+      )
     )
   }
 }
