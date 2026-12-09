@@ -10214,6 +10214,8 @@
           "d363e5929b": "Checking CLI registration…",
           "installFailureUnknownReason": "Orca could not finish CLI registration and reported no reason.",
           "installFailureConflictRemedy": "Remove {{value0}} and register again if it is no longer needed.",
+          "productAliasAdd": "Add command",
+          "productAliasMissing": "{{path}} is not set up yet.",
           "6f894ef9c2": "Show in Finder",
           "cbe55e4d48": "Show in Explorer",
           "71e5d9feae": "Show in file manager"

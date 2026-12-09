@@ -114,6 +114,13 @@ export class CliCommandInspection extends CliInstallLocation {
     }
   }
 
+  /** A second command for the same admin prompt; it runs only after this one succeeds. */
+  protected async privilegedCompanionCommand(
+    ..._args: ['install' | 'remove', string, string]
+  ): Promise<string | null> {
+    return null
+  }
+
   protected isManagedSymlinkTarget(resolvedTarget: string, launcherPath: string): boolean {
     const expectedName = basename(launcherPath)
     if (this.isPackaged && this.isSiblingDevLauncherTarget(resolvedTarget, expectedName)) {

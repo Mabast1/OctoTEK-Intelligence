@@ -6,6 +6,7 @@ import { GENERAL_SETTING_ANCHORS, generalSetting } from './general-setting-ancho
 import type { SettingsSearchEntry } from '../search/settings-search'
 import { getGeneralEditorSearchEntries } from '../editor/general-editor-search'
 import { translate } from '@/i18n/i18n'
+import { CLI_DISPLAY_COMMAND } from '../../../../../shared/branding/product-brand'
 import { searchKeywords, translateSearchKeyword } from '../search/settings-search-keywords'
 import { createLocalizedCatalog } from '@/i18n/localized-catalog'
 import { getGeneralProjectRuntimeSearchEntries } from './project-runtime/general-project-runtime-search'
@@ -142,7 +143,7 @@ export const getGeneralNavigationSearchEntries = createLocalizedCatalog(() => [
 export const getGeneralCliSearchEntries = createLocalizedCatalog(() => [
   {
     title: translate('settings.general.cli.otherTerminals', '{{command}} in other terminals', {
-      command: 'orca'
+      command: CLI_DISPLAY_COMMAND
     }),
     description: translate(
       'auto.components.settings.general.search.ca529079bf',

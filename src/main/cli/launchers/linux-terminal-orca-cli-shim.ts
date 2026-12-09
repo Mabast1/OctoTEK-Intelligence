@@ -16,6 +16,7 @@ import { writeFileAtomically } from '../../filesystem/atomic-file-publication'
 import { getBundledLauncherPath } from '../packaged-assets/bundled-cli-launcher-path'
 import { buildBareOrcaCliScript } from './linux-bare-orca-dispatcher'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { CLI_PRODUCT_ALIAS } from '../../../shared/branding/product-brand'
 
 const SHIM_DIR_NAME = 'linux-orca-cli-shim'
 
@@ -181,7 +182,24 @@ function ensureShimForScript(userDataPath: string, script: string): string | nul
   } catch {
     return null
   }
+  ensureProductAliasShim(shimDir, script)
   return shimDir
+}
+
+// OctoTEK: the same script as `octotek`; a failure here never takes away `orca`.
+function ensureProductAliasShim(shimDir: string, script: string): void {
+  if (!CLI_PRODUCT_ALIAS) {
+    return
+  }
+  const aliasPath = join(shimDir, CLI_PRODUCT_ALIAS)
+  try {
+    if (readShim(aliasPath) !== script) {
+      writeFileAtomically(aliasPath, script, { mode: 0o755 })
+    }
+    chmodSync(aliasPath, 0o755)
+  } catch {
+    // Best effort.
+  }
 }
 
 function readShim(shimPath: string): string | null {

@@ -9,6 +9,7 @@ import {
 import { CliCommandInspection } from './cli-command-inspection'
 import {
   buildMacPrivilegedSymlinkReadableCommand,
+  appendPrivilegedCompanion,
   buildMacPrivilegedSymlinkTransaction,
   capturedExpectedEntry,
   hasSameIdentity,
@@ -180,7 +181,7 @@ export class CliCommandInstallation extends CliCommandInspection {
   }
 
   // Repair unreadable root-owned links before checking ownership.
-  private async inspectStableSymlink(
+  protected async inspectStableSymlink(
     commandPath: string,
     launcherPath: string
   ): Promise<StableCommandInspection> {
@@ -312,8 +313,13 @@ export class CliCommandInstallation extends CliCommandInspection {
     launcherPath: string,
     inspected: StableCommandInspection
   ): Promise<void> {
-    await this.privilegedRunner(
-      buildMacPrivilegedSymlinkTransaction({ action, commandPath, launcherPath, inspected })
-    )
+    const command = buildMacPrivilegedSymlinkTransaction({
+      action,
+      commandPath,
+      launcherPath,
+      inspected
+    })
+    const companion = await this.privilegedCompanionCommand(action, commandPath, launcherPath)
+    await this.privilegedRunner(appendPrivilegedCompanion(command, companion))
   }
 }
