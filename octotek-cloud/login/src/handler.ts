@@ -1,4 +1,5 @@
 import { ICON_PNG_BASE64 } from './logo'
+import { handleArtifactApi, handleArtifactPage, type ArtifactStore } from './artifacts'
 import type { LoginConfig } from './config'
 import { isRelayHostId, mintRelayToken, relayHostIdFor, relayJwks } from './relay-token'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
@@ -17,6 +18,7 @@ export type HandlerDeps = {
   config: LoginConfig
   auth: AuthProvider
   store: LoginStore
+  artifacts: ArtifactStore
   now?: () => number
 }
 
@@ -508,6 +510,18 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     url.searchParams.delete('__path')
     const route = `${request.method} ${path.replace(/\/+$/, '') || '/'}`
     try {
+      const artifactResponse =
+        (await handleArtifactPage(request, path, { store: deps.artifacts, now }, messagePage)) ??
+        (await handleArtifactApi(request, path.replace(/\/+$/, ''), {
+          store: deps.artifacts,
+          codeSecret: config.codeSecret,
+          requireUserId: async (r) => (await requireUser(r)).user.id,
+          publicBase: (r) => config.publicUrl || url0(r),
+          now
+        }))
+      if (artifactResponse) {
+        return artifactResponse
+      }
       switch (route) {
         case 'GET /':
           return html(200, messagePage('OctoTEK sign-in', 'Open OctoTEK and choose Sign in.'))

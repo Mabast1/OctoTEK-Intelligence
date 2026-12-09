@@ -1,6 +1,11 @@
 import { getAppEnvironment } from '../../shared/app-lifecycle/app-environment'
+import { OCTOTEK_LOGIN_ACTIVE, OCTOTEK_LOGIN_URL } from '../../shared/branding/cloud-sign-in'
 
-const PRODUCTION_ARTIFACTS_API_URL = 'https://share.onorca.dev'
+// OctoTEK: artifacts are shared through the OctoTEK login service, which serves /v1/artifacts.
+const PRODUCTION_ARTIFACTS_API_URL = OCTOTEK_LOGIN_ACTIVE
+  ? OCTOTEK_LOGIN_URL
+  : 'https://share.onorca.dev'
+const OCTOTEK_ARTIFACTS_HOST = OCTOTEK_LOGIN_ACTIVE ? new URL(OCTOTEK_LOGIN_URL).hostname : null
 
 function isPackaged(): boolean {
   try {
@@ -18,9 +23,11 @@ export function resolveArtifactCloudApiUrl(
   const candidate = override?.trim() || env.ORCA_ARTIFACTS_API_URL?.trim()
   const url = new URL(candidate || PRODUCTION_ARTIFACTS_API_URL)
   const loopback = ['127.0.0.1', 'localhost', '[::1]'].includes(url.hostname)
-  const firstParty = ['onorca.dev', 'orca.dev'].some(
-    (domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)
-  )
+  const firstParty =
+    url.hostname === OCTOTEK_ARTIFACTS_HOST ||
+    ['onorca.dev', 'orca.dev'].some(
+      (domain) => url.hostname === domain || url.hostname.endsWith(`.${domain}`)
+    )
   if (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback && !packaged)) {
     throw new Error('Artifact API URLs must use HTTPS; local development may use loopback HTTP.')
   }

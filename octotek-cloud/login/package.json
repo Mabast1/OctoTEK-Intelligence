@@ -20,6 +20,7 @@
     "node": ">=20"
   },
   "dependencies": {
-    "@noble/curves": "^2.5.0"
+    "@noble/curves": "^2.5.0",
+    "marked": "^18.4.1"
   }
 }

@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createHash, randomBytes } from 'node:crypto'
 import { createHandler, isLoopbackRedirect } from '../src/handler'
-import { config, fakeAuth, memoryStore, user } from './fakes'
+import { config, fakeAuth, memoryArtifacts, memoryStore, user } from './fakes'
 
 const BASE = 'https://login.example.test'
 
@@ -14,7 +14,7 @@ function pkce() {
 function setup() {
   const auth = fakeAuth()
   const store = memoryStore()
-  const handle = createHandler({ config, auth, store, now: () => 1_000_000 })
+  const handle = createHandler({ config, auth, store, artifacts: memoryArtifacts(), now: () => 1_000_000 })
   return { auth, store, handle }
 }
 

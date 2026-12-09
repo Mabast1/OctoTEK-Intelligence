@@ -1,4 +1,5 @@
 import type { LoginConfig } from '../src/config'
+import type { ArtifactStore, ArtifactSummary, StoredArtifact } from '../src/artifacts'
 import {
   UpstreamError,
   type AuthProvider,
@@ -123,6 +124,49 @@ export function memoryStore(): LoginStore & { settings: Map<string, SettingsDocu
       const document = { revision: current.revision + 1, values, updatedAt }
       settings.set(user.id, document)
       return { status: 'saved', document }
+    }
+  }
+}
+
+export function memoryArtifacts(): ArtifactStore & { rows: Map<string, StoredArtifact> } {
+  const rows = new Map<string, StoredArtifact>()
+  const summary = ({ html: _html, ...rest }: StoredArtifact): ArtifactSummary => ({ ...rest })
+  return {
+    rows,
+    async insert(artifact) {
+      for (const row of rows.values()) {
+        if (artifact.idempotencyKey && row.userId === artifact.userId && row.idempotencyKey === artifact.idempotencyKey)
+          return 'duplicate'
+      }
+      rows.set(artifact.slug, { ...artifact })
+      return 'inserted'
+    },
+    async findByIdempotencyKey(userId, key) {
+      const found = [...rows.values()].find((r) => r.userId === userId && r.idempotencyKey === key)
+      return found ? summary(found) : null
+    },
+    async get(slug) {
+      return rows.get(slug) ?? null
+    },
+    async getSummary(slug) {
+      const found = rows.get(slug)
+      return found ? summary(found) : null
+    },
+    async update(slug, fields) {
+      const found = rows.get(slug)
+      if (!found) return null
+      Object.assign(found, fields)
+      return summary(found)
+    },
+    async remove(slug) {
+      rows.delete(slug)
+    },
+    async list(userId, offset, limit) {
+      return [...rows.values()]
+        .filter((r) => r.userId === userId)
+        .sort((a, b) => b.updatedAt - a.updatedAt)
+        .slice(offset, offset + limit)
+        .map(summary)
     }
   }
 }

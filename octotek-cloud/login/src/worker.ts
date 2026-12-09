@@ -1,6 +1,6 @@
 import { readLoginConfig } from './config'
 import { createHandler } from './handler'
-import { createSupabaseAuth, createSupabaseStore } from './supabase'
+import { createSupabaseArtifactStore, createSupabaseAuth, createSupabaseStore } from './supabase'
 
 type Env = Record<string, string | undefined>
 
@@ -14,7 +14,8 @@ function handlerFor(env: Env) {
       handle: createHandler({
         config,
         auth: createSupabaseAuth(config),
-        store: createSupabaseStore(config)
+        store: createSupabaseStore(config),
+        artifacts: createSupabaseArtifactStore(config)
       })
     }
   }

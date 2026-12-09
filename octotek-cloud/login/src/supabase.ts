@@ -1,4 +1,5 @@
 import type { LoginConfig } from './config'
+import type { ArtifactStore, ArtifactSummary } from './artifacts'
 import {
   UpstreamError,
   type AuthProvider,
@@ -322,6 +323,135 @@ export function createSupabaseStore(config: LoginConfig, fetchImpl: Fetch = fetc
       return result.status === 'saved'
         ? { status: 'saved', document }
         : { status: 'conflict', current: document }
+    }
+  }
+}
+
+type ArtifactRow = {
+  slug: string
+  user_id: string
+  title: string | null
+  original_file_name: string | null
+  source_content_type: 'text/html' | 'text/markdown'
+  html?: string
+  byte_size: number
+  sealed_edit_token: string
+  edit_token_hash: string
+  idempotency_key: string | null
+  created_at: string
+  updated_at: string
+  expires_at: string
+}
+
+const ARTIFACT_SUMMARY_COLUMNS =
+  'slug,user_id,title,original_file_name,source_content_type,byte_size,sealed_edit_token,edit_token_hash,idempotency_key,created_at,updated_at,expires_at'
+
+function fromArtifactRow(row: ArtifactRow): ArtifactSummary {
+  return {
+    slug: row.slug,
+    userId: row.user_id,
+    title: row.title,
+    originalFileName: row.original_file_name,
+    sourceContentType: row.source_content_type,
+    byteSize: row.byte_size,
+    sealedEditToken: row.sealed_edit_token,
+    editTokenHash: row.edit_token_hash,
+    idempotencyKey: row.idempotency_key,
+    createdAt: Date.parse(row.created_at),
+    updatedAt: Date.parse(row.updated_at),
+    expiresAt: Date.parse(row.expires_at)
+  }
+}
+
+/** Artifacts live in octotek_artifacts; only the service role reads or writes it. */
+export function createSupabaseArtifactStore(
+  config: LoginConfig,
+  fetchImpl: Fetch = fetch
+): ArtifactStore {
+  const table = `${config.supabaseUrl}/rest/v1/octotek_artifacts`
+  const headers: Record<string, string> = {
+    apikey: config.supabaseServiceRoleKey,
+    ...(isLegacyJwtKey(config.supabaseServiceRoleKey)
+      ? { authorization: `Bearer ${config.supabaseServiceRoleKey}` }
+      : {}),
+    'content-type': 'application/json',
+    prefer: 'return=representation'
+  }
+  const rows = async (query: string, init: RequestInit = { method: 'GET' }) =>
+    ((await call(fetchImpl, `${table}?${query}`, { ...init, headers })) as ArtifactRow[] | null) ??
+    []
+  const bySlug = (slug: string) => `slug=eq.${encodeURIComponent(slug)}`
+  return {
+    async insert(artifact) {
+      try {
+        await call(fetchImpl, table, {
+          method: 'POST',
+          headers: { ...headers, prefer: 'return=minimal' },
+          body: JSON.stringify({
+            slug: artifact.slug,
+            user_id: artifact.userId,
+            title: artifact.title,
+            original_file_name: artifact.originalFileName,
+            source_content_type: artifact.sourceContentType,
+            html: artifact.html,
+            byte_size: artifact.byteSize,
+            sealed_edit_token: artifact.sealedEditToken,
+            edit_token_hash: artifact.editTokenHash,
+            idempotency_key: artifact.idempotencyKey,
+            created_at: new Date(artifact.createdAt).toISOString(),
+            updated_at: new Date(artifact.updatedAt).toISOString(),
+            expires_at: new Date(artifact.expiresAt).toISOString()
+          })
+        })
+        return 'inserted'
+      } catch (error) {
+        if (error instanceof UpstreamError && error.status === 409) {
+          return 'duplicate'
+        }
+        throw error
+      }
+    },
+    async findByIdempotencyKey(userId, key) {
+      const [row] = await rows(
+        `user_id=eq.${encodeURIComponent(userId)}&idempotency_key=eq.${encodeURIComponent(key)}&select=${ARTIFACT_SUMMARY_COLUMNS}`
+      )
+      return row ? fromArtifactRow(row) : null
+    },
+    async get(slug) {
+      const [row] = await rows(`${bySlug(slug)}&select=${ARTIFACT_SUMMARY_COLUMNS},html`)
+      return row ? { ...fromArtifactRow(row), html: row.html ?? '' } : null
+    },
+    async getSummary(slug) {
+      const [row] = await rows(`${bySlug(slug)}&select=${ARTIFACT_SUMMARY_COLUMNS}`)
+      return row ? fromArtifactRow(row) : null
+    },
+    async update(slug, fields) {
+      const [row] = await rows(`${bySlug(slug)}&select=${ARTIFACT_SUMMARY_COLUMNS}`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          title: fields.title,
+          original_file_name: fields.originalFileName,
+          source_content_type: fields.sourceContentType,
+          html: fields.html,
+          byte_size: fields.byteSize,
+          updated_at: new Date(fields.updatedAt).toISOString(),
+          expires_at: new Date(fields.expiresAt).toISOString()
+        })
+      })
+      return row ? fromArtifactRow(row) : null
+    },
+    async remove(slug) {
+      await call(fetchImpl, `${table}?${bySlug(slug)}`, {
+        method: 'DELETE',
+        headers: { ...headers, prefer: 'return=minimal' }
+      })
+    },
+    async list(userId, offset, limit) {
+      return (
+        await rows(
+          `user_id=eq.${encodeURIComponent(userId)}&select=${ARTIFACT_SUMMARY_COLUMNS}&order=updated_at.desc,slug.asc&offset=${offset}&limit=${limit}`
+        )
+      ).map(fromArtifactRow)
     }
   }
 }

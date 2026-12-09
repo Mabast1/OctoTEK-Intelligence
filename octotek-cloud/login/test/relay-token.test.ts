@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { createHash, createPublicKey, randomBytes, verify } from 'node:crypto'
 import { createHandler } from '../src/handler'
-import { config, fakeAuth, memoryStore, user } from './fakes'
+import { config, fakeAuth, memoryArtifacts, memoryStore, user } from './fakes'
 
 const BASE = 'https://login.example.test'
 
@@ -16,7 +16,7 @@ function relayRequest(token: string, body: unknown) {
 describe('relay tokens', () => {
   it('mints an ES256 token for the caller own host that verifies against the JWKS', async () => {
     const auth = fakeAuth()
-    const handle = createHandler({ config, auth, store: memoryStore(), now: () => 1_000_000 })
+    const handle = createHandler({ config, auth, store: memoryStore(), artifacts: memoryArtifacts(), now: () => 1_000_000 })
     const { accessToken } = await auth.refresh('refresh-1')
     const hostKey = randomBytes(32)
     const relayHostId = createHash('sha256').update(hostKey).digest('base64url').slice(0, 16)
@@ -39,7 +39,7 @@ describe('relay tokens', () => {
 
   it('refuses a host id that does not come from the given host key', async () => {
     const auth = fakeAuth()
-    const handle = createHandler({ config, auth, store: memoryStore(), now: () => 1_000_000 })
+    const handle = createHandler({ config, auth, store: memoryStore(), artifacts: memoryArtifacts(), now: () => 1_000_000 })
     const { accessToken } = await auth.refresh('refresh-1')
     const response = await handle(relayRequest(accessToken, { relayHostId: 'AAAAAAAAAAAAAAAA', hostPublicKeyB64: randomBytes(32).toString('base64') }))
     expect(response.status).toBe(400)
