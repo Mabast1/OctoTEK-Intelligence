@@ -4,6 +4,7 @@ import {
   createDefaultLocalOrcaProfile
 } from '../../../../../shared/orca-profiles/orca-profiles'
 import { noopUnsubscribe } from '../web-storage'
+import type { OctotekSyncStatus } from '../../../../../shared/octotek/octotek-sync-status'
 
 export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
   const webOrcaProfileAuthStatus = () =>
@@ -76,7 +77,22 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
         status: 'failed',
         error: '',
         errorCode: 'unconfigured'
-      })
+      }),
+      octotekSyncStatus: async () => webOctotekSyncStatus,
+      octotekSyncNow: async () => webOctotekSyncStatus,
+      octotekSyncSetEnabled: async () => webOctotekSyncStatus,
+      octotekSyncDismissProject: async () => webOctotekSyncStatus,
+      onOctotekSyncStatusChanged: () => noopUnsubscribe
     }
   }
+}
+
+// Sync runs in the desktop app only; the browser fallback hides the section.
+const webOctotekSyncStatus: OctotekSyncStatus = {
+  available: false,
+  enabled: false,
+  running: false,
+  settings: { outcome: null, lastSyncedAt: null, keys: 0 },
+  colleagues: { outcome: null, lastSyncedAt: null, count: 0, problems: [] },
+  projects: { count: 0, missing: [] }
 }

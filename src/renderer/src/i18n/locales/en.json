@@ -2973,6 +2973,26 @@
       "upgradeBannerTitle": "Upgrade to Multi-Repo Project",
       "upgradeBannerDescription": "Convert this folder group into a single Multi-Repo Project with coordinated worktrees and unified Source Control. Your custom hooks and workspaces are preserved.",
       "upgradeButton": "Upgrade to Multi-Repo Project"
+    },
+    "octotekSync": {
+      "clone": "Clone",
+      "colleagueProblem": "{{name}} didn’t sync: {{message}}",
+      "counts": "{{colleagues}} colleagues, {{projects}} projects and {{keys}} kinds of setting sync.",
+      "description": "Your settings, colleagues and projects follow you to any computer where you sign in with this account.",
+      "dismiss": "Dismiss",
+      "failed": "The last try failed. Check your connection and try again.",
+      "last": "Last synced {{when}}.",
+      "locate": "Locate",
+      "missingTitle": "Projects from your other computers",
+      "never": "Not synced yet on this computer.",
+      "off": "Off. Your settings and colleagues stay on this computer only.",
+      "projectCloned": "Cloned {{name}}",
+      "projectFailed": "That didn’t work",
+      "reconnect": "Your session expired. Sign in again to sync.",
+      "running": "Syncing…",
+      "signedOut": "Sign in to sync.",
+      "syncNow": "Sync now",
+      "title": "Sync across computers"
     }
   },
   "menu": {

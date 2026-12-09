@@ -109,7 +109,7 @@ export function OctotekSyncSection(): React.JSX.Element | null {
         title={title}
         description={t(
           'settings.octotekSync.description',
-          'Your settings and colleagues follow you to any computer where you sign in with this account.'
+          'Your settings, colleagues and projects follow you to any computer where you sign in with this account.'
         )}
         action={
           <Switch
