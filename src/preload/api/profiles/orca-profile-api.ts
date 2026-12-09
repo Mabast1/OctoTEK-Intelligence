@@ -85,5 +85,6 @@ export type OrcaProfileApi = {
   octotekSyncStatus: () => Promise<OctotekSyncStatus>
   octotekSyncNow: () => Promise<OctotekSyncStatus>
   octotekSyncSetEnabled: (enabled: boolean) => Promise<OctotekSyncStatus>
+  octotekSyncDismissProject: (key: string) => Promise<OctotekSyncStatus>
   onOctotekSyncStatusChanged: (callback: (status: OctotekSyncStatus) => void) => () => void
 }

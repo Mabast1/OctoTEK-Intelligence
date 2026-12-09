@@ -1,10 +1,13 @@
-import { isOctotekSyncedSettingKey } from '../../../shared/octotek/settings-sync-keys'
 import {
   downloadSyncedSettings,
   uploadSyncedSettings,
   type SettingsSyncFetch
 } from './settings-sync-client'
-import { mergeSyncedSettings, type SyncedSettingsDocument } from './settings-sync-merge'
+import {
+  isSyncedDocumentKey,
+  mergeSyncedSettings,
+  type SyncedSettingsDocument
+} from './settings-sync-merge'
 import { SyncPoll, type SyncPollOutcome } from './sync-poll'
 import {
   defaultSettingsSyncState,
@@ -114,6 +117,11 @@ export class OctotekSettingsSync {
     return this.state.enabled
   }
 
+  /** The account this computer last synced with. */
+  accountUserId(): string | undefined {
+    return this.state.userId
+  }
+
   setEnabled(enabled: boolean): void {
     this.enabledSetBeforeLoad = true
     this.state = { ...this.state, enabled }
@@ -157,7 +165,7 @@ export class OctotekSettingsSync {
     if (this.applying) {
       return
     }
-    const keys = Object.keys(updates).filter(isOctotekSyncedSettingKey)
+    const keys = Object.keys(updates).filter(isSyncedDocumentKey)
     if (keys.length === 0) {
       return
     }

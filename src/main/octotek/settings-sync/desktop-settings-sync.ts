@@ -19,6 +19,9 @@ import { colleagueSyncEndpoint } from '../colleague-sync/colleague-sync-client'
 import { OctotekColleagueSync } from '../colleague-sync/colleague-sync-service'
 import { colleagueSyncStatePath } from '../colleague-sync/colleague-sync-state'
 import { OCTOTEK_SYNCED_SETTING_KEYS } from '../../../shared/octotek/settings-sync-keys'
+import { OCTOTEK_PROJECTS_SYNC_KEY } from '../../../shared/octotek/project-sync'
+import { createDesktopProjectSync } from '../project-sync/desktop-project-sync'
+import { projectSyncStatePath, type OctotekProjectSync } from '../project-sync/project-sync-host'
 import {
   OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL,
   type OctotekSyncStatus
@@ -26,6 +29,7 @@ import {
 
 let service: OctotekSettingsSync | null = null
 let colleagues: OctotekColleagueSync | null = null
+let projects: OctotekProjectSync | null = null
 const FOCUS_SYNC_MIN_GAP_MS = 60_000
 const COLLEAGUE_CHANGE_DELAY_MS = 3_000
 
@@ -77,20 +81,44 @@ export function startOctotekSettingsSync(store: Store): void {
   if (service || !OCTOTEK_LOGIN_ACTIVE) {
     return
   }
+  const projectSync = createDesktopProjectSync(store, projectSyncStatePath(app.getPath('userData')))
+  projects = projectSync
   service = new OctotekSettingsSync({
     statePath: settingsSyncStatePath(app.getPath('userData')),
     fetch: (url, init) => mainSessionFetch(url, init),
-    getSettings: () => store.getSettings() as unknown as Record<string, unknown>,
-    applySettings: async (updates) => {
-      await handleSettingsSet(
-        store,
-        state.agentAwakeService ?? undefined,
-        SYNC_EVENT,
-        updates as Partial<GlobalSettings>
-      )
+    getSettings: () => {
+      const settings = store.getSettings() as unknown as Record<string, unknown>
+      const list = projectSync.projectsFor(service?.accountUserId())
+      return list ? { ...settings, [OCTOTEK_PROJECTS_SYNC_KEY]: list } : settings
     },
-    onSettingsChanged: (listener) =>
-      store.onSettingsChanged((updates) => listener(updates as Record<string, unknown>)),
+    applySettings: async (updates) => {
+      const { [OCTOTEK_PROJECTS_SYNC_KEY]: list, ...rest } = updates
+      if (list !== undefined) {
+        await projectSync.apply(list, service?.accountUserId())
+        broadcastStatus()
+      }
+      if (Object.keys(rest).length > 0) {
+        await handleSettingsSet(
+          store,
+          state.agentAwakeService ?? undefined,
+          SYNC_EVENT,
+          // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the merge only applies allowlisted setting keys here; handleSettingsSet sanitizes each value.
+          rest as Partial<GlobalSettings>
+        )
+      }
+    },
+    onSettingsChanged: (listener) => {
+      const stopSettings = store.onSettingsChanged((updates) =>
+        listener(updates as Record<string, unknown>)
+      )
+      const stopProjects = projectSync.onChange((list) =>
+        listener({ [OCTOTEK_PROJECTS_SYNC_KEY]: list })
+      )
+      return () => {
+        stopSettings()
+        stopProjects()
+      }
+    },
     getAccount: currentAccount,
     log: (message, error) => console.warn(`[octotek-settings-sync] ${message}`, error ?? '')
   })
@@ -102,7 +130,7 @@ export function startOctotekSettingsSync(store: Store): void {
     const now = Date.now()
     if (now - lastFocusSyncAt >= FOCUS_SYNC_MIN_GAP_MS) {
       lastFocusSyncAt = now
-      void service?.sync()
+      void projects?.refresh().then(() => service?.sync())
       void colleagues?.sync()
     }
   })
@@ -186,6 +214,10 @@ export function getOctotekSyncStatus(): OctotekSyncStatus {
       count: people?.colleagues ?? 0,
       problems: people?.problems ?? [],
       ...(people?.blocked ? { blocked: people.blocked } : {})
+    },
+    projects: {
+      count: projects?.count() ?? 0,
+      missing: projects?.missing() ?? []
     }
   }
 }
@@ -204,6 +236,7 @@ export async function syncOctotekNow(): Promise<OctotekSyncStatus> {
   running += 1
   broadcastStatus()
   try {
+    await projects?.refresh()
     await Promise.all([service?.sync(), colleagues?.sync()])
   } finally {
     running -= 1
@@ -218,6 +251,13 @@ export async function setOctotekSyncEnabled(enabled: boolean): Promise<OctotekSy
   if (enabled) {
     return syncOctotekNow()
   }
+  broadcastStatus()
+  return getOctotekSyncStatus()
+}
+
+/** Settings' Dismiss on a project from another computer. */
+export async function dismissOctotekProject(key: string): Promise<OctotekSyncStatus> {
+  await projects?.dismiss(key)
   broadcastStatus()
   return getOctotekSyncStatus()
 }

@@ -76,6 +76,7 @@ export const orcaProfilesApi = {
   octotekSyncStatus: () => ipcRenderer.invoke('octotekSync:status'),
   octotekSyncNow: () => ipcRenderer.invoke('octotekSync:syncNow'),
   octotekSyncSetEnabled: (enabled) => ipcRenderer.invoke('octotekSync:setEnabled', enabled),
+  octotekSyncDismissProject: (key) => ipcRenderer.invoke('octotekSync:dismissProject', key),
   onOctotekSyncStatusChanged: (callback: (status: OctotekSyncStatus) => void): (() => void) => {
     const listener = (_event: unknown, status: OctotekSyncStatus): void => callback(status)
     ipcRenderer.on(OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL, listener)

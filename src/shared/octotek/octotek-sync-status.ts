@@ -1,10 +1,12 @@
-// OctoTEK: what Settings shows about settings and colleague sync on this computer.
+// OctoTEK: what Settings shows about settings, colleague and project sync on this computer.
+import type { MissingSyncedProject } from './project-sync'
 
 export const OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL = 'octotekSync:statusChanged'
 export const OCTOTEK_SYNC_IPC_CHANNELS = [
   'octotekSync:status',
   'octotekSync:syncNow',
-  'octotekSync:setEnabled'
+  'octotekSync:setEnabled',
+  'octotekSync:dismissProject'
 ] as const
 
 export type OctotekSyncPartOutcome =
@@ -33,5 +35,11 @@ export type OctotekSyncStatus = {
     count: number
     problems: { name: string; message: string }[]
     blocked?: string
+  }
+  projects: {
+    /** This computer's git projects that follow the account. */
+    count: number
+    /** The account's projects this computer lacks: Settings offers Clone or Locate. */
+    missing: MissingSyncedProject[]
   }
 }

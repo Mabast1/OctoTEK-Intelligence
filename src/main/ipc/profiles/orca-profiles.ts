@@ -91,6 +91,9 @@ export function registerOrcaProfileHandlers(
     ipc.handle('octotekSync:setEnabled', (_event, enabled: unknown) =>
       sync.setOctotekSyncEnabled(enabled === true)
     )
+    ipc.handle('octotekSync:dismissProject', (_event, key: unknown) =>
+      typeof key === 'string' ? sync.dismissOctotekProject(key) : sync.getOctotekSyncStatus()
+    )
   })
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {
