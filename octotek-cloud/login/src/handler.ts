@@ -10,11 +10,15 @@ import { isRelayHostId, mintRelayToken, relayHostIdFor, relayJwks } from './rela
 import { isConnectorMachineId, mintConnectorToken } from './connector-token'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
 import { CODE_SCRIPT_HASH, codePage, emailPage, messagePage } from './pages'
+import { ADMIN_CALLBACK_FLAG, createAdminHandler } from './admin'
+import type { AdminStore, DeviceReport, MfaProvider } from './admin-supabase'
+import { deviceReport } from './device-report'
 import {
   UpstreamError,
   type AuthProvider,
   type LoginStore,
   type PendingRequest,
+  type ColleagueRecord,
   type SettingsDocument,
   type SupabaseSession,
   type SupabaseUser
@@ -25,12 +29,21 @@ export type HandlerDeps = {
   auth: AuthProvider
   store: LoginStore
   artifacts: ArtifactStore
+  /** Super admin portal (/admin) and device check-ins; off when missing. */
+  admin?: { mfa: MfaProvider; store: AdminStore }
   now?: () => number
 }
+
+/** Work that may finish after the response (Cloudflare's ctx.waitUntil). */
+export type Defer = (work: Promise<unknown>) => void
 
 const REQUEST_TTL_MS = 15 * 60_000
 const CODE_TTL_MS = 2 * 60_000
 const MAX_SETTINGS_BYTES = 256 * 1024
+/** One colleague: its SOUL.md, skills and picture. The table allows a little under 4 MB. */
+export const MAX_COLLEAGUE_BYTES = 3 * 1024 * 1024
+export const COLLEAGUE_SYNC_FLAG = 'octotek.colleagueSync'
+const COLLEAGUE_PATH = /^\/v1\/octotek\/colleagues\/([a-z0-9-]{8,64})$/
 export const SETTINGS_SYNC_FLAG = 'octotek.settingsSync'
 
 function json(status: number, body: unknown): Response {
@@ -103,7 +116,10 @@ function organizations(user: SupabaseUser) {
 
 function capabilities(now: number) {
   // relay.use: every OctoTEK account may pair a phone through the OctoTEK relay.
-  return { flags: { [SETTINGS_SYNC_FLAG]: true, 'relay.use': true }, refreshedAt: now }
+  return {
+    flags: { [SETTINGS_SYNC_FLAG]: true, [COLLEAGUE_SYNC_FLAG]: true, 'relay.use': true },
+    refreshedAt: now
+  }
 }
 
 function sessionBody(session: SupabaseSession, now: number) {
@@ -123,9 +139,12 @@ function bearer(request: Request): string | null {
   return match ? match[1].trim() : null
 }
 
-async function readJson(request: Request): Promise<Record<string, unknown>> {
+async function readJson(
+  request: Request,
+  maxBytes = MAX_SETTINGS_BYTES
+): Promise<Record<string, unknown>> {
   const text = await request.text()
-  if (text.length > MAX_SETTINGS_BYTES + 4096) {
+  if (text.length > maxBytes + 4096) {
     throw new HttpError(413, 'body_too_large')
   }
   if (!text) {
@@ -159,9 +178,26 @@ function str(value: unknown): string {
   return typeof value === 'string' ? value.trim() : ''
 }
 
-export function createHandler(deps: HandlerDeps): (request: Request) => Promise<Response> {
+export function createHandler(
+  deps: HandlerDeps
+): (request: Request, defer?: Defer) => Promise<Response> {
   const { config, auth, store } = deps
   const now = deps.now ?? Date.now
+  const admin = deps.admin
+    ? createAdminHandler({ config, auth, mfa: deps.admin.mfa, store: deps.admin.store, now })
+    : null
+
+  /** Notes which computer (or relay host) used an account; never blocks or fails the request. */
+  function noteDevice(defer: Defer, report: DeviceReport | null): void {
+    if (!report || !deps.admin) return
+    defer(
+      deps.admin.store
+        .recordDevice(report)
+        .catch((error) =>
+          console.error('octotek-login device', error instanceof Error ? error.message : error)
+        )
+    )
+  }
 
   async function liveRequest(id: string): Promise<PendingRequest | null> {
     if (!id) {
@@ -365,7 +401,7 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     return redirect(back.toString())
   }
 
-  async function sessionExchange(request: Request): Promise<Response> {
+  async function sessionExchange(request: Request, defer: Defer): Promise<Response> {
     const body = await readJson(request)
     const code = str(body.code)
     const verifier = str(body.codeVerifier)
@@ -382,17 +418,20 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
       return json(400, { error: 'invalid_grant' })
     }
     const session = JSON.parse(unseal(issued.sealedSession, config.codeSecret)) as SupabaseSession
+    noteDevice(defer, deviceReport(request, session.user.id, str(body.machineId), 'seen'))
     return json(200, sessionBody(session, now()))
   }
 
-  async function refresh(request: Request): Promise<Response> {
+  async function refresh(request: Request, defer: Defer): Promise<Response> {
     const body = await readJson(request)
     const refreshToken = str(body.refreshToken)
     if (!refreshToken) {
       return json(401, { error: 'invalid_refresh_token' })
     }
     try {
-      return json(200, sessionBody(await auth.refresh(refreshToken), now()))
+      const session = await auth.refresh(refreshToken)
+      noteDevice(defer, deviceReport(request, session.user.id, str(body.machineId), 'seen'))
+      return json(200, sessionBody(session, now()))
     } catch (error) {
       // The app signs out only on this exact answer, so outages must not look like it.
       if (error instanceof UpstreamError && (error.status === 400 || error.status === 401)) {
@@ -417,7 +456,7 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     }
   }
 
-  async function relayToken(request: Request): Promise<Response> {
+  async function relayToken(request: Request, defer: Defer): Promise<Response> {
     const { user } = await requireUser(request)
     const body = await readJson(request)
     const relayHostId = str(body.relayHostId)
@@ -425,6 +464,7 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     if (!isRelayHostId(relayHostId) || relayHostIdFor(str(body.hostPublicKeyB64)) !== relayHostId) {
       return json(400, { error: 'invalid_request' })
     }
+    noteDevice(defer, deviceReport(request, user.id, `relay:${relayHostId}`, 'relay'))
     return json(
       200,
       mintRelayToken({
@@ -437,12 +477,13 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     )
   }
 
-  async function connectorToken(request: Request): Promise<Response> {
+  async function connectorToken(request: Request, defer: Defer): Promise<Response> {
     const { user } = await requireUser(request)
     const machineId = str((await readJson(request)).machineId)
     if (!isConnectorMachineId(machineId)) {
       return json(400, { error: 'invalid_request' })
     }
+    noteDevice(defer, deviceReport(request, user.id, machineId, 'connector'))
     return json(
       200,
       mintConnectorToken({
@@ -528,7 +569,37 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
       : json(409, { error: 'revision_conflict', current: result.current })
   }
 
-  return async function handle(request: Request): Promise<Response> {
+  async function colleagues(request: Request): Promise<Response> {
+    const { token, user } = await requireUser(request)
+    return json(200, { colleagues: await store.listColleagues(token, user.id) })
+  }
+
+  async function colleague(request: Request, syncId: string): Promise<Response> {
+    const { token, user } = await requireUser(request)
+    if (request.method === 'GET') {
+      const found = await store.getColleague(token, user.id, syncId)
+      return found ? json(200, found) : json(404, { error: 'not_found' })
+    }
+    if (request.method !== 'PUT') {
+      return json(405, { error: 'method_not_allowed' })
+    }
+    const parsed = parseColleagueUpload(syncId, await readJson(request, MAX_COLLEAGUE_BYTES))
+    if (!parsed) {
+      return json(400, { error: 'invalid_colleague' })
+    }
+    if (JSON.stringify(parsed.data ?? null).length > MAX_COLLEAGUE_BYTES) {
+      return json(413, { error: 'colleague_too_large' })
+    }
+    const result = await store.saveColleague(token, parsed)
+    return result.status === 'saved'
+      ? json(200, result.colleague)
+      : json(409, { error: 'stale', current: result.current })
+  }
+
+  return async function handle(
+    request: Request,
+    defer: Defer = (work) => void work
+  ): Promise<Response> {
     const url = new URL(request.url)
     const routed = url.searchParams.get('__path')
     const path = url.pathname.startsWith('/v1/') ? url.pathname : (routed ?? url.pathname)
@@ -546,6 +617,10 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
           { store: deps.artifacts, now },
           messagePage
         )
+      }
+      const adminResponse = admin ? await admin.handle(request, url, path) : null
+      if (adminResponse) {
+        return adminResponse
       }
       const artifactResponse =
         (await handleArtifactPage(request, path, { store: deps.artifacts, now }, messagePage)) ??
@@ -583,13 +658,15 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
         case 'GET /v1/desktop/auth/oauth':
           return await oauthStart(url)
         case 'GET /v1/desktop/auth/oauth-callback':
-          return await oauthCallback(url)
+          return admin && url.searchParams.get(ADMIN_CALLBACK_FLAG) === '1'
+            ? await admin.emailLink(request, url)
+            : await oauthCallback(url)
         case 'GET /v1/desktop/auth/cancel':
           return await cancel(url)
         case 'POST /v1/desktop/auth/session':
-          return await sessionExchange(request)
+          return await sessionExchange(request, defer)
         case 'POST /v1/desktop/auth/refresh':
-          return await refresh(request)
+          return await refresh(request, defer)
         case 'POST /v1/desktop/auth/capabilities':
           return await capabilitiesRoute(request)
         case 'POST /v1/desktop/auth/profile':
@@ -599,16 +676,23 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
         case 'POST /v1/desktop/auth/logout':
           return await logout(request)
         case 'POST /v1/desktop/auth/relay-token':
-          return await relayToken(request)
+          return await relayToken(request, defer)
         case 'POST /v1/desktop/auth/connector-token':
-          return await connectorToken(request)
+          return await connectorToken(request, defer)
         case 'GET /.well-known/jwks.json':
           return json(200, relayJwks(config.codeSecret))
         case 'GET /v1/octotek/settings':
         case 'PUT /v1/octotek/settings':
           return await settings(request)
-        default:
+        case 'GET /v1/octotek/colleagues':
+          return await colleagues(request)
+        default: {
+          const colleaguePath = COLLEAGUE_PATH.exec(path.replace(/\/+$/, ''))
+          if (colleaguePath && (request.method === 'GET' || request.method === 'PUT')) {
+            return await colleague(request, colleaguePath[1])
+          }
           return json(404, { error: 'not_found' })
+        }
       }
     } catch (error) {
       if (error instanceof HttpError) {
@@ -651,4 +735,30 @@ export function parseSettingsUpload(body: Record<string, unknown>): {
     stamps[key] = stamp
   }
   return { baseRevision, values: values as Record<string, unknown>, updatedAt: stamps }
+}
+
+export function parseColleagueUpload(
+  syncId: string,
+  body: Record<string, unknown>
+): ColleagueRecord | null {
+  const { updatedAt, deleted, hash, data } = body
+  if (typeof updatedAt !== 'number' || !Number.isSafeInteger(updatedAt) || updatedAt <= 0) {
+    return null
+  }
+  if (typeof deleted !== 'boolean' || (hash !== undefined && typeof hash !== 'string')) {
+    return null
+  }
+  if (typeof hash === 'string' && hash.length > 128) {
+    return null
+  }
+  if (!deleted && (!data || typeof data !== 'object' || Array.isArray(data))) {
+    return null
+  }
+  return {
+    syncId,
+    updatedAt,
+    deleted,
+    hash: typeof hash === 'string' ? hash : '',
+    data: deleted ? null : (data as Record<string, unknown>)
+  }
 }

@@ -29,7 +29,7 @@ import { useLocalCliSkillFreshnessName } from '../../../../hooks/skills/freshnes
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
-import { CLI_DISPLAY_COMMAND } from '../../../../../../shared/branding/product-brand'
+import { cliProductAliasFor } from '../../../../../../shared/branding/product-brand'
 import { getShowInFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
 
 type CliSectionProps = {
@@ -51,6 +51,25 @@ function getInstallDescription(platform: string): string {
     return 'Register `orca` in your user PATH.'
   }
   return 'CLI registration is not yet available on this platform.'
+}
+
+/** OctoTEK: the octotek command and where it goes, or null where none is registered. */
+function getProductCommand(
+  status: CliInstallStatus | null,
+  commandName: string,
+  platform: string
+): { name: string; path: string | null } | null {
+  const name = cliProductAliasFor(commandName)
+  if (!name || status?.missingAliasPath || (platform === 'win32' && commandName.endsWith('-dev'))) {
+    return null
+  }
+  const commandPath = status?.commandPath
+  if (!commandPath) {
+    return { name, path: null }
+  }
+  const separator = platform === 'win32' ? '\\' : '/'
+  const directory = commandPath.slice(0, commandPath.lastIndexOf(separator) + 1)
+  return { name, path: `${directory}${name}${platform === 'win32' ? '.cmd' : ''}` }
 }
 
 function getFallbackCommandName(platform: string): string {
@@ -104,9 +123,13 @@ export function CliSection({
 
   const closeDialog = useCallback((): void => setDialogOpen(false), [])
   const commandName = status?.commandName ?? getFallbackCommandName(currentPlatform)
+  // OctoTEK: show the octotek command registered beside orca (Windows dev builds have none).
+  const productCommand = getProductCommand(status, commandName, currentPlatform)
+  const shownCommandName = productCommand?.name ?? commandName
+  const shownCommandPath = productCommand?.path ?? status?.commandPath
   const { busyAction, installFailure, clearInstallFailure, install, remove } =
     useCliRegistrationActions({
-      commandName,
+      commandName: shownCommandName,
       mountedRef,
       onStatusChange: handleStatusChange,
       onSettled: closeDialog
@@ -150,11 +173,7 @@ export function CliSection({
   const shellCommandLabel = t(
     'settings.general.cli.otherTerminals',
     '{{command}} in other terminals',
-    // OctoTEK: name the product command; dev builds keep their own name.
-    {
-      command:
-        status?.missingAliasPath || commandName === 'orca-dev' ? commandName : CLI_DISPLAY_COMMAND
-    }
+    { command: shownCommandName }
   )
   const showDiagnostics = Boolean(
     installFailure ||
@@ -180,13 +199,18 @@ export function CliSection({
                       'auto.components.settings.CliSection.d363e5929b',
                       'Checking CLI registration…'
                     )
-                  : showDiagnostics
-                    ? formatCliUserFacingDetail(status?.detail) ||
-                      getInstallDescription(currentPlatform)
-                    : t(
-                        'settings.general.cli.description',
-                        'Orca’s own terminals already have it.'
-                      )}
+                  : productCommand && status?.state === 'stale'
+                    ? t(
+                        'auto.components.settings.CliSection.productCommandStale',
+                        'An older launcher is registered here. Turn this on to update it.'
+                      )
+                    : showDiagnostics
+                      ? formatCliUserFacingDetail(status?.detail) ||
+                        getInstallDescription(currentPlatform)
+                      : t(
+                          'settings.general.cli.description',
+                          'Orca’s own terminals already have it.'
+                        )}
               </p>
             </div>
             <div className="flex items-center gap-2">
@@ -223,14 +247,14 @@ export function CliSection({
             </div>
           </div>
 
-          {showDiagnostics && status?.commandPath ? (
+          {showDiagnostics && shownCommandPath ? (
             <p className="text-xs text-muted-foreground">
               {t('auto.components.settings.CliSection.15eaad0d31', 'Command path:')}{' '}
-              <code className="rounded bg-muted px-1 py-0.5 text-[11px]">{status.commandPath}</code>
+              <code className="rounded bg-muted px-1 py-0.5 text-[11px]">{shownCommandPath}</code>
             </p>
           ) : null}
 
-          {status?.state === 'stale' && status.currentTarget ? (
+          {status?.state === 'stale' && status.currentTarget && !productCommand ? (
             <p className="text-xs text-amber-600 dark:text-amber-400">
               {t('auto.components.settings.CliSection.b0c310ab46', 'Existing launcher target:')}{' '}
               <code>{status.currentTarget}</code>
@@ -272,7 +296,7 @@ export function CliSection({
                 {t(
                   'auto.components.settings.CliSection.a2b13efa94',
                   'Failed to register `{{value0}}` in PATH.',
-                  { value0: commandName }
+                  { value0: shownCommandName }
                 )}
               </p>
               <p className="leading-snug">{installFailure.reason}</p>
@@ -335,8 +359,8 @@ export function CliSection({
 
       <CliRegistrationDialog
         busyAction={busyAction}
-        commandName={commandName}
-        commandPath={status?.commandPath}
+        commandName={shownCommandName}
+        commandPath={shownCommandPath}
         isEnabled={isEnabled}
         isSupported={isSupported}
         onInstall={install}

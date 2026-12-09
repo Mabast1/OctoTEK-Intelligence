@@ -5,7 +5,9 @@ import {
   type SettingsSyncFetch
 } from './settings-sync-client'
 import { mergeSyncedSettings, type SyncedSettingsDocument } from './settings-sync-merge'
+import { SyncPoll, type SyncPollOutcome } from './sync-poll'
 import {
+  defaultSettingsSyncState,
   readSettingsSyncState,
   writeSettingsSyncState,
   type SettingsSyncState
@@ -30,16 +32,11 @@ export type SettingsSyncDeps = {
   log?: (message: string, error?: unknown) => void
 }
 
-export type SettingsSyncOutcome =
-  | 'disabled'
-  | 'signed-out'
-  | 'reconnect-required'
-  | 'in-sync'
-  | 'updated'
-  | 'failed'
+export type SettingsSyncOutcome = SyncPollOutcome
 
 const UPLOAD_DELAY_MS = 2_000
-const POLL_INTERVAL_MS = 5 * 60_000
+const POLL_BASE_MS = 5 * 60_000
+const POLL_MAX_MS = 60 * 60_000
 const MAX_CONFLICT_RETRIES = 3
 
 export class OctotekSettingsSync {
@@ -48,13 +45,29 @@ export class OctotekSettingsSync {
   private running: Promise<SettingsSyncOutcome> | null = null
   private rerun = false
   private uploadTimer: ReturnType<typeof setTimeout> | null = null
-  private pollTimer: ReturnType<typeof setInterval> | null = null
+  private readonly poll = new SyncPoll(() => this.sync(), POLL_BASE_MS, POLL_MAX_MS)
   private unsubscribe: (() => void) | null = null
   private readonly now: () => number
+  private enabledSetBeforeLoad = false
+  private readonly loaded: Promise<void>
+  private saving: Promise<void>
 
   constructor(private readonly deps: SettingsSyncDeps) {
-    this.state = readSettingsSyncState(deps.statePath)
+    this.state = defaultSettingsSyncState()
     this.now = deps.now ?? Date.now
+    this.loaded = readSettingsSyncState(deps.statePath).then((stored) => {
+      // Changes made before the file was read keep their newer stamps.
+      const stamps = { ...stored.stamps }
+      for (const [key, stamp] of Object.entries(this.state.stamps)) {
+        stamps[key] = Math.max(stamp, stamps[key] ?? 0)
+      }
+      this.state = {
+        ...stored,
+        stamps,
+        enabled: this.enabledSetBeforeLoad ? this.state.enabled : stored.enabled
+      }
+    })
+    this.saving = this.loaded
   }
 
   start(): void {
@@ -62,22 +75,22 @@ export class OctotekSettingsSync {
       return
     }
     this.unsubscribe = this.deps.onSettingsChanged((updates) => this.localChanged(updates))
-    this.pollTimer = setInterval(() => void this.sync(), POLL_INTERVAL_MS)
-    this.pollTimer.unref?.()
     void this.sync()
   }
 
   stop(): void {
     this.unsubscribe?.()
     this.unsubscribe = null
-    if (this.pollTimer) {
-      clearInterval(this.pollTimer)
-    }
+    this.poll.cancel()
     if (this.uploadTimer) {
       clearTimeout(this.uploadTimer)
     }
-    this.pollTimer = null
     this.uploadTimer = null
+  }
+
+  /** Resolves once this computer's saved sync state is read. */
+  whenLoaded(): Promise<void> {
+    return this.loaded
   }
 
   isEnabled(): boolean {
@@ -85,8 +98,9 @@ export class OctotekSettingsSync {
   }
 
   setEnabled(enabled: boolean): void {
+    this.enabledSetBeforeLoad = true
     this.state = { ...this.state, enabled }
-    this.save()
+    void this.save()
     if (enabled) {
       void this.sync()
     }
@@ -104,6 +118,7 @@ export class OctotekSettingsSync {
         this.rerun = false
         outcome = await this.syncOnce()
       } while (this.rerun)
+      this.poll.settle(outcome)
       return outcome
     })().finally(() => {
       this.running = null
@@ -125,7 +140,7 @@ export class OctotekSettingsSync {
       stamps[key] = stamp
     }
     this.state = { ...this.state, stamps }
-    this.save()
+    void this.save()
     if (!this.state.enabled) {
       return
     }
@@ -140,7 +155,9 @@ export class OctotekSettingsSync {
   }
 
   private async syncOnce(): Promise<SettingsSyncOutcome> {
+    await this.loaded
     if (!this.state.enabled) {
+      await this.saving
       return 'disabled'
     }
     let account: SettingsSyncAccount | null
@@ -156,7 +173,7 @@ export class OctotekSettingsSync {
     if (this.state.userId !== account.userId) {
       // A new account on this computer: its saved copy wins over what was here.
       this.state = { enabled: this.state.enabled, userId: account.userId, revision: 0, stamps: {} }
-      this.save()
+      await this.save()
     }
     const signedIn = account
     try {
@@ -209,17 +226,18 @@ export class OctotekSettingsSync {
         }
       }
       this.state = { ...this.state, revision: remote.revision, stamps }
-      this.save()
+      await this.save()
       return changedHere || merge.needsUpload ? 'updated' : 'in-sync'
     }
     return 'failed'
   }
 
-  private save(): void {
-    try {
-      writeSettingsSyncState(this.deps.statePath, this.state)
-    } catch (error) {
-      this.deps.log?.('could not save settings sync state', error)
-    }
+  /** Writes in order, after the saved state is read, so an older write never lands last. */
+  private save(): Promise<void> {
+    const snapshot = this.state
+    this.saving = this.saving
+      .then(() => writeSettingsSyncState(this.deps.statePath, snapshot))
+      .catch((error: unknown) => this.deps.log?.('could not save settings sync state', error))
+    return this.saving
   }
 }

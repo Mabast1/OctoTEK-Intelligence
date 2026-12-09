@@ -1,6 +1,6 @@
 import { basename, dirname, join } from 'node:path'
 import type { CliInstallStatus } from '../../../shared/cli/cli-install-types'
-import { CLI_PRODUCT_ALIAS } from '../../../shared/branding/product-brand'
+import { CLI_PRODUCT_ALIAS, cliProductAliasFor } from '../../../shared/branding/product-brand'
 import { CliPathRegistration } from '../command-paths/cli-path-registration'
 import { buildMacPrivilegedSymlinkTransaction } from './cli-command-filesystem-transaction'
 
@@ -11,17 +11,17 @@ import { buildMacPrivilegedSymlinkTransaction } from './cli-command-filesystem-t
  */
 export abstract class CliProductAlias extends CliPathRegistration {
   protected productAliasPath(commandPath: string | null): string | null {
+    const aliasName = cliProductAliasFor(this.commandName)
     if (
-      !CLI_PRODUCT_ALIAS ||
+      !aliasName ||
       !commandPath ||
-      !this.isPackaged ||
       this.commandPathOverride ||
       (this.platform !== 'darwin' && this.platform !== 'linux') ||
-      basename(commandPath) === CLI_PRODUCT_ALIAS
+      basename(commandPath) === aliasName
     ) {
       return null
     }
-    return join(dirname(commandPath), CLI_PRODUCT_ALIAS)
+    return join(dirname(commandPath), aliasName)
   }
 
   // Rides along in the admin prompt `orca` already needs, so registering never asks twice.
@@ -113,7 +113,7 @@ export abstract class CliProductAlias extends CliPathRegistration {
 
 function warnAlias(aliasPath: string, error: unknown): void {
   console.warn(
-    `[cli] Could not update the ${CLI_PRODUCT_ALIAS} command at ${aliasPath}:`,
+    `[cli] Could not update the ${CLI_PRODUCT_ALIAS ?? 'octotek'} command at ${aliasPath}:`,
     error instanceof Error ? error.message : String(error)
   )
 }

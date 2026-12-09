@@ -21,6 +21,8 @@ domain.
 | `POST /v1/desktop/auth/relay-token` | Phone relay token (ES256, checked against `/.well-known/jwks.json`) |
 | `POST /v1/desktop/auth/connector-token` | Connector token and wake token for `octotek-cloud/connector` (same key) |
 | `GET`/`PUT /v1/octotek/settings` | Synced settings, newest change wins per setting |
+| `GET /v1/octotek/colleagues` | The account's colleagues (bots), without their data |
+| `GET`/`PUT /v1/octotek/colleagues/<syncId>` | One colleague; newest change wins, deletes are kept |
 
 The app's access token is the Supabase access token, so settings reads and
 writes run as that user under row level security.
@@ -31,7 +33,8 @@ writes run as that user under row level security.
 
 1. Open your project at [supabase.com/dashboard](https://supabase.com/dashboard).
 2. **SQL Editor > New query**: paste all of `supabase/migrations/0001_octotek_login.sql`
-   and click **Run**. It should say "Success. No rows returned".
+   and click **Run**. It should say "Success. No rows returned". Do the same, in order,
+   for `0002_octotek_artifacts.sql` and `0003_octotek_colleagues.sql` (colleague sync).
 3. Nothing to change in the email templates: Supabase's default email sends a
    sign-in link, and the person clicks it on the same computer. Templates can
    only be edited once custom SMTP is set up (step 5); then you can add
@@ -86,6 +89,25 @@ address and build a release. That one change turns on Sign in and settings sync.
 Free plans cover personal use (Cloudflare: 100,000 requests a day). Supabase
 pauses free projects after about a week without traffic; settings checks from a
 running app keep it awake, or move to Pro to rule it out.
+
+### 5. Super admin portal (`/admin`)
+
+A web page for OctoTEK staff that lists every account: sign-up and sign-in dates, sign-in methods,
+computers (name, OS, app version, first and last seen), phone relay and GitHub connector use,
+settings sync (counts and dates only), synced colleagues (names and roles only), share links and
+two-step status. It never shows chats, setting values, colleague personality files, share page
+contents or tokens. Every user page opened is written to an audit log.
+
+1. Run `supabase/migrations/0004_octotek_admin.sql` in the Supabase SQL editor (after 0001 and 0002;
+   0003 is optional, colleagues show once it is in).
+2. Put yourself on the staff list (sign in to the app once first):
+   `insert into public.octotek_staff (user_id, email) select id, email from auth.users where email = 'you@octotek.io';`
+3. Deploy this worker, then open `https://<worker>/admin`. Sign in with an email code, then set up
+   an authenticator app (required for every staff member; Supabase TOTP, free and on by default).
+
+Admin sessions last at most 12 hours. The emailed sign-in link comes back through
+`/v1/desktop/auth/oauth-callback?admin=1`, which the existing Supabase redirect URL already allows.
+Computers show up once they run an app version that sends `x-octotek-client` on sign-in refresh.
 
 ## Develop
 

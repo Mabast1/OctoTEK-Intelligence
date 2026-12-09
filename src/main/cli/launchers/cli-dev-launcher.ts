@@ -7,6 +7,7 @@ import {
   isAbsoluteForPlatform
 } from '../command-paths/cli-install-path-format'
 import { quotePosixShellDoubleQuotedApostrophe } from '../../../shared/shell/launch/shell-argument-quoting'
+import { CLI_PRODUCT_ALIAS } from '../../../shared/branding/product-brand'
 
 export async function ensureDevLauncher(args: {
   platform: NodeJS.Platform
@@ -45,6 +46,13 @@ export async function ensureDevLauncher(args: {
       encoding: 'utf8',
       mode: 0o755
     })
+    // OctoTEK: dev terminals answer to `octotek` too.
+    if (CLI_PRODUCT_ALIAS) {
+      await writeFile(join(dirname(launcherPath), CLI_PRODUCT_ALIAS), content, {
+        encoding: 'utf8',
+        mode: 0o755
+      })
+    }
   }
   return launcherPath
 }

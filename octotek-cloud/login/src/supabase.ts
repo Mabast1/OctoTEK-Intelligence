@@ -6,6 +6,8 @@ import {
   type IssuedCode,
   type LoginStore,
   type PendingRequest,
+  type ColleagueRecord,
+  type SaveColleagueResult,
   type SaveSettingsResult,
   type SettingsDocument,
   type SupabaseSession,
@@ -21,7 +23,7 @@ export function isLegacyJwtKey(key: string): boolean {
 
 const TIMEOUT_MS = 15_000
 
-async function call(fetchImpl: Fetch, url: string, init: RequestInit): Promise<unknown> {
+export async function call(fetchImpl: Fetch, url: string, init: RequestInit): Promise<unknown> {
   const response = await fetchImpl(url, { ...init, signal: AbortSignal.timeout(TIMEOUT_MS) })
   const text = await response.text()
   const body: unknown = text ? safeJson(text) : null
@@ -48,7 +50,7 @@ function safeJson(text: string): unknown {
   }
 }
 
-function toSession(value: unknown): SupabaseSession {
+export function toSession(value: unknown): SupabaseSession {
   const record = (value ?? {}) as Record<string, unknown>
   const user = record.user as SupabaseUser | undefined
   if (
@@ -179,6 +181,24 @@ type SettingsRow = {
   revision: number
   settings: Record<string, unknown>
   updated_at_map: Record<string, number>
+}
+
+type ColleagueRow = {
+  sync_id: string
+  updated_at_ms: number | string
+  deleted: boolean
+  hash: string | null
+  data?: Record<string, unknown> | null
+}
+
+function fromColleagueRow(row: ColleagueRow): ColleagueRecord {
+  return {
+    syncId: row.sync_id,
+    updatedAt: Number(row.updated_at_ms),
+    deleted: row.deleted === true,
+    hash: row.hash ?? '',
+    data: row.data ?? null
+  }
 }
 
 function fromRequestRow(row: RequestRow): PendingRequest {
@@ -323,6 +343,44 @@ export function createSupabaseStore(config: LoginConfig, fetchImpl: Fetch = fetc
       return result.status === 'saved'
         ? { status: 'saved', document }
         : { status: 'conflict', current: document }
+    },
+    async listColleagues(accessToken, userId) {
+      const rows = (await call(
+        fetchImpl,
+        `${rest}/octotek_user_colleagues?user_id=eq.${encodeURIComponent(userId)}&select=sync_id,updated_at_ms,deleted,hash`,
+        { method: 'GET', headers: asUser(accessToken) }
+      )) as ColleagueRow[] | null
+      return (Array.isArray(rows) ? rows : []).map((row) => {
+        const { data: _data, ...summary } = fromColleagueRow(row)
+        return summary
+      })
+    },
+    async getColleague(accessToken, userId, syncId) {
+      const row = first<ColleagueRow>(
+        await call(
+          fetchImpl,
+          `${rest}/octotek_user_colleagues?user_id=eq.${encodeURIComponent(userId)}&sync_id=eq.${encodeURIComponent(syncId)}&select=sync_id,updated_at_ms,deleted,hash,data`,
+          { method: 'GET', headers: asUser(accessToken) }
+        )
+      )
+      return row ? fromColleagueRow(row) : null
+    },
+    async saveColleague(accessToken, colleague): Promise<SaveColleagueResult> {
+      const result = (await call(fetchImpl, `${rest}/rpc/octotek_save_colleague`, {
+        method: 'POST',
+        headers: asUser(accessToken),
+        body: JSON.stringify({
+          p_sync_id: colleague.syncId,
+          p_updated_at_ms: colleague.updatedAt,
+          p_deleted: colleague.deleted,
+          p_hash: colleague.hash,
+          p_data: colleague.deleted ? null : colleague.data
+        })
+      })) as { status: 'saved' | 'stale' } & ColleagueRow
+      const record = fromColleagueRow(result)
+      return result.status === 'saved'
+        ? { status: 'saved', colleague: record }
+        : { status: 'stale', current: record }
     }
   }
 }

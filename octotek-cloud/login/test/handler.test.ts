@@ -14,7 +14,13 @@ function pkce() {
 function setup() {
   const auth = fakeAuth()
   const store = memoryStore()
-  const handle = createHandler({ config, auth, store, artifacts: memoryArtifacts(), now: () => 1_000_000 })
+  const handle = createHandler({
+    config,
+    auth,
+    store,
+    artifacts: memoryArtifacts(),
+    now: () => 1_000_000
+  })
   return { auth, store, handle }
 }
 
@@ -235,7 +241,6 @@ describe('desktop sign-in', () => {
     expect((await handle(post('/v1/desktop/auth/capabilities', {}, accessToken))).status).toBe(401)
   })
 
-
   it('routes paths passed through the Vercel rewrite', async () => {
     const { handle } = setup()
     const response = await handle(new Request(`${BASE}/api/router?__path=/v1/health`))
@@ -292,5 +297,70 @@ describe('settings sync', () => {
       post('/v1/octotek/settings', { baseRevision: -1, values: {}, updatedAt: {} }, access, 'PUT')
     )
     expect(bad.status).toBe(400)
+  })
+})
+
+describe('colleague sync', () => {
+  async function token(handle: (r: Request) => Promise<Response>) {
+    const refreshed = await handle(post('/v1/desktop/auth/refresh', { refreshToken: 'refresh-0' }))
+    return ((await refreshed.json()) as { accessToken: string }).accessToken
+  }
+  const get = (path: string, access: string) =>
+    new Request(`${BASE}${path}`, { headers: { authorization: `Bearer ${access}` } })
+
+  it('lists, saves newest-wins, reads one and keeps deletes', async () => {
+    const { handle } = setup()
+    const access = await token(handle)
+    const empty = await handle(get('/v1/octotek/colleagues', access))
+    expect(await empty.json()).toEqual({ colleagues: [] })
+
+    const path = '/v1/octotek/colleagues/echo-0001'
+    const saved = await handle(
+      post(
+        path,
+        { updatedAt: 10, deleted: false, hash: 'h1', data: { name: 'Echo' } },
+        access,
+        'PUT'
+      )
+    )
+    expect(saved.status).toBe(200)
+
+    const listed = (await (await handle(get('/v1/octotek/colleagues', access))).json()) as any
+    expect(listed.colleagues).toEqual([
+      { syncId: 'echo-0001', updatedAt: 10, deleted: false, hash: 'h1' }
+    ])
+    expect(((await (await handle(get(path, access))).json()) as any).data).toEqual({ name: 'Echo' })
+
+    const older = await handle(
+      post(path, { updatedAt: 9, deleted: false, hash: 'h0', data: { name: 'Old' } }, access, 'PUT')
+    )
+    expect(older.status).toBe(409)
+    expect(((await older.json()) as any).current.hash).toBe('h1')
+
+    const removed = await handle(post(path, { updatedAt: 11, deleted: true }, access, 'PUT'))
+    expect(removed.status).toBe(200)
+    expect(await removed.json()).toMatchObject({ deleted: true, data: null })
+  })
+
+  it('needs a signed-in user and well-formed uploads', async () => {
+    const { handle } = setup()
+    expect((await handle(new Request(`${BASE}/v1/octotek/colleagues`))).status).toBe(401)
+    const access = await token(handle)
+    const path = '/v1/octotek/colleagues/echo-0001'
+    expect((await handle(post(path, { updatedAt: 1, deleted: false }, access, 'PUT'))).status).toBe(
+      400
+    )
+    expect((await handle(post(path, { updatedAt: -1, deleted: true }, access, 'PUT'))).status).toBe(
+      400
+    )
+    expect((await handle(get('/v1/octotek/colleagues/BAD', access))).status).toBe(404)
+    expect((await handle(get(path, access))).status).toBe(404)
+  })
+
+  it('advertises colleague sync', async () => {
+    const { handle } = setup()
+    const access = await token(handle)
+    const caps = await handle(post('/v1/desktop/auth/capabilities', {}, access))
+    expect(((await caps.json()) as any).capabilities.flags['octotek.colleagueSync']).toBe(true)
   })
 })
