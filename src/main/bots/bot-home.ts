@@ -167,7 +167,7 @@ export function generatedBotHomeFiles(bot: Bot): BotHomeFile[] {
       text: [
         `# ${bot.name}`,
         '',
-        `You are ${bot.name}, ${brandAgentText('a bot that runs in Orca. This folder is your home.')}`,
+        brandAgentText(`You are ${bot.name}, a bot that runs in Orca. This folder is your home.`),
         '',
         ...(AGENT_PRODUCT_NAME_RULE ? [AGENT_PRODUCT_NAME_RULE, ''] : []),
         '- SOUL.md says who you are and how you work. Change it only when your owner asks.',

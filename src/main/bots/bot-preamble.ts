@@ -184,7 +184,9 @@ export function buildBotPreamble(input: {
   const { tools, rules } = botRulesSections(input.agent)
   return [
     [
-      `You are ${input.name}, ${brandAgentText('a bot that runs in Orca. Your home is the current folder.')}`,
+      brandAgentText(
+        `You are ${input.name}, a bot that runs in Orca. Your home is the current folder.`
+      ),
       AGENT_PRODUCT_NAME_RULE
     ]
       .filter(Boolean)
