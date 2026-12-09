@@ -146,11 +146,7 @@ const CODE_SCRIPT = `(() => {
   const sync = () => {
     hidden.value = boxes.map((b) => b.value).join('');
     boxes.forEach((b) => b.classList.toggle('filled', b.value !== ''));
-    if (hidden.value.length === boxes.length && !form.dataset.sent) {
-      form.dataset.sent = '1';
-      form.querySelector('button').textContent = 'Signing in...';
-      form.submit();
-    }
+    if (hidden.value.length === boxes.length && !form.dataset.sent) form.requestSubmit();
   };
   const fill = (start, digits) => {
     let i = start;
@@ -180,7 +176,16 @@ const CODE_SCRIPT = `(() => {
       fill(digits.length >= boxes.length ? 0 : i, digits);
     });
   });
-  form.addEventListener('submit', () => { hidden.value = boxes.map((b) => b.value).join(''); });
+  // Send once: a second post (Enter or a click while the first is in flight) would find the
+  // sign-in already used and show the expired page over the successful one.
+  form.addEventListener('submit', (e) => {
+    if (form.dataset.sent) { e.preventDefault(); return; }
+    hidden.value = boxes.map((b) => b.value).join('');
+    form.dataset.sent = '1';
+    const button = form.querySelector('button');
+    button.textContent = 'Signing in...';
+    button.setAttribute('aria-disabled', 'true');
+  });
   form.classList.add('js');
   boxes[0].focus();
 })();`
