@@ -56,7 +56,8 @@ export type ArtifactRouteDeps = {
   codeSecret: string
   /** Throws the handler's 401 when the bearer token is missing or invalid. */
   requireUserId: (request: Request) => Promise<string>
-  publicBase: (request: Request) => string
+  /** Builds a share link for a slug. */
+  shareUrl: (request: Request, slug: string) => string
   now: () => number
 }
 
@@ -87,8 +88,8 @@ function metadata(artifact: ArtifactSummary) {
   }
 }
 
-function item(artifact: ArtifactSummary, base: string) {
-  return { artifact: metadata(artifact), shareUrl: `${base}/a/${artifact.slug}` }
+function item(artifact: ArtifactSummary, link: (slug: string) => string) {
+  return { artifact: metadata(artifact), shareUrl: link(artifact.slug) }
 }
 
 type WriteBody = {
@@ -205,7 +206,7 @@ export async function handleArtifactApi(
     return errorJson(404, 'artifact_not_found')
   }
   const userId = await deps.requireUserId(request)
-  const base = deps.publicBase(request)
+  const shareLink = (artifactSlug: string) => deps.shareUrl(request, artifactSlug)
 
   if (slug === null && request.method === 'GET') {
     const cursor = new URL(request.url).searchParams.get('cursor')
@@ -213,7 +214,7 @@ export async function handleArtifactApi(
     const rows = await store.list(userId, offset, PAGE_SIZE + 1)
     const page = rows.slice(0, PAGE_SIZE)
     return json(200, {
-      artifacts: page.map((row) => item(row, base)),
+      artifacts: page.map((row) => item(row, shareLink)),
       ...(rows.length > PAGE_SIZE ? { nextCursor: String(offset + PAGE_SIZE) } : {})
     })
   }
@@ -224,7 +225,7 @@ export async function handleArtifactApi(
       const existing = await store.findByIdempotencyKey(userId, idempotencyKey)
       if (existing) {
         return json(200, {
-          ...item(existing, base),
+          ...item(existing, shareLink),
           editToken: unseal(existing.sealedEditToken, codeSecret)
         })
       }
@@ -255,12 +256,12 @@ export async function handleArtifactApi(
       const existing = await store.findByIdempotencyKey(userId, idempotencyKey)
       if (existing) {
         return json(200, {
-          ...item(existing, base),
+          ...item(existing, shareLink),
           editToken: unseal(existing.sealedEditToken, codeSecret)
         })
       }
     }
-    return json(201, { ...item(artifact, base), editToken })
+    return json(201, { ...item(artifact, shareLink), editToken })
   }
 
   if (slug !== null && (request.method === 'PUT' || request.method === 'DELETE')) {
@@ -293,7 +294,7 @@ export async function handleArtifactApi(
     if (!updated) {
       return errorJson(404, 'artifact_not_found')
     }
-    return json(200, item(updated, base))
+    return json(200, item(updated, shareLink))
   }
 
   return errorJson(405, 'method_not_allowed')
@@ -312,7 +313,29 @@ export async function handleArtifactPage(
   if (!path.startsWith('/a/') || (request.method !== 'GET' && request.method !== 'HEAD')) {
     return null
   }
-  const slug = decodeURIComponent(path.slice(3))
+  return artifactPage(request, decodeURIComponent(path.slice(3)), deps, notFoundPage)
+}
+
+/** The share host serves only pages: /<slug> (and old /a/<slug> links). Everything else is 404. */
+export async function handleShareHostRequest(
+  request: Request,
+  path: string,
+  deps: Pick<ArtifactRouteDeps, 'store' | 'now'>,
+  messagePage: (title: string, body: string) => string
+): Promise<Response> {
+  const slug = path.startsWith('/a/') ? path.slice(3) : path.slice(1)
+  if ((request.method !== 'GET' && request.method !== 'HEAD') || slug.includes('/')) {
+    return new Response('Not found', { status: 404 })
+  }
+  return artifactPage(request, decodeURIComponent(slug), deps, messagePage)
+}
+
+async function artifactPage(
+  request: Request,
+  slug: string,
+  deps: Pick<ArtifactRouteDeps, 'store' | 'now'>,
+  notFoundPage: (title: string, body: string) => string
+): Promise<Response> {
   const artifact = SLUG_PATTERN.test(slug) ? await deps.store.get(slug) : null
   if (!artifact || artifact.expiresAt <= deps.now()) {
     return new Response(

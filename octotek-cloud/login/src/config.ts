@@ -13,6 +13,8 @@ export type LoginConfig = {
   codeSecret: string
   /** The desktop app's public client id. */
   clientId: string
+  /** Short address for share links (https://share.octotek.io/<slug>); empty keeps <publicUrl>/a/<slug>. */
+  shareUrl: string
   /** Extra sign-in buttons shown under the email form, e.g. ["github", "google"]. */
   oauthProviders: OAuthProvider[]
 }
@@ -45,6 +47,7 @@ export function readLoginConfig(
     supabaseServiceRoleKey: required(env, 'SUPABASE_SECRET_KEY', 'SUPABASE_SERVICE_ROLE_KEY'),
     codeSecret: required(env, 'OCTOTEK_CODE_SECRET'),
     clientId: env.OCTOTEK_CLIENT_ID?.trim() || 'octotek-desktop',
+    shareUrl: (env.OCTOTEK_SHARE_URL ?? 'https://share.octotek.io').trim().replace(/\/+$/, ''),
     oauthProviders: [...new Set(providers)]
   }
 }

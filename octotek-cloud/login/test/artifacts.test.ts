@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { handleArtifactApi, handleArtifactPage, type ArtifactRouteDeps } from '../src/artifacts'
+import {
+  handleArtifactApi,
+  handleArtifactPage,
+  handleShareHostRequest,
+  type ArtifactRouteDeps
+} from '../src/artifacts'
 import { memoryArtifacts } from './fakes'
 
 const BASE = 'https://login.example.test'
@@ -14,7 +19,7 @@ function setup() {
       if (token !== 'alice' && token !== 'bob') throw new Error('unauthorized')
       return `user-${token}`
     },
-    publicBase: () => BASE,
+    shareUrl: (_request, slug) => `https://share.example.test/${slug}`,
     now: () => 1_000_000
   }
   const api = (method: string, path: string, who: string, init: { body?: unknown; headers?: Record<string, string> } = {}) =>
@@ -40,7 +45,7 @@ describe('artifact sharing', () => {
     expect(again.artifact.slug).toBe(first.artifact.slug)
     expect(again.editToken).toBe(first.editToken)
     expect(store.rows.size).toBe(1)
-    expect(first.shareUrl).toBe(`${BASE}/a/${first.artifact.slug}`)
+    expect(first.shareUrl).toBe(`https://share.example.test/${first.artifact.slug}`)
   })
 
   it('lets only the owner with the right edit token change or delete an artifact', async () => {
@@ -68,5 +73,16 @@ describe('artifact sharing', () => {
     expect(csp.startsWith('sandbox ')).toBe(true)
     expect(csp).not.toContain('allow-same-origin')
     expect(await page.text()).toContain('<h1>')
+  })
+
+  it('serves only pages on the share host, never the API', async () => {
+    const { api, deps } = setup()
+    const created = await (await api('POST', '/v1/artifacts', 'alice', { body: markdown })).json()
+    const page = (path: string, method = 'GET') =>
+      handleShareHostRequest(new Request(`https://share.example.test${path}`, { method }), path, deps, (t) => t)
+    expect((await page(`/${created.artifact.slug}`)).status).toBe(200)
+    expect((await page(`/a/${created.artifact.slug}`)).status).toBe(200)
+    expect((await page('/v1/artifacts')).status).toBe(404)
+    expect((await page(`/${created.artifact.slug}`, 'DELETE')).status).toBe(404)
   })
 })

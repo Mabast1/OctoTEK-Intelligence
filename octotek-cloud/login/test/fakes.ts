@@ -18,6 +18,7 @@ export const config: LoginConfig = {
   supabaseServiceRoleKey: 'service',
   codeSecret: 'test-secret',
   clientId: 'octotek-desktop',
+  shareUrl: '',
   oauthProviders: ['github']
 }
 

@@ -1,5 +1,10 @@
 import { ICON_PNG_BASE64 } from './logo'
-import { handleArtifactApi, handleArtifactPage, type ArtifactStore } from './artifacts'
+import {
+  handleArtifactApi,
+  handleArtifactPage,
+  handleShareHostRequest,
+  type ArtifactStore
+} from './artifacts'
 import type { LoginConfig } from './config'
 import { isRelayHostId, mintRelayToken, relayHostIdFor, relayJwks } from './relay-token'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
@@ -510,14 +515,24 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     const path = url.pathname.startsWith('/v1/') ? url.pathname : (routed ?? url.pathname)
     url.searchParams.delete('__path')
     const route = `${request.method} ${path.replace(/\/+$/, '') || '/'}`
+    const shareHost = config.shareUrl ? new URL(config.shareUrl).host : null
     try {
+      if (shareHost && url.host === shareHost) {
+        if (url.pathname === '/' && request.method === 'GET') {
+          return html(200, messagePage('OctoTEK', 'Open a shared link to see its page.'))
+        }
+        return await handleShareHostRequest(request, url.pathname, { store: deps.artifacts, now }, messagePage)
+      }
       const artifactResponse =
         (await handleArtifactPage(request, path, { store: deps.artifacts, now }, messagePage)) ??
         (await handleArtifactApi(request, path.replace(/\/+$/, ''), {
           store: deps.artifacts,
           codeSecret: config.codeSecret,
           requireUserId: async (r) => (await requireUser(r)).user.id,
-          publicBase: (r) => config.publicUrl || url0(r),
+          shareUrl: (r, slug) =>
+            config.shareUrl
+              ? `${config.shareUrl}/${slug}`
+              : `${config.publicUrl || url0(r)}/a/${slug}`,
           now
         }))
       if (artifactResponse) {
