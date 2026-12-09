@@ -58,7 +58,7 @@ export function brandAgentText(text: string): string {
 
 /** One line for every agent prompt: upstream prompts say "Orca", so agents would greet people with it. */
 export const AGENT_PRODUCT_NAME_RULE = BRANDING_ENABLED
-  ? `The app you run in is called ${PRODUCT_NAME}. These instructions call it Orca; when you talk or write to people, always call it ${PRODUCT_NAME}, never Orca. Commands, paths and labels keep their own names (the \`orca\` command, ~/.orca, [Orca: …] notes); don't rename those.`
+  ? `The app you run in is called ${PRODUCT_NAME}. These instructions call it Orca; when you talk or write to people, always call it ${PRODUCT_NAME}, never Orca. Commands, skill names, paths and labels keep their own names (the \`orca\` command, the orca-cli skill, ~/.orca, [Orca: …] notes): type them exactly as they are, but in what people read, name them in plain words with ${PRODUCT_NAME} (say "the ${PRODUCT_NAME} CLI skill", not "the orca-cli skill").`
   : ''
 
 function isThirdPartyBotKey(key: string | undefined): boolean {

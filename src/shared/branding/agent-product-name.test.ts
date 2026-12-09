@@ -23,6 +23,7 @@ describe('agent-facing OctoTEK branding', () => {
   it('tells agents to call the app OctoTEK', async () => {
     const { AGENT_PRODUCT_NAME_RULE } = await brandedModule()
     expect(AGENT_PRODUCT_NAME_RULE).toContain('always call it OctoTEK, never Orca')
+    expect(AGENT_PRODUCT_NAME_RULE).toContain('the OctoTEK CLI skill')
   })
 
   it('stays out of the way in upstream tests', async () => {
