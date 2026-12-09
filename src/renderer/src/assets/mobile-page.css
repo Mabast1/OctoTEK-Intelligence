@@ -594,7 +594,6 @@
 .mobile-page-root .mp-pairing-qr .mp-qr-large img {
   width: var(--mp-pairing-qr-image-size);
   height: var(--mp-pairing-qr-image-size);
-  image-rendering: pixelated;
 }
 
 .mobile-page-root .mp-qr-refreshing {
