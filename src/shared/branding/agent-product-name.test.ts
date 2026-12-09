@@ -26,6 +26,20 @@ describe('agent-facing OctoTEK branding', () => {
     expect(AGENT_PRODUCT_NAME_RULE).toContain('the OctoTEK CLI skill')
   })
 
+  it('shows the session launcher as octotek in command rows, and only there', async () => {
+    vi.stubEnv('VITEST', '')
+    vi.resetModules()
+    const { orcaCliDisplayToolInput, ORCA_CLI_SHELL_LAUNCHER } =
+      await import('../cli/orca-cli-display-command')
+    expect(
+      orcaCliDisplayToolInput('Bash', `${ORCA_CLI_SHELL_LAUNCHER} artifacts share --help`)
+    ).toBe('octotek artifacts share --help')
+    // A launcher quoted as an argument is text, not a command, so it stays as written.
+    expect(orcaCliDisplayToolInput('Bash', `echo '${ORCA_CLI_SHELL_LAUNCHER}'`)).toBe(
+      `echo '${ORCA_CLI_SHELL_LAUNCHER}'`
+    )
+  })
+
   it('stays out of the way in upstream tests', async () => {
     vi.resetModules()
     const { AGENT_PRODUCT_NAME_RULE, brandAgentText } = await import('./product-brand')
