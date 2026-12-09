@@ -1,4 +1,6 @@
 import type { OAuthProvider } from './config'
+import { createHash } from 'node:crypto'
+
 import { OCTOPUS_PATH } from './logo'
 
 function escapeHtml(value: string): string {
@@ -63,6 +65,14 @@ button:active, .button:active { transform: translateY(1px); }
 .steps li { display: flex; gap: 12px; align-items: flex-start; color: var(--muted); }
 .steps b { flex: none; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-size: 12px;
   background: rgba(242, 78, 110, 0.14); color: var(--pink); }
+.digits { display: none; gap: 10px; justify-content: space-between; }
+.js .digits { display: flex; }
+.js .code-fallback { display: none; }
+.digit { width: 100%; max-width: 52px; height: 60px; padding: 0; text-align: center; font-size: 26px; font-weight: 700;
+  font-variant-numeric: tabular-nums; caret-color: var(--pink); }
+.digit.filled { border-color: rgba(242, 78, 110, 0.55); }
+.code-fallback { text-align: center; letter-spacing: 8px; font-size: 22px; font-weight: 700; }
+.hint { margin: 20px 0 0; font-size: 13px; text-align: center; }
 .cancel { display: block; margin-top: 20px; text-align: center; font-size: 13px; color: var(--muted); text-decoration: none; }
 .cancel:hover { color: inherit; }
 footer { font-size: 12px; color: var(--muted); display: flex; align-items: center; gap: 6px; }
@@ -126,26 +136,80 @@ ${providers}
   )
 }
 
+export const CODE_LENGTH = 6
+
+// Digit boxes: type, paste or autofill the whole code into any box; submits when full.
+const CODE_SCRIPT = `(() => {
+  const form = document.getElementById('code-form');
+  const boxes = [...form.querySelectorAll('.digit')];
+  const hidden = form.querySelector('input[name=code]');
+  const sync = () => {
+    hidden.value = boxes.map((b) => b.value).join('');
+    boxes.forEach((b) => b.classList.toggle('filled', b.value !== ''));
+    if (hidden.value.length === boxes.length && !form.dataset.sent) {
+      form.dataset.sent = '1';
+      form.querySelector('button').textContent = 'Signing in...';
+      form.submit();
+    }
+  };
+  const fill = (start, digits) => {
+    let i = start;
+    for (const d of digits) { if (i >= boxes.length) break; boxes[i++].value = d; }
+    boxes[Math.min(i, boxes.length - 1)].focus();
+    sync();
+  };
+  boxes.forEach((box, i) => {
+    box.addEventListener('input', () => {
+      const digits = box.value.replace(/\\D/g, '');
+      box.value = '';
+      if (digits.length > 1) { fill(digits.length >= boxes.length ? 0 : i, digits); return; }
+      box.value = digits;
+      if (digits && i < boxes.length - 1) boxes[i + 1].focus();
+      sync();
+    });
+    box.addEventListener('keydown', (e) => {
+      if (e.key === 'Backspace' && !box.value && i > 0) { boxes[i - 1].value = ''; boxes[i - 1].focus(); sync(); e.preventDefault(); }
+      else if (e.key === 'ArrowLeft' && i > 0) { boxes[i - 1].focus(); e.preventDefault(); }
+      else if (e.key === 'ArrowRight' && i < boxes.length - 1) { boxes[i + 1].focus(); e.preventDefault(); }
+    });
+    box.addEventListener('focus', () => box.select());
+    box.addEventListener('paste', (e) => {
+      const digits = (e.clipboardData || window.clipboardData).getData('text').replace(/\\D/g, '');
+      if (!digits) return;
+      e.preventDefault();
+      fill(digits.length >= boxes.length ? 0 : i, digits);
+    });
+  });
+  form.addEventListener('submit', () => { hidden.value = boxes.map((b) => b.value).join(''); });
+  form.classList.add('js');
+  boxes[0].focus();
+})();`
+
+export const CODE_SCRIPT_HASH = `sha256-${createHash('sha256').update(CODE_SCRIPT).digest('base64')}`
+
 export function codePage(args: { requestId: string; email: string; error?: string }): string {
   const id = escapeHtml(args.requestId)
+  const boxes = Array.from(
+    { length: CODE_LENGTH },
+    (_, i) =>
+      `<input class="digit" type="text" inputmode="numeric" maxlength="${CODE_LENGTH}" aria-label="Digit ${i + 1} of ${CODE_LENGTH}"${i === 0 ? ' autocomplete="one-time-code"' : ' autocomplete="off"'}>`
+  ).join('')
   return page(
     'Enter your code',
     `<div class="icon">${MAIL}</div>
 <h1>Check your email</h1>
-<p>We sent a sign-in link to <strong>${escapeHtml(args.email)}</strong>.</p>
-<ol class="steps">
-<li><b>1</b><span>Open the email <strong>on this computer</strong>.</span></li>
-<li><b>2</b><span>Click the sign-in link. OctoTEK finishes signing you in.</span></li>
-</ol>
+<p>We sent a ${CODE_LENGTH}-digit code to <strong>${escapeHtml(args.email)}</strong>. Enter it below.</p>
 ${args.error ? `<div class="error">${escapeHtml(args.error)}</div>` : ''}
-<form method="post" action="/v1/desktop/auth/verify">
+<form id="code-form" method="post" action="/v1/desktop/auth/verify">
 <input type="hidden" name="request" value="${id}">
 <input type="hidden" name="email" value="${escapeHtml(args.email)}">
-<label for="code">Have a code instead?</label>
-<input id="code" name="code" placeholder="Only if your email shows a code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required>
+<div class="digits" role="group" aria-label="Sign-in code">${boxes}</div>
+<input class="code-fallback" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" aria-label="Sign-in code" placeholder="${'0'.repeat(CODE_LENGTH)}">
 <button class="primary" type="submit">Sign in</button>
 </form>
-<a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to OctoTEK</a>`
+<p class="hint">Or open the email on this computer and click <strong>Sign in to OctoTEK</strong>.</p>
+<a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to OctoTEK</a>
+<script>${CODE_SCRIPT}</script>`
   )
 }
 

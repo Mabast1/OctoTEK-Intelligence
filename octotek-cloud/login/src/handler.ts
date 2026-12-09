@@ -1,7 +1,7 @@
 import { ICON_PNG_BASE64 } from './logo'
 import type { LoginConfig } from './config'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
-import { codePage, emailPage, messagePage } from './pages'
+import { CODE_SCRIPT_HASH, codePage, emailPage, messagePage } from './pages'
 import {
   UpstreamError,
   type AuthProvider,
@@ -38,8 +38,7 @@ function html(status: number, body: string): Response {
       'content-type': 'text/html; charset=utf-8',
       'cache-control': 'no-store',
       'x-frame-options': 'DENY',
-      'content-security-policy':
-        "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src '${CODE_SCRIPT_HASH}'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`
     }
   })
 }
@@ -171,8 +170,8 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     html(
       410,
       messagePage(
-        'This sign-in link expired',
-        'Go back to OctoTEK and choose Sign in again to get a fresh one.'
+        'This sign-in has already finished or expired',
+        'Go back to OctoTEK. If you are not signed in yet, choose Sign in again.'
       )
     )
 
