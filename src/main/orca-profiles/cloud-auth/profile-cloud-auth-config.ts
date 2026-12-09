@@ -10,7 +10,8 @@ import {
   CLOUD_SIGN_IN_ENABLED,
   OCTOTEK_DESKTOP_CLIENT_ID,
   OCTOTEK_LOGIN_ACTIVE,
-  OCTOTEK_LOGIN_URL
+  OCTOTEK_LOGIN_URL,
+  OCTOTEK_RELAY_URL
 } from '../../../shared/branding/cloud-sign-in'
 
 export type OrcaCloudAuthConfig = {
@@ -35,7 +36,9 @@ const PRODUCTION_API_BASE_URL = OCTOTEK_LOGIN_ACTIVE
   ? OCTOTEK_LOGIN_URL
   : 'https://login.onorca.dev'
 const PRODUCTION_CLIENT_ID = OCTOTEK_LOGIN_ACTIVE ? OCTOTEK_DESKTOP_CLIENT_ID : 'orca-desktop'
-const PRODUCTION_RELAY_DIRECTOR_URL = 'https://relay.onorca.dev'
+const PRODUCTION_RELAY_DIRECTOR_URL = OCTOTEK_LOGIN_ACTIVE
+  ? OCTOTEK_RELAY_URL
+  : 'https://relay.onorca.dev'
 
 // Packaged main omits NODE_ENV; use packaged status to gate development auth overrides.
 // No installed environment (a bare Node import) reads as unpackaged, as Electron's absent `app` did.
