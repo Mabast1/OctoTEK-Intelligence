@@ -5,6 +5,7 @@ import {
 } from '../../../src/shared/i18n/i18n-plural-family'
 import { pseudoLocalizeString } from '../../../src/shared/i18n/pseudo-localization'
 import { DEFAULT_UI_LOCALE, type SupportedUiLocale } from '../../../src/shared/i18n/ui-locale'
+import { brandProductCopy } from '../../../src/shared/branding/product-brand'
 import enRuntimeRequired from './en-runtime-required.json'
 import { importLocaleCatalog, onLocaleCatalogArrival } from './locale-catalog-imports'
 
@@ -48,7 +49,9 @@ function translateUncached(key: string, fallback: string, options?: TOptions): s
     // Catalog text never nests keys; interpolated values must not either.
     nest: false
   })
-  return pseudoLocalization ? pseudoLocalizeString(value, { expand: true }) : value
+  // OctoTEK: upstream copy says "Orca"; rewrite it at display time like the desktop does.
+  const branded = brandProductCopy(value, { key, english: activeLocale === DEFAULT_UI_LOCALE })
+  return pseudoLocalization ? pseudoLocalizeString(branded, { expand: true }) : branded
 }
 
 // Same call shape as desktop, so extraction and catalog gates are shared.
