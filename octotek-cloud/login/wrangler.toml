@@ -1,0 +1,9 @@
+# Cloudflare Workers config for the OctoTEK login service.
+# Deploy: npx wrangler deploy   (secrets: npx wrangler secret put <NAME>, see README)
+name = "octotek-login"
+main = "src/worker.ts"
+compatibility_date = "2026-11-01"
+compatibility_flags = ["nodejs_compat"]
+
+
+# Settings live in Cloudflare (Settings > Variables and Secrets), not here: see README.

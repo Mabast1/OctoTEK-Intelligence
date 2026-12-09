@@ -112,8 +112,7 @@ export function MobilePairingQrSection({
               className="block"
               style={{
                 width: renderedQrSize,
-                height: renderedQrSize,
-                imageRendering: 'pixelated'
+                height: renderedQrSize
               }}
             />
             <Maximize2 className="absolute top-1.5 right-1.5 size-3 text-black/30 can-hover:opacity-0 transition-opacity group-hover:opacity-100" />
@@ -196,8 +195,7 @@ export function MobilePairingQrSection({
                   className="block"
                   style={{
                     width: enlargedQrSize,
-                    height: enlargedQrSize,
-                    imageRendering: 'pixelated'
+                    height: enlargedQrSize
                   }}
                 />
               </div>

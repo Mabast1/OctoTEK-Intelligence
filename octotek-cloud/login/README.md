@@ -1,0 +1,101 @@
+# OctoTEK login service
+
+Sign-in and settings sync for the OctoTEK desktop app. It speaks the same
+`/v1/desktop/auth/*` contract the app already uses (inherited from upstream
+Orca Cloud), backed by [Supabase Auth](https://supabase.com/docs/guides/auth),
+and adds `/v1/octotek/settings` for settings sync. It runs as one
+Cloudflare Worker (`src/worker.ts`). Supabase Edge Functions were ruled out
+because they only serve HTML pages, like the sign-in page, on a paid custom
+domain.
+
+## What it does
+
+| Endpoint | Purpose |
+| --- | --- |
+| `GET /v1/desktop/auth/authorize` | Sign-in page: email code, plus GitHub/Google if enabled |
+| `POST /v1/desktop/auth/session` | Swaps the one-time code (with PKCE) for tokens, profile and capabilities |
+| `POST /v1/desktop/auth/refresh` | Renews tokens (Supabase refresh token rotation) |
+| `POST /v1/desktop/auth/capabilities` | Profile, personal workspace and feature flags |
+| `POST /v1/desktop/auth/profile`, `/org` | Rename yourself; one personal workspace per person |
+| `POST /v1/desktop/auth/logout` | Revokes the session |
+| `POST /v1/desktop/auth/relay-token`, `/connector-token` | `501` until phases 2 and 4 |
+| `GET`/`PUT /v1/octotek/settings` | Synced settings, newest change wins per setting |
+
+The app's access token is the Supabase access token, so settings reads and
+writes run as that user under row level security.
+
+## Set up
+
+### 1. Supabase (the accounts and the database)
+
+1. Open your project at [supabase.com/dashboard](https://supabase.com/dashboard).
+2. **SQL Editor > New query**: paste all of `supabase/migrations/0001_octotek_login.sql`
+   and click **Run**. It should say "Success. No rows returned".
+3. Nothing to change in the email templates: Supabase's default email sends a
+   sign-in link, and the person clicks it on the same computer. Templates can
+   only be edited once custom SMTP is set up (step 5); then you can add
+   `{{ .Token }}` to **Magic link or OTP** and **Confirm signup** so the email
+   also shows a code that can be typed in.
+4. **Settings > API Keys**: you will need the **publishable** key
+   (`sb_publishable_...`) and a **secret** key (`sb_secret_...`, click to reveal).
+   Also copy the **Project URL** (`https://<ref>.supabase.co`, under **Connect**).
+   Keep the secret key private: never paste it in chat or commit it.
+5. Optional, for real users: **Authentication > Emails > SMTP Settings**, add your
+   own sender. Supabase's built-in sender only allows a few emails an hour.
+
+### 2. Cloudflare Workers (runs this service, free)
+
+1. Sign up at [dash.cloudflare.com](https://dash.cloudflare.com) (free, no card).
+2. **Workers & Pages > Create > Import a repository**, connect GitHub and pick
+   this repository. Set **Root directory** to `octotek-cloud/login` and keep the
+   deploy command `npx wrangler deploy`. Deploy. It prints an address like
+   `https://octotek-login.<you>.workers.dev`.
+3. Open the worker's **Settings > Variables and Secrets** and add:
+
+   | Name | Type | Value |
+   | --- | --- | --- |
+   | `SUPABASE_URL` | Text | The Project URL |
+   | `SUPABASE_PUBLISHABLE_KEY` | Text | The publishable key |
+   | `SUPABASE_SECRET_KEY` | Secret | The secret key |
+   | `OCTOTEK_CODE_SECRET` | Secret | A long random string, e.g. from `openssl rand -base64 48` |
+   | `OCTOTEK_OAUTH_PROVIDERS` | Text | Optional: `github`, `google` or `github,google` |
+
+   Then deploy again so they take effect.
+4. Check `https://<address>/v1/health` shows `{"ok":true}`. If a setting is
+   missing it shows which one, for example `missing_env_SUPABASE_URL`.
+5. Back in Supabase, **Authentication > URL Configuration**: set **Site URL** to
+   the address and add `https://<address>/v1/desktop/auth/oauth-callback**` to
+   **Redirect URLs**. The email link (and GitHub/Google) only comes back here if
+   it is listed.
+
+Prefer the command line? From this folder: `npm install`, `npx wrangler login`,
+`npx wrangler deploy`, then `npx wrangler secret put <NAME>` for each row above.
+
+### 3. Optional: GitHub and Google buttons
+
+In Supabase, **Authentication > Sign In / Providers**, turn on GitHub and/or
+Google with an OAuth app from each (Supabase shows the callback address to give
+them). Then set `OCTOTEK_OAUTH_PROVIDERS`.
+
+### 4. Point the app at it
+
+Set `OCTOTEK_LOGIN_URL` in `src/shared/branding/cloud-sign-in.ts` to the
+address and build a release. That one change turns on Sign in and settings sync.
+
+Free plans cover personal use (Cloudflare: 100,000 requests a day). Supabase
+pauses free projects after about a week without traffic; settings checks from a
+running app keep it awake, or move to Pro to rule it out.
+
+## Develop
+
+```sh
+npm install
+npm test
+npm run typecheck
+```
+
+`npm run dev` serves it locally (put settings in a `.dev.vars` file). To try the
+app against a local or preview deployment without changing the
+constant, run an unpackaged build with `ORCA_CLOUD_API_URL=<address>` and
+`ORCA_CLOUD_CLIENT_ID=octotek-desktop` after setting `OCTOTEK_LOGIN_URL` to the
+same address.

@@ -1,0 +1,26 @@
+{
+  "name": "@octotek/login",
+  "version": "0.1.0",
+  "private": true,
+  "description": "OctoTEK sign-in and settings sync service on Cloudflare Workers: speaks the desktop app's /v1/desktop/auth contract on top of Supabase Auth.",
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0",
+    "wrangler": "^4.172.0"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@noble/curves": "^2.5.0",
+    "marked": "^18.4.1"
+  }
+}
