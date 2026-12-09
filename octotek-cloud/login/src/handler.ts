@@ -1,5 +1,6 @@
 import { ICON_PNG_BASE64 } from './logo'
 import type { LoginConfig } from './config'
+import { isRelayHostId, mintRelayToken, relayHostIdFor, relayJwks } from './relay-token'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
 import { CODE_SCRIPT_HASH, codePage, emailPage, messagePage } from './pages'
 import {
@@ -407,6 +408,26 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
     }
   }
 
+  async function relayToken(request: Request): Promise<Response> {
+    const { user } = await requireUser(request)
+    const body = await readJson(request)
+    const relayHostId = str(body.relayHostId)
+    // The host must hold the key its id is derived from, so a token cannot name another person's host.
+    if (!isRelayHostId(relayHostId) || relayHostIdFor(str(body.hostPublicKeyB64)) !== relayHostId) {
+      return json(400, { error: 'invalid_request' })
+    }
+    return json(
+      200,
+      mintRelayToken({
+        codeSecret: config.codeSecret,
+        issuer: config.publicUrl || url0(request),
+        userId: user.id,
+        relayHostId,
+        now: now()
+      })
+    )
+  }
+
   async function capabilitiesRoute(request: Request): Promise<Response> {
     const { user } = await requireUser(request)
     return json(200, {
@@ -524,6 +545,9 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
         case 'POST /v1/desktop/auth/logout':
           return await logout(request)
         case 'POST /v1/desktop/auth/relay-token':
+          return await relayToken(request)
+        case 'GET /.well-known/jwks.json':
+          return json(200, relayJwks(config.codeSecret))
         case 'POST /v1/desktop/auth/connector-token':
           return json(501, { error: 'not_available_yet' })
         case 'GET /v1/octotek/settings':

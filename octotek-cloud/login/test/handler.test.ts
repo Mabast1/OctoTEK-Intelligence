@@ -235,10 +235,6 @@ describe('desktop sign-in', () => {
     expect((await handle(post('/v1/desktop/auth/capabilities', {}, accessToken))).status).toBe(401)
   })
 
-  it('reports relay and connectors as not available yet', async () => {
-    const { handle } = setup()
-    expect((await handle(post('/v1/desktop/auth/relay-token', {}))).status).toBe(501)
-  })
 
   it('routes paths passed through the Vercel rewrite', async () => {
     const { handle } = setup()
