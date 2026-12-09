@@ -26,9 +26,6 @@ import {
   type ColleagueSyncStatus
 } from './colleague-sync-types'
 
-export type { ColleagueHost, ColleagueSyncStatus } from './colleague-sync-types'
-export { colleagueSnapshotHash } from './colleague-sync-types'
-
 const POLL_BASE_MS = 5 * 60_000
 const POLL_MAX_MS = 60 * 60_000
 
@@ -178,13 +175,21 @@ export class OctotekColleagueSync {
 
     const fetchRecord = (syncId: string) =>
       getRemoteColleague(this.deps.fetch, account.endpoint, token, syncId)
-    const linkTo = async (botId: string, syncId: string, updatedAt: number) => {
+    const linkTo = async (
+      botId: string,
+      syncId: string,
+      updatedAt: number,
+      remote?: ColleagueSnapshot
+    ) => {
       const snapshot = await this.deps.host.read(botId)
+      // A copy from an older build lacks the badge shown here: an empty hash sends it back once.
+      const stale = remote !== undefined && snapshot?.roleShown !== remote.roleShown
+      this.rerun ||= stale
       links.set(syncId, {
         botId,
         syncId,
         updatedAt,
-        hash: snapshot ? colleagueSnapshotHash(snapshot) : ''
+        hash: snapshot && !stale ? colleagueSnapshotHash(snapshot) : ''
       })
     }
     const takeOn = async (record: RemoteColleagueRecord, botId: string | null) => {
@@ -206,7 +211,7 @@ export class OctotekColleagueSync {
         await this.deps.host.apply(botId, snapshot)
       }
       // The hash is of what landed here, so a re-encoded picture doesn't send it straight back.
-      await linkTo(target, record.syncId, record.updatedAt)
+      await linkTo(target, record.syncId, record.updatedAt, snapshot)
       changed = true
     }
     const upload = async (botId: string, syncId: string, deleted: boolean) => {

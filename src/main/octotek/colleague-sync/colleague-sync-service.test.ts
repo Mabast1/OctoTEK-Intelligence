@@ -3,7 +3,8 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import type { ColleagueSnapshot } from '../../../shared/octotek/colleague-sync-snapshot'
-import { OctotekColleagueSync, type ColleagueHost } from './colleague-sync-service'
+import { OctotekColleagueSync } from './colleague-sync-service'
+import type { ColleagueHost } from './colleague-sync-types'
 
 type Row = { syncId: string; updatedAt: number; deleted: boolean; hash: string; data: unknown }
 const ENDPOINT = 'https://login.test/v1/octotek/colleagues'
@@ -48,6 +49,7 @@ function computer(server: ReturnType<typeof fakeServer>, clock: { t: number }) {
   let next = 0
   let ready = true
   const broken = new Set<string>()
+  let roleShown: string | undefined
   const host: ColleagueHost = {
     ready: () => ready,
     list: () => (ready ? [...bots].map(([botId, s]) => ({ botId, name: s.name })) : []),
@@ -55,7 +57,8 @@ function computer(server: ReturnType<typeof fakeServer>, clock: { t: number }) {
       if (broken.has(botId)) {
         throw new Error('unsupported imagePng')
       }
-      return bots.get(botId) ?? null
+      const found = bots.get(botId)
+      return found ? { ...found, ...(roleShown ? { roleShown } : {}) } : null
     },
     create: async (s) => {
       const botId = `bot-${(next += 1)}`
@@ -91,6 +94,9 @@ function computer(server: ReturnType<typeof fakeServer>, clock: { t: number }) {
       const botId = `bot-${(next += 1)}`
       bots.set(botId, s)
       return botId
+    },
+    showRole: (value: string) => {
+      roleShown = value
     },
     breakBot: (botId: string, value: boolean) => {
       if (value) {
@@ -134,6 +140,20 @@ describe('colleague sync', () => {
     await b.sync.sync()
     expect(b.bots.size).toBe(0)
     expect([...server.rows.values()][0]).toMatchObject({ deleted: true, data: null })
+  })
+
+  it('sends back the badge shown here when the account copy came from an older build', async () => {
+    const server = fakeServer()
+    const clock = { t: 1000 }
+    const old = computer(server, clock)
+    old.add(snapshot('Mark', 'I am the CTO.'))
+    await old.sync.sync()
+
+    const fresh = computer(server, clock)
+    fresh.showRole('CTO')
+    clock.t = 2000
+    await fresh.sync.sync()
+    expect([...server.rows.values()][0].data).toMatchObject({ roleShown: 'CTO' })
   })
 
   it('adopts a same-named colleague on a new computer instead of making a second one', async () => {
