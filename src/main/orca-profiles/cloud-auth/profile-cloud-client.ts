@@ -228,20 +228,17 @@ export async function exchangeOrcaCloudAuthCode(
   config: OrcaCloudAuthConfig,
   args: ExchangeCodeArgs
 ): Promise<OrcaCloudSessionExchangeResponse> {
+  const body = {
+    code: args.code,
+    codeVerifier: args.codeVerifier,
+    nonce: args.nonce,
+    redirectUri: args.redirectUri,
+    state: args.state,
+    localProfileId: args.localProfileId,
+    ...wakeTokenRequest(args.machineId)
+  }
   return normalizeSessionResponse(
-    await postJson(
-      config.sessionEndpoint,
-      {
-        code: args.code,
-        codeVerifier: args.codeVerifier,
-        nonce: args.nonce,
-        redirectUri: args.redirectUri,
-        state: args.state,
-        localProfileId: args.localProfileId,
-        ...wakeTokenRequest(args.machineId)
-      },
-      { reportHeaders: collectOctotekClientReport() }
-    )
+    await postJson(config.sessionEndpoint, body, { reportHeaders: collectOctotekClientReport() })
   )
 }
 
