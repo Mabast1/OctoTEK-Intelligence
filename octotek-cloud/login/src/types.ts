@@ -50,6 +50,23 @@ export type SaveSettingsResult =
   | { status: 'saved'; document: SettingsDocument }
   | { status: 'conflict'; current: SettingsDocument }
 
+/** One synced colleague (bot). `data` is the app's own snapshot, opaque here; null once deleted. */
+export type ColleagueRecord = {
+  syncId: string
+  /** When its owner last changed it (epoch ms). Newest wins. */
+  updatedAt: number
+  deleted: boolean
+  hash: string
+  data: Record<string, unknown> | null
+}
+
+/** A colleague without its data, for listing what changed. */
+export type ColleagueSummary = Omit<ColleagueRecord, 'data'>
+
+export type SaveColleagueResult =
+  | { status: 'saved'; colleague: ColleagueRecord }
+  | { status: 'stale'; current: ColleagueRecord }
+
 /** Supabase Auth, reduced to what the adapter needs. Errors carry the HTTP status. */
 export interface AuthProvider {
   /** Emails a sign-in link (PKCE, back to `redirectTo`) and, if the template shows it, a code. */
@@ -80,6 +97,10 @@ export interface LoginStore {
     values: Record<string, unknown>,
     updatedAt: Record<string, number>
   ): Promise<SaveSettingsResult>
+  listColleagues(accessToken: string, userId: string): Promise<ColleagueSummary[]>
+  getColleague(accessToken: string, userId: string, syncId: string): Promise<ColleagueRecord | null>
+  /** Saves only a change newer than the stored one. */
+  saveColleague(accessToken: string, colleague: ColleagueRecord): Promise<SaveColleagueResult>
 }
 
 export class UpstreamError extends Error {

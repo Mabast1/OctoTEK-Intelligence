@@ -15,6 +15,7 @@ import {
   type AuthProvider,
   type LoginStore,
   type PendingRequest,
+  type ColleagueRecord,
   type SettingsDocument,
   type SupabaseSession,
   type SupabaseUser
@@ -31,6 +32,10 @@ export type HandlerDeps = {
 const REQUEST_TTL_MS = 15 * 60_000
 const CODE_TTL_MS = 2 * 60_000
 const MAX_SETTINGS_BYTES = 256 * 1024
+/** One colleague: its SOUL.md, skills and picture. The table allows a little under 4 MB. */
+export const MAX_COLLEAGUE_BYTES = 3 * 1024 * 1024
+export const COLLEAGUE_SYNC_FLAG = 'octotek.colleagueSync'
+const COLLEAGUE_PATH = /^\/v1\/octotek\/colleagues\/([a-z0-9-]{8,64})$/
 export const SETTINGS_SYNC_FLAG = 'octotek.settingsSync'
 
 function json(status: number, body: unknown): Response {
@@ -103,7 +108,10 @@ function organizations(user: SupabaseUser) {
 
 function capabilities(now: number) {
   // relay.use: every OctoTEK account may pair a phone through the OctoTEK relay.
-  return { flags: { [SETTINGS_SYNC_FLAG]: true, 'relay.use': true }, refreshedAt: now }
+  return {
+    flags: { [SETTINGS_SYNC_FLAG]: true, [COLLEAGUE_SYNC_FLAG]: true, 'relay.use': true },
+    refreshedAt: now
+  }
 }
 
 function sessionBody(session: SupabaseSession, now: number) {
@@ -123,9 +131,12 @@ function bearer(request: Request): string | null {
   return match ? match[1].trim() : null
 }
 
-async function readJson(request: Request): Promise<Record<string, unknown>> {
+async function readJson(
+  request: Request,
+  maxBytes = MAX_SETTINGS_BYTES
+): Promise<Record<string, unknown>> {
   const text = await request.text()
-  if (text.length > MAX_SETTINGS_BYTES + 4096) {
+  if (text.length > maxBytes + 4096) {
     throw new HttpError(413, 'body_too_large')
   }
   if (!text) {
@@ -528,6 +539,33 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
       : json(409, { error: 'revision_conflict', current: result.current })
   }
 
+  async function colleagues(request: Request): Promise<Response> {
+    const { token, user } = await requireUser(request)
+    return json(200, { colleagues: await store.listColleagues(token, user.id) })
+  }
+
+  async function colleague(request: Request, syncId: string): Promise<Response> {
+    const { token, user } = await requireUser(request)
+    if (request.method === 'GET') {
+      const found = await store.getColleague(token, user.id, syncId)
+      return found ? json(200, found) : json(404, { error: 'not_found' })
+    }
+    if (request.method !== 'PUT') {
+      return json(405, { error: 'method_not_allowed' })
+    }
+    const parsed = parseColleagueUpload(syncId, await readJson(request, MAX_COLLEAGUE_BYTES))
+    if (!parsed) {
+      return json(400, { error: 'invalid_colleague' })
+    }
+    if (JSON.stringify(parsed.data ?? null).length > MAX_COLLEAGUE_BYTES) {
+      return json(413, { error: 'colleague_too_large' })
+    }
+    const result = await store.saveColleague(token, parsed)
+    return result.status === 'saved'
+      ? json(200, result.colleague)
+      : json(409, { error: 'stale', current: result.current })
+  }
+
   return async function handle(request: Request): Promise<Response> {
     const url = new URL(request.url)
     const routed = url.searchParams.get('__path')
@@ -607,8 +645,15 @@ export function createHandler(deps: HandlerDeps): (request: Request) => Promise<
         case 'GET /v1/octotek/settings':
         case 'PUT /v1/octotek/settings':
           return await settings(request)
-        default:
+        case 'GET /v1/octotek/colleagues':
+          return await colleagues(request)
+        default: {
+          const colleaguePath = COLLEAGUE_PATH.exec(path.replace(/\/+$/, ''))
+          if (colleaguePath && (request.method === 'GET' || request.method === 'PUT')) {
+            return await colleague(request, colleaguePath[1])
+          }
           return json(404, { error: 'not_found' })
+        }
       }
     } catch (error) {
       if (error instanceof HttpError) {
@@ -651,4 +696,30 @@ export function parseSettingsUpload(body: Record<string, unknown>): {
     stamps[key] = stamp
   }
   return { baseRevision, values: values as Record<string, unknown>, updatedAt: stamps }
+}
+
+export function parseColleagueUpload(
+  syncId: string,
+  body: Record<string, unknown>
+): ColleagueRecord | null {
+  const { updatedAt, deleted, hash, data } = body
+  if (typeof updatedAt !== 'number' || !Number.isSafeInteger(updatedAt) || updatedAt <= 0) {
+    return null
+  }
+  if (typeof deleted !== 'boolean' || (hash !== undefined && typeof hash !== 'string')) {
+    return null
+  }
+  if (typeof hash === 'string' && hash.length > 128) {
+    return null
+  }
+  if (!deleted && (!data || typeof data !== 'object' || Array.isArray(data))) {
+    return null
+  }
+  return {
+    syncId,
+    updatedAt,
+    deleted,
+    hash: typeof hash === 'string' ? hash : '',
+    data: deleted ? null : (data as Record<string, unknown>)
+  }
 }

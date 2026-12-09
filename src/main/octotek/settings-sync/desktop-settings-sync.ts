@@ -13,15 +13,25 @@ import { mainProcessState as state } from '../../startup/main-process-state'
 import { SettingsSyncRequestError, settingsSyncEndpoint } from './settings-sync-client'
 import { OctotekSettingsSync, type SettingsSyncAccount } from './settings-sync-service'
 import { settingsSyncStatePath } from './settings-sync-state'
+import { botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
+import { colleagueHost } from '../colleague-sync/colleague-host'
+import { colleagueSyncEndpoint } from '../colleague-sync/colleague-sync-client'
+import { OctotekColleagueSync } from '../colleague-sync/colleague-sync-service'
+import { colleagueSyncStatePath } from '../colleague-sync/colleague-sync-state'
 
 let service: OctotekSettingsSync | null = null
+let colleagues: OctotekColleagueSync | null = null
 const FOCUS_SYNC_MIN_GAP_MS = 60_000
+const COLLEAGUE_POLL_MS = 5 * 60_000
+const COLLEAGUE_CHANGE_DELAY_MS = 3_000
 
 // Remote values go through the same path as a Settings change, so they are sanitized and their
 // side effects (native theme, fonts, terminals) run. No window sent it, so every window refreshes.
 const SYNC_EVENT = { sender: { id: -1 } } as unknown as IpcMainInvokeEvent
 
-async function currentAccount(): Promise<SettingsSyncAccount | null> {
+async function currentAccount(
+  endpointFor: (apiBaseUrl: string) => string = settingsSyncEndpoint
+): Promise<SettingsSyncAccount | null> {
   // Only OctoTEK's own login service stores settings; never send them to Orca Cloud.
   if (!OCTOTEK_LOGIN_ACTIVE) {
     return null
@@ -39,7 +49,7 @@ async function currentAccount(): Promise<SettingsSyncAccount | null> {
   const config = configState.config
   return {
     userId: cloud.userId,
-    endpoint: settingsSyncEndpoint(config.apiBaseUrl),
+    endpoint: endpointFor(config.apiBaseUrl),
     async withAccessToken(operation) {
       const result = await runWithFreshOrcaCloudSession(config, active, userDataPath, (session) =>
         operation(session.accessToken).catch((error: unknown) => {
@@ -77,6 +87,7 @@ export function startOctotekSettingsSync(store: Store): void {
     log: (message, error) => console.warn(`[octotek-settings-sync] ${message}`, error ?? '')
   })
   service.start()
+  startColleagueSync()
   // Picks up changes made on another computer when this one comes back to the front.
   let lastFocusSyncAt = 0
   app.on('browser-window-focus', () => {
@@ -84,13 +95,58 @@ export function startOctotekSettingsSync(store: Store): void {
     if (now - lastFocusSyncAt >= FOCUS_SYNC_MIN_GAP_MS) {
       lastFocusSyncAt = now
       void service?.sync()
+      void colleagues?.sync()
     }
   })
 }
 
-/** After sign-in, take on the account's look right away instead of at the next check. */
+// Colleagues (bots) follow the account too: who they are, how they look, SOUL.md and own skills.
+function startColleagueSync(): void {
+  const settings = service
+  if (colleagues || !settings) {
+    return
+  }
+  const sync = new OctotekColleagueSync({
+    statePath: colleagueSyncStatePath(app.getPath('userData')),
+    fetch: (url, init) => mainSessionFetch(url, init),
+    host: colleagueHost({
+      bots: () => state.core.runtime?.bots ?? null,
+      botsRoot: () => botsRootFolder(),
+      filesystem: localBotHomeFilesystem
+    }),
+    isEnabled: () => settings.isEnabled(),
+    getAccount: () => currentAccount(colleagueSyncEndpoint),
+    log: (message, error) => console.warn(`[octotek-colleague-sync] ${message}`, error ?? '')
+  })
+  colleagues = sync
+  // SOUL.md and skill edits don't announce themselves, so a slow poll catches those.
+  setInterval(() => void sync.sync(), COLLEAGUE_POLL_MS).unref?.()
+  let changeTimer: ReturnType<typeof setTimeout> | null = null
+  let unsubscribe: (() => void) | null = null
+  const listen = () => {
+    const runtime = state.core.runtime
+    if (unsubscribe || !runtime) {
+      return
+    }
+    unsubscribe = runtime.onBotsWritten(() => {
+      if (changeTimer) {
+        clearTimeout(changeTimer)
+      }
+      changeTimer = setTimeout(() => {
+        changeTimer = null
+        void sync.sync()
+      }, COLLEAGUE_CHANGE_DELAY_MS)
+      changeTimer.unref?.()
+    })
+  }
+  listen()
+  void sync.sync().finally(listen)
+}
+
+/** After sign-in, take on the account's look and colleagues right away instead of at the next check. */
 export function requestOctotekSettingsSync(): void {
   void service?.sync()
+  void colleagues?.sync()
 }
 
 export function getOctotekSettingsSync(): OctotekSettingsSync | null {
