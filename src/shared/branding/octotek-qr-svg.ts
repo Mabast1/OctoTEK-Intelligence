@@ -1,16 +1,15 @@
 import { OCTOTEK_LOGO_PATH, OCTOTEK_LOGO_VIEWBOX } from './octotek-logo'
 
 // OctoTEK: branded QR code. Rounded charcoal modules, rounded finder eyes, and the octopus on a
-// pink tile in the middle. Built for error correction level Q (25% recovery) or higher, so the logo, which
-// covers about 5% of the code, leaves plenty of margin for phone cameras.
+// pink tile in the middle. The logo covers about 3% of the code, well inside level M's 15% recovery.
 
 const INK = '#2A2530'
 const TILE = '#F24E6E'
 const PAPER = '#FFFFFF'
 
 export const OCTOTEK_QR_QUIET_ZONE_MODULES = 3
-// Share of the code's width the logo tile may cover (about 5% of the area).
-const LOGO_SHARE = 0.22
+// Share of the code's width the logo tile may cover (about 3% of the area).
+const LOGO_SHARE = 0.18
 
 export type QrModules = {
   size: number
