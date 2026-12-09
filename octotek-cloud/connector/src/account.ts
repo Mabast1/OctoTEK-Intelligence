@@ -17,6 +17,7 @@ import {
   type ConnectorBot,
   type ConnectorConversation,
   type ConnectorDelivery,
+  type ConnectorEvent,
   type ConnectorEventTrigger,
   type ConnectorPollResponse,
   type ConnectorSourceEvent,
@@ -36,7 +37,9 @@ export const CLOUD_FEATURES = [
   'triggers.own',
   'triggers.github2',
   'triggers.workflows',
-  'triggers.except'
+  'triggers.except',
+  // Turn answers come as `reply` events on /events, keyed by their answer delivery.
+  'replies.outbox'
 ] as const
 
 export const SAFETY_POLL_MS = 120_000
@@ -350,21 +353,36 @@ export class Account {
       return { status: 204 }
     }
     for (const event of parsed.data.events) {
-      if (event.kind === 'snapshot' || event.kind === 'reply') {
+      if (event.kind === 'snapshot') {
         continue
       }
       const conversation = await this.conversation(event.conversation)
       if (!conversation) {
         continue
       }
-      if (event.kind === 'linked' || event.kind === 'unlinked') {
+      if (event.kind === 'reply') {
+        await this.answer(conversation, event)
+      } else if (event.kind === 'linked' || event.kind === 'unlinked') {
         conversation.linked = event.kind === 'linked'
         await this.kv.put(`c:${conversation.externalId}`, conversation)
       } else if (event.kind === 'turn-ended' && event.failure && conversation.thread) {
-        await this.tell(
-          conversation.thread,
-          failureLine(event.failure.category, event.failure.agentName)
-        )
+        if (await this.firstPost(`t:${conversation.externalId}:${event.turnId}`)) {
+          await this.tell(
+            conversation.thread,
+            failureLine(event.failure.category, event.failure.agentName)
+          )
+        }
+      } else if (
+        event.kind === 'turn-ended' &&
+        !event.stateOnly &&
+        event.origin !== 'local' &&
+        event.lastAssistantMessage?.trim() &&
+        conversation.thread
+      ) {
+        // A machine that sends its answer on the turn end itself (no reply outbox).
+        if (await this.firstPost(`t:${conversation.externalId}:${event.turnId}`)) {
+          await this.tell(conversation.thread, withLinks(event.lastAssistantMessage, event.links))
+        }
       }
     }
     machine.eventSeq = parsed.data.seq
@@ -397,6 +415,49 @@ export class Account {
           )
     await this.kv.put(`r:${reply.replyId}`, posted.id)
     return { status: 200, body: { status: 'posted', messageId: posted.id } }
+  }
+
+  /** A turn's outcome for its deliveries: the answer, or a line when it couldn't give one. Posted once. */
+  private async answer(
+    conversation: ConversationRecord,
+    reply: Extract<ConnectorEvent, { kind: 'reply' }>
+  ): Promise<void> {
+    const thread = conversation.thread
+    if (!thread) {
+      return
+    }
+    const key = `a:${reply.answerDeliveryId}`
+    const turnKey =
+      reply.turnId !== undefined ? `t:${conversation.externalId}:${reply.turnId}` : undefined
+    if (await this.kv.get(key)) {
+      return
+    }
+    let body: string | null = null
+    if (reply.outcome === 'answered' && reply.prose) {
+      body = withLinks(reply.prose, reply.links)
+    } else if (reply.outcome === 'failed' || reply.outcome === 'interrupted') {
+      body = failureLine(reply.failure?.category ?? 'unknown', reply.failure?.agentName)
+    } else if (reply.outcome === 'no_answer') {
+      body = reply.toolsRan
+        ? 'This colleague finished without writing an answer, after running some tools. Check the thread before relying on it.'
+        : 'This colleague finished without writing an answer.'
+    }
+    await this.kv.put(key, '1')
+    if (turnKey && !(await this.firstPost(turnKey))) {
+      return
+    }
+    if (body) {
+      await this.tell(thread, body)
+    }
+  }
+
+  /** True the first time a key is seen: one post per turn, whichever event carries it. */
+  private async firstPost(key: string): Promise<boolean> {
+    if (await this.kv.get(key)) {
+      return false
+    }
+    await this.kv.put(key, '1')
+    return true
   }
 
   async conversation(key: ConnectorConversation): Promise<ConversationRecord | undefined> {
@@ -719,6 +780,16 @@ function askerNote(thread: GitHubThread, headRef: string | undefined, mention: s
     0,
     CONNECTOR_LIMITS.maxAskerNoteLength
   )
+}
+
+function withLinks(text: string, links: { url: string; title: string }[] | undefined): string {
+  if (!links || links.length === 0) {
+    return text
+  }
+  const missing = links.filter((link) => !text.includes(link.url))
+  return missing.length === 0
+    ? text
+    : `${text}\n\n${missing.map((link) => `- [${link.title}](${link.url})`).join('\n')}`
 }
 
 function reviewNotes(comments: { path: string; line: number; body: string }[]): string {

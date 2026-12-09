@@ -142,6 +142,41 @@ describe('Account delivery queue', () => {
     expect(first.body).toEqual(second.body)
     expect(posted).toEqual(['Fixed in #13.'])
   })
+
+  it('posts a reply event once, and skips the turn end that carries the same answer', async () => {
+    const { account, posted } = setup()
+    await account.hello('mid-a', hello)
+    await account.mention(mention('555', 'ranger'), ['555'])
+    const helloRev = 1
+    const poll = await account.poll('mid-a', { v: 1, helloRev }, 0, true)
+    const delivery = (
+      poll?.body as { deliveries: { deliveryId: string; conversation: unknown }[] }
+    ).deliveries[0]!
+    const reply = {
+      kind: 'reply',
+      conversation: delivery.conversation,
+      deliveryIds: [delivery.deliveryId],
+      answerDeliveryId: delivery.deliveryId,
+      outcome: 'answered',
+      prose: 'Hi from acme/app.',
+      turnId: 7
+    }
+    const turnEnd = {
+      kind: 'turn-ended',
+      conversation: delivery.conversation,
+      paneKey: 'p1',
+      turnId: 7,
+      at: 8,
+      stopReason: 'end_turn',
+      lastAssistantMessage: 'Hi from acme/app.',
+      origin: 'delivery'
+    }
+    expect(
+      (await account.events('mid-a', { v: 1, helloRev, seq: 1, events: [reply, turnEnd] })).status
+    ).toBe(204)
+    await account.events('mid-a', { v: 1, helloRev, seq: 2, events: [reply] })
+    expect(posted).toEqual(['Hi from acme/app.'])
+  })
 })
 
 describe('readMention', () => {
