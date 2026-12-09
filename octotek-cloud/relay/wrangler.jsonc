@@ -1,0 +1,50 @@
+{
+  "$schema": "../../cloud/apps/relay-edge/node_modules/wrangler/config-schema.json",
+  // OctoTEK's phone relay: upstream's Cloudflare relay (cloud/apps/relay-edge), unchanged, run with
+  // the object backend and its built-in director, so it needs no database. See README.md.
+  "name": "octotek-relay",
+  "main": "../../cloud/apps/relay-edge/src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // global_fetch_strictly_public: the JWKS lives on another Worker of this account, which a plain
+  // fetch could not reach (error 1042).
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "alias": {
+    "@orca-cloud/relay-contract": "../../cloud/packages/relay-contract/src/index.ts",
+    "@orca-cloud/relay-contract/persistence-invariants": "../../cloud/packages/relay-contract/src/persistence-invariants.ts",
+    "@orca-cloud/relay-contract/protocol-limits": "../../cloud/packages/relay-contract/src/protocol-limits.ts"
+  },
+  "workers_dev": true,
+  "routes": [
+    // Desktops and phones ask the director here; it hands out the edge address below.
+    { "pattern": "relay.octotek.io", "custom_domain": true },
+    { "pattern": "relay-edge.octotek.io", "custom_domain": true }
+  ],
+  "durable_objects": {
+    "bindings": [
+      { "name": "HOST_RELAY", "class_name": "HostRelay" },
+      { "name": "SPLICE_RELAY", "class_name": "SpliceRelay" },
+      { "name": "USER_HOSTS", "class_name": "UserHosts" }
+    ]
+  },
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["HostRelay"] },
+    { "tag": "v2", "new_sqlite_classes": ["SpliceRelay"] },
+    { "tag": "v3", "new_sqlite_classes": ["UserHosts"] }
+  ],
+  "ratelimits": [{ "name": "PREAUTH_LIMITER", "namespace_id": "1001", "simple": { "limit": 60, "period": 60 } }],
+  "vars": {
+    "EDGE_BACKEND": "object",
+    "EDGE_CELL_ID": "edge",
+    "RELAY_JWKS_URL": "https://octotek-login.mabast-cea.workers.dev/.well-known/jwks.json",
+    "RELAY_AUTH_ISSUER": "https://octotek-login.mabast-cea.workers.dev",
+    "RELAY_JWT_AUDIENCE": "orca-relay",
+    "ADMIN_ISSUER": "https://relay.octotek.io",
+    "DIRECTOR_HOSTNAME": "relay.octotek.io",
+    "DIRECTOR_EDGE_URL": "https://relay-edge.octotek.io",
+    "PING_INTERVAL_MS": "30000",
+    "SILENCE_TIMEOUT_MS": "75000",
+    "ORPHAN_GRACE_MS": "30000"
+  }
+  // Secret (set once in Cloudflare): ADMIN_SIGNING_KEY, any random string of 32+ characters. The
+  // object backend requires it; OctoTEK runs no separate director, so nothing ever uses it.
+}

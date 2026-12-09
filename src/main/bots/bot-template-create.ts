@@ -12,6 +12,7 @@ import {
   type BotPackageApplyDeps
 } from './bot-package-apply'
 import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skill-text'
+import { brandAgentText } from '../../shared/branding/product-brand'
 
 export type BotTemplateCreateParams = BotCreateParams & {
   fromTemplate: NonNullable<BotCreateParams['fromTemplate']>
@@ -31,7 +32,7 @@ export function templatePackage(
       .filter((skill) => kept.has(skill))
       .map((skill) => ({
         to: `${BOT_OWN_SKILLS_FOLDER}/${skill}/SKILL.md`,
-        text: BOT_TEMPLATE_SKILL_TEXT[skill]
+        text: brandAgentText(BOT_TEMPLATE_SKILL_TEXT[skill])
       })),
     tools: [],
     schedules: template.schedules.map((schedule) => ({

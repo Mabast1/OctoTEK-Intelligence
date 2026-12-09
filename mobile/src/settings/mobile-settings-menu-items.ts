@@ -12,6 +12,7 @@ import {
 } from 'lucide-react-native'
 import type { MobileSettingsMenuItem } from './mobile-settings-menu'
 import type { Translate } from '../i18n/mobile-i18n'
+import { showsExternalLink } from '../../../src/shared/branding/upstream-links'
 
 /** Settings' rows in three groups: how the app looks and sounds, its surfaces, then help. */
 export function mobileSettingsMenuGroups({
@@ -27,6 +28,36 @@ export function mobileSettingsMenuGroups({
   aboutValue?: string
   t: Translate
 }): [MobileSettingsMenuItem[], MobileSettingsMenuItem[], MobileSettingsMenuItem[]] {
+  const [looks, surfaces, help] = upstreamMenuGroups({
+    push,
+    openExternal,
+    appearanceValue,
+    aboutValue,
+    t
+  })
+  // OctoTEK: no links to Orca's own sites.
+  return [
+    looks,
+    surfaces,
+    help.filter((item) => !UPSTREAM_ITEMS.has(item.id) || showsExternalLink(PRIVACY_URL))
+  ]
+}
+
+const PRIVACY_URL = 'https://orca.dev/privacy'
+const SUPPORT_URL = 'https://github.com/stablyai/orca/issues'
+const UPSTREAM_ITEMS = new Set(['privacyPolicy', 'support'])
+
+function upstreamMenuGroups({
+  push,
+  openExternal,
+  appearanceValue,
+  aboutValue,
+  t
+}: Parameters<typeof mobileSettingsMenuGroups>[0]): [
+  MobileSettingsMenuItem[],
+  MobileSettingsMenuItem[],
+  MobileSettingsMenuItem[]
+] {
   return [
     [
       {
@@ -88,14 +119,14 @@ export function mobileSettingsMenuGroups({
         label: t('settings.menuScreen.privacyPolicy', 'Privacy policy'),
         icon: Shield,
         external: true,
-        onPress: () => openExternal('https://orca.dev/privacy')
+        onPress: () => openExternal(PRIVACY_URL)
       },
       {
         id: 'support',
         label: t('settings.menuScreen.support', 'Support'),
         icon: LifeBuoy,
         external: true,
-        onPress: () => openExternal('https://github.com/stablyai/orca/issues')
+        onPress: () => openExternal(SUPPORT_URL)
       }
     ]
   ]

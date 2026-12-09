@@ -1,3 +1,4 @@
+import { BOT_ROLE_MAX_LENGTH } from '../branding/octotek-bot-role'
 import { TIDY_UP_EVERY_CHOICES } from '../bots/bot-tidy-up'
 import * as z from 'zod'
 import { lazyZodSchema } from '../schema/lazy-zod-schema'
@@ -6,6 +7,7 @@ import { AGENT_CHAT_PERMISSION_MODES } from '../agent-launch/permissions/agent-c
 import {
   BOT_AGENTS,
   BOT_MAX_CONNECTOR_WORKSPACES,
+  BOT_MAX_DISCORD_SERVERS,
   BOT_MAX_SKILL_PROJECTS,
   BOT_MAX_MEMBERS,
   BotMemberSchema,
@@ -14,6 +16,7 @@ import {
   NewBotNameSchema,
   BotNotificationsSchema,
   BotGitHubSchema,
+  BotDiscordServerSchema,
   BotLinearSchema,
   BotSlackAppSchema
 } from '../bot-types'
@@ -58,6 +61,8 @@ export const BotCreate = lazyZodSchema(() =>
     avatarColor: BotAvatarColorSchema.optional(),
     /** Absent, the mascot wears nothing. Any well-formed id, so a newer client's outfit is kept for it. */
     avatarOutfit: BotStoredOutfitSchema.optional(),
+    /** Optional bound Project id; absent keeps the bot as a standalone folder bot. */
+    projectId: z.string().min(1).max(256).optional(),
     /** Workspaces the owner made it for: its first turn offers to take them over. */
     handOff: HandedWorkspaces.optional(),
     /** Made in Hand to bot: its first turn is the hand-over (`bots.takeOver`), sent once the workspace moved. */
@@ -123,7 +128,9 @@ export const WorktreeReleaseBotHome = lazyZodSchema(() =>
   z.object({
     botHomeKey: z.string().regex(/^folder:.+/, 'A bot home is a folder workspace key.'),
     /** The computer the home is on: links to it from this server go too. Older senders omit it. */
-    installationId: z.string().min(1).optional()
+    installationId: z.string().min(1).optional(),
+    /** The deleted bot's id, so stamped `botOwner` rows on this host are released too. Older senders omit it. */
+    botId: z.string().min(1).optional()
   })
 )
 
@@ -171,6 +178,7 @@ export const BotUpdate = lazyZodSchema(() =>
         linear: BotLinearSchema.nullable().optional(),
         linearWorkspaces: z.array(BotLinearSchema).max(BOT_MAX_CONNECTOR_WORKSPACES).optional(),
         github: BotGitHubSchema.nullable().optional(),
+        discordServers: z.array(BotDiscordServerSchema).max(BOT_MAX_DISCORD_SERVERS).optional(),
         skillProjects: z.array(z.string().min(1)).max(BOT_MAX_SKILL_PROJECTS).optional(),
         projectId: z.string().min(1).max(256).nullable().optional(),
         projectSecretGrants: z.array(z.string().min(1).max(128)).max(100).optional(),
@@ -184,7 +192,9 @@ export const BotUpdate = lazyZodSchema(() =>
          *  Applied inside the host's update queue, so a claim is a compare-and-set. */
         offerAnswer: BotOfferAnswerUpdateSchema.optional(),
         itemsStale: BotItemsStaleSchema.optional(),
-        slackMirror: z.boolean().optional()
+        slackMirror: z.boolean().optional(),
+        /** OctoTEK: the badge's role; null goes back to the picked one. */
+        role: z.string().max(BOT_ROLE_MAX_LENGTH).nullable().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()

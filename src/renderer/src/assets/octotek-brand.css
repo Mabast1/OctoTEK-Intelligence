@@ -43,3 +43,14 @@
 [data-octotek-wordmark] {
   color: var(--octotek-pink);
 }
+
+/* Colleague role badge (BotRoleBadge): soft pink pill by the name. */
+[data-octotek-role-badge] {
+  background-color: color-mix(in srgb, var(--octotek-pink) 14%, transparent);
+  color: color-mix(in srgb, var(--octotek-pink) 85%, var(--octotek-charcoal));
+}
+
+.dark [data-octotek-role-badge] {
+  background-color: color-mix(in srgb, var(--octotek-pink) 22%, transparent);
+  color: var(--octotek-pink-soft);
+}

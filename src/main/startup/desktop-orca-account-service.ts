@@ -27,7 +27,13 @@ export function createDesktopOrcaAccountService(
         redeclarePairedDesktopAccounts()
         broadcastOrcaProfileAuthStatusChanged()
       },
-      onSignedIn: () => mainProcessConnectorCloud()?.signedIn(),
+      onSignedIn: () => {
+        mainProcessConnectorCloud()?.signedIn()
+        // OctoTEK: bring this account's saved settings over right after sign-in.
+        void import('../octotek/settings-sync/desktop-settings-sync')
+          .then(({ requestOctotekSettingsSync }) => requestOctotekSettingsSync())
+          .catch(() => undefined)
+      },
       // Only sign-out fences paired phones; reasonless quit/relaunch must not look like logout.
       onBeforeSignOut: () => {
         state.core.relayHost?.signOutStarted()

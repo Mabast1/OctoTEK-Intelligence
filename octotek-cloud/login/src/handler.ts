@@ -1,0 +1,630 @@
+import { ICON_PNG_BASE64 } from './logo'
+import {
+  handleArtifactApi,
+  handleArtifactPage,
+  handleShareHostRequest,
+  type ArtifactStore
+} from './artifacts'
+import type { LoginConfig } from './config'
+import { isRelayHostId, mintRelayToken, relayHostIdFor, relayJwks } from './relay-token'
+import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
+import { CODE_SCRIPT_HASH, codePage, emailPage, messagePage } from './pages'
+import {
+  UpstreamError,
+  type AuthProvider,
+  type LoginStore,
+  type PendingRequest,
+  type SettingsDocument,
+  type SupabaseSession,
+  type SupabaseUser
+} from './types'
+
+export type HandlerDeps = {
+  config: LoginConfig
+  auth: AuthProvider
+  store: LoginStore
+  artifacts: ArtifactStore
+  now?: () => number
+}
+
+const REQUEST_TTL_MS = 15 * 60_000
+const CODE_TTL_MS = 2 * 60_000
+const MAX_SETTINGS_BYTES = 256 * 1024
+export const SETTINGS_SYNC_FLAG = 'octotek.settingsSync'
+
+function json(status: number, body: unknown): Response {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+  })
+}
+
+function html(status: number, body: string): Response {
+  return new Response(body, {
+    status,
+    headers: {
+      'content-type': 'text/html; charset=utf-8',
+      'cache-control': 'no-store',
+      'x-frame-options': 'DENY',
+      'content-security-policy': `default-src 'none'; style-src 'unsafe-inline'; script-src '${CODE_SCRIPT_HASH}'; img-src data:; form-action 'self' http://127.0.0.1:* http://localhost:*; base-uri 'none'; frame-ancestors 'none'`
+    }
+  })
+}
+
+function redirect(location: string): Response {
+  return new Response(null, { status: 302, headers: { location, 'cache-control': 'no-store' } })
+}
+
+/** The app listens on a loopback port it picks; nothing else may receive a code. */
+export function isLoopbackRedirect(value: string): boolean {
+  try {
+    const url = new URL(value)
+    return (
+      url.protocol === 'http:' &&
+      (url.hostname === '127.0.0.1' || url.hostname === 'localhost' || url.hostname === '[::1]') &&
+      url.port !== '' &&
+      url.pathname === '/auth/callback' &&
+      url.search === '' &&
+      url.hash === ''
+    )
+  } catch {
+    return false
+  }
+}
+
+function displayNameOf(user: SupabaseUser): string | undefined {
+  const meta = user.user_metadata ?? {}
+  for (const key of ['full_name', 'name', 'user_name']) {
+    const value = meta[key]
+    if (typeof value === 'string' && value.trim()) {
+      return value.trim()
+    }
+  }
+  return undefined
+}
+
+/** OctoTEK has one personal workspace per person; its id is the user id. */
+function cloudSummary(user: SupabaseUser, now: number) {
+  return {
+    cloudProfileId: user.id,
+    userId: user.id,
+    email: user.email ?? '',
+    displayName: displayNameOf(user),
+    activeOrgId: user.id,
+    activeOrgName: 'Personal',
+    linkedAt: now
+  }
+}
+
+function organizations(user: SupabaseUser) {
+  return [{ orgId: user.id, name: 'Personal', role: 'owner' }]
+}
+
+function capabilities(now: number) {
+  // relay.use: every OctoTEK account may pair a phone through the OctoTEK relay.
+  return { flags: { [SETTINGS_SYNC_FLAG]: true, 'relay.use': true }, refreshedAt: now }
+}
+
+function sessionBody(session: SupabaseSession, now: number) {
+  return {
+    accessToken: session.accessToken,
+    refreshToken: session.refreshToken,
+    expiresAt: session.expiresAt,
+    cloud: cloudSummary(session.user, now),
+    organizations: organizations(session.user),
+    capabilities: capabilities(now)
+  }
+}
+
+function bearer(request: Request): string | null {
+  const header = request.headers.get('authorization') ?? ''
+  const match = /^Bearer\s+(.+)$/i.exec(header)
+  return match ? match[1].trim() : null
+}
+
+async function readJson(request: Request): Promise<Record<string, unknown>> {
+  const text = await request.text()
+  if (text.length > MAX_SETTINGS_BYTES + 4096) {
+    throw new HttpError(413, 'body_too_large')
+  }
+  if (!text) {
+    return {}
+  }
+  try {
+    const value: unknown = JSON.parse(text)
+    return value && typeof value === 'object' && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {}
+  } catch {
+    throw new HttpError(400, 'invalid_json')
+  }
+}
+
+async function readForm(request: Request): Promise<URLSearchParams> {
+  const text = await request.text()
+  return new URLSearchParams(text.slice(0, 8192))
+}
+
+class HttpError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string
+  ) {
+    super(code)
+  }
+}
+
+function str(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : ''
+}
+
+export function createHandler(deps: HandlerDeps): (request: Request) => Promise<Response> {
+  const { config, auth, store } = deps
+  const now = deps.now ?? Date.now
+
+  async function liveRequest(id: string): Promise<PendingRequest | null> {
+    if (!id) {
+      return null
+    }
+    const pending = await store.getRequest(id)
+    return pending && pending.expiresAt > now() ? pending : null
+  }
+
+  const callbackUrl = (origin: string, id: string) =>
+    `${config.publicUrl || origin}/v1/desktop/auth/oauth-callback?request=${encodeURIComponent(id)}`
+
+  const url0 = (request: Request) => new URL(request.url).origin
+
+  const expiredPage = () =>
+    html(
+      410,
+      messagePage(
+        'This sign-in has already finished or expired',
+        'Go back to OctoTEK. If you are not signed in yet, choose Sign in again.'
+      )
+    )
+
+  /** The browser finished signing in: hand the app a one-time code on its loopback address. */
+  async function finish(requestId: string, session: SupabaseSession): Promise<Response> {
+    const pending = await store.takeRequest(requestId)
+    if (!pending || pending.expiresAt <= now()) {
+      return expiredPage()
+    }
+    const code = randomToken()
+    await store.createCode({
+      codeHash: sha256Hex(code),
+      clientId: pending.clientId,
+      redirectUri: pending.redirectUri,
+      codeChallenge: pending.codeChallenge,
+      sealedSession: seal(JSON.stringify(session), config.codeSecret),
+      expiresAt: now() + CODE_TTL_MS
+    })
+    const target = new URL(pending.redirectUri)
+    target.searchParams.set('code', code)
+    target.searchParams.set('state', pending.state)
+    return redirect(target.toString())
+  }
+
+  async function authorize(url: URL): Promise<Response> {
+    const p = url.searchParams
+    const redirectUri = p.get('redirect_uri') ?? ''
+    if (p.get('client_id') !== config.clientId || !isLoopbackRedirect(redirectUri)) {
+      // Never redirect to an address we do not trust.
+      return html(
+        400,
+        messagePage('Sign-in request not valid', 'Open sign-in from the OctoTEK app.')
+      )
+    }
+    const state = p.get('state') ?? ''
+    const challenge = p.get('code_challenge') ?? ''
+    if (
+      p.get('response_type') !== 'code' ||
+      p.get('code_challenge_method') !== 'S256' ||
+      !state ||
+      !/^[A-Za-z0-9_-]{43}$/.test(challenge)
+    ) {
+      const back = new URL(redirectUri)
+      back.searchParams.set('error', 'invalid_request')
+      if (state) back.searchParams.set('state', state)
+      return redirect(back.toString())
+    }
+    const id = randomToken()
+    await store.createRequest({
+      id,
+      clientId: config.clientId,
+      redirectUri,
+      state,
+      codeChallenge: challenge,
+      nonce: p.get('nonce') ?? '',
+      localProfileId: p.get('local_profile_id') ?? '',
+      expiresAt: now() + REQUEST_TTL_MS
+    })
+    return html(200, emailPage({ requestId: id, providers: config.oauthProviders }))
+  }
+
+  async function email(request: Request): Promise<Response> {
+    const form = await readForm(request)
+    const id = form.get('request') ?? ''
+    const address = (form.get('email') ?? '').trim().toLowerCase()
+    if (!(await liveRequest(id))) {
+      return expiredPage()
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(address) || address.length > 254) {
+      return html(
+        400,
+        emailPage({
+          requestId: id,
+          providers: config.oauthProviders,
+          error: 'Enter a valid email address.'
+        })
+      )
+    }
+    // The email carries a sign-in link (Supabase's default template) and, with a custom template,
+    // a code. The link comes back through the same PKCE callback as GitHub and Google.
+    const verifier = randomToken()
+    await store.setRequestVerifier(id, verifier)
+    try {
+      await auth.sendEmailCode(address, callbackUrl(url0(request), id), sha256Base64Url(verifier))
+    } catch (error) {
+      const message =
+        error instanceof UpstreamError && error.status === 429
+          ? 'Too many codes were sent. Wait a minute and try again.'
+          : 'We could not send a code right now. Try again in a moment.'
+      return html(
+        502,
+        emailPage({ requestId: id, providers: config.oauthProviders, error: message })
+      )
+    }
+    return html(200, codePage({ requestId: id, email: address }))
+  }
+
+  async function verify(request: Request): Promise<Response> {
+    const form = await readForm(request)
+    const id = form.get('request') ?? ''
+    const address = (form.get('email') ?? '').trim().toLowerCase()
+    const code = (form.get('code') ?? '').replace(/\s+/g, '')
+    if (!(await liveRequest(id))) {
+      return expiredPage()
+    }
+    let session: SupabaseSession
+    try {
+      session = await auth.verifyEmailCode(address, code)
+    } catch {
+      return html(
+        400,
+        codePage({
+          requestId: id,
+          email: address,
+          error: 'That code did not work. Check it and try again.'
+        })
+      )
+    }
+    return finish(id, session)
+  }
+
+  async function oauthStart(url: URL): Promise<Response> {
+    const id = url.searchParams.get('request') ?? ''
+    const provider = url.searchParams.get('provider') ?? ''
+    if (!(config.oauthProviders as string[]).includes(provider)) {
+      return html(
+        400,
+        messagePage('Sign-in option not available', 'Use your email address instead.')
+      )
+    }
+    if (!(await liveRequest(id))) {
+      return expiredPage()
+    }
+    const verifier = randomToken()
+    await store.setRequestVerifier(id, verifier)
+    const back = callbackUrl(url.origin, id)
+    return redirect(auth.oauthAuthorizeUrl(provider, back, sha256Base64Url(verifier)))
+  }
+
+  async function oauthCallback(url: URL): Promise<Response> {
+    const id = url.searchParams.get('request') ?? ''
+    const pending = await liveRequest(id)
+    if (!pending || !pending.supabaseVerifier) {
+      return expiredPage()
+    }
+    const authCode = url.searchParams.get('code')
+    if (!authCode) {
+      return html(
+        200,
+        emailPage({
+          requestId: id,
+          providers: config.oauthProviders,
+          error: 'That sign-in was cancelled or failed. Try again.'
+        })
+      )
+    }
+    let session: SupabaseSession
+    try {
+      session = await auth.exchangeOAuthCode(authCode, pending.supabaseVerifier)
+    } catch {
+      return html(
+        200,
+        emailPage({
+          requestId: id,
+          providers: config.oauthProviders,
+          error: 'That sign-in failed. Try again.'
+        })
+      )
+    }
+    return finish(id, session)
+  }
+
+  async function cancel(url: URL): Promise<Response> {
+    const pending = await store.takeRequest(url.searchParams.get('request') ?? '')
+    if (!pending) {
+      return html(200, messagePage('Sign-in cancelled', 'You can close this tab.'))
+    }
+    const back = new URL(pending.redirectUri)
+    back.searchParams.set('error', 'access_denied')
+    back.searchParams.set('state', pending.state)
+    return redirect(back.toString())
+  }
+
+  async function sessionExchange(request: Request): Promise<Response> {
+    const body = await readJson(request)
+    const code = str(body.code)
+    const verifier = str(body.codeVerifier)
+    if (!code || !verifier) {
+      return json(400, { error: 'invalid_request' })
+    }
+    const issued = await store.takeCode(sha256Hex(code))
+    if (
+      !issued ||
+      issued.expiresAt <= now() ||
+      issued.redirectUri !== str(body.redirectUri) ||
+      !verifyPkce(issued.codeChallenge, verifier)
+    ) {
+      return json(400, { error: 'invalid_grant' })
+    }
+    const session = JSON.parse(unseal(issued.sealedSession, config.codeSecret)) as SupabaseSession
+    return json(200, sessionBody(session, now()))
+  }
+
+  async function refresh(request: Request): Promise<Response> {
+    const body = await readJson(request)
+    const refreshToken = str(body.refreshToken)
+    if (!refreshToken) {
+      return json(401, { error: 'invalid_refresh_token' })
+    }
+    try {
+      return json(200, sessionBody(await auth.refresh(refreshToken), now()))
+    } catch (error) {
+      // The app signs out only on this exact answer, so outages must not look like it.
+      if (error instanceof UpstreamError && (error.status === 400 || error.status === 401)) {
+        return json(401, { error: 'invalid_refresh_token' })
+      }
+      throw error
+    }
+  }
+
+  async function requireUser(request: Request): Promise<{ token: string; user: SupabaseUser }> {
+    const token = bearer(request)
+    if (!token) {
+      throw new HttpError(401, 'missing_access_token')
+    }
+    try {
+      return { token, user: await auth.getUser(token) }
+    } catch (error) {
+      if (error instanceof UpstreamError && (error.status === 401 || error.status === 403)) {
+        throw new HttpError(401, 'invalid_access_token')
+      }
+      throw error
+    }
+  }
+
+  async function relayToken(request: Request): Promise<Response> {
+    const { user } = await requireUser(request)
+    const body = await readJson(request)
+    const relayHostId = str(body.relayHostId)
+    // The host must hold the key its id is derived from, so a token cannot name another person's host.
+    if (!isRelayHostId(relayHostId) || relayHostIdFor(str(body.hostPublicKeyB64)) !== relayHostId) {
+      return json(400, { error: 'invalid_request' })
+    }
+    return json(
+      200,
+      mintRelayToken({
+        codeSecret: config.codeSecret,
+        issuer: config.publicUrl || url0(request),
+        userId: user.id,
+        relayHostId,
+        now: now()
+      })
+    )
+  }
+
+  async function capabilitiesRoute(request: Request): Promise<Response> {
+    const { user } = await requireUser(request)
+    return json(200, {
+      cloud: cloudSummary(user, now()),
+      organizations: organizations(user),
+      capabilities: capabilities(now())
+    })
+  }
+
+  async function profile(request: Request): Promise<Response> {
+    const { token } = await requireUser(request)
+    const body = await readJson(request)
+    const name = str(body.name).slice(0, 120)
+    if (name) {
+      await auth.updateDisplayName(token, name)
+    }
+    const refreshToken = str(body.refreshToken)
+    if (!refreshToken) {
+      return json(400, { error: 'invalid_request' })
+    }
+    return json(200, sessionBody(await auth.refresh(refreshToken), now()))
+  }
+
+  async function org(request: Request): Promise<Response> {
+    const { user } = await requireUser(request)
+    const body = await readJson(request)
+    if (str(body.orgId) !== user.id) {
+      return json(404, { error: 'org_not_found' })
+    }
+    return json(200, {
+      cloud: cloudSummary(user, now()),
+      organizations: organizations(user),
+      capabilities: capabilities(now())
+    })
+  }
+
+  async function logout(request: Request): Promise<Response> {
+    const token = bearer(request)
+    if (token) {
+      // Best effort: an expired access token still means the person is signed out here.
+      await auth.logout(token).catch(() => undefined)
+    }
+    return json(200, { ok: true })
+  }
+
+  async function settings(request: Request): Promise<Response> {
+    const { token, user } = await requireUser(request)
+    if (request.method === 'GET') {
+      const document = await store.getSettings(token, user.id)
+      return json(200, document ?? emptySettings())
+    }
+    if (request.method !== 'PUT') {
+      return json(405, { error: 'method_not_allowed' })
+    }
+    const body = await readJson(request)
+    const parsed = parseSettingsUpload(body)
+    if (!parsed) {
+      return json(400, { error: 'invalid_settings' })
+    }
+    if (JSON.stringify(parsed.values).length > MAX_SETTINGS_BYTES) {
+      return json(413, { error: 'settings_too_large' })
+    }
+    const result = await store.saveSettings(
+      token,
+      parsed.baseRevision,
+      parsed.values,
+      parsed.updatedAt
+    )
+    return result.status === 'saved'
+      ? json(200, result.document)
+      : json(409, { error: 'revision_conflict', current: result.current })
+  }
+
+  return async function handle(request: Request): Promise<Response> {
+    const url = new URL(request.url)
+    const routed = url.searchParams.get('__path')
+    const path = url.pathname.startsWith('/v1/') ? url.pathname : (routed ?? url.pathname)
+    url.searchParams.delete('__path')
+    const route = `${request.method} ${path.replace(/\/+$/, '') || '/'}`
+    const shareHost = config.shareUrl ? new URL(config.shareUrl).host : null
+    try {
+      if (shareHost && url.host === shareHost) {
+        if (url.pathname === '/' && request.method === 'GET') {
+          return html(200, messagePage('OctoTEK', 'Open a shared link to see its page.'))
+        }
+        return await handleShareHostRequest(request, url.pathname, { store: deps.artifacts, now }, messagePage)
+      }
+      const artifactResponse =
+        (await handleArtifactPage(request, path, { store: deps.artifacts, now }, messagePage)) ??
+        (await handleArtifactApi(request, path.replace(/\/+$/, ''), {
+          store: deps.artifacts,
+          codeSecret: config.codeSecret,
+          requireUserId: async (r) => (await requireUser(r)).user.id,
+          shareUrl: (r, slug) =>
+            config.shareUrl
+              ? `${config.shareUrl}/${slug}`
+              : `${config.publicUrl || url0(r)}/a/${slug}`,
+          now
+        }))
+      if (artifactResponse) {
+        return artifactResponse
+      }
+      switch (route) {
+        case 'GET /':
+          return html(200, messagePage('OctoTEK sign-in', 'Open OctoTEK and choose Sign in.'))
+        case 'GET /v1/health':
+          return json(200, { ok: true })
+        case 'GET /v1/brand/octotek-icon.png':
+          return new Response(
+            Uint8Array.from(atob(ICON_PNG_BASE64), (c) => c.charCodeAt(0)),
+            {
+              headers: { 'content-type': 'image/png', 'cache-control': 'public, max-age=604800' }
+            }
+          )
+        case 'GET /v1/desktop/auth/authorize':
+          return await authorize(url)
+        case 'POST /v1/desktop/auth/email':
+          return await email(request)
+        case 'POST /v1/desktop/auth/verify':
+          return await verify(request)
+        case 'GET /v1/desktop/auth/oauth':
+          return await oauthStart(url)
+        case 'GET /v1/desktop/auth/oauth-callback':
+          return await oauthCallback(url)
+        case 'GET /v1/desktop/auth/cancel':
+          return await cancel(url)
+        case 'POST /v1/desktop/auth/session':
+          return await sessionExchange(request)
+        case 'POST /v1/desktop/auth/refresh':
+          return await refresh(request)
+        case 'POST /v1/desktop/auth/capabilities':
+          return await capabilitiesRoute(request)
+        case 'POST /v1/desktop/auth/profile':
+          return await profile(request)
+        case 'POST /v1/desktop/auth/org':
+          return await org(request)
+        case 'POST /v1/desktop/auth/logout':
+          return await logout(request)
+        case 'POST /v1/desktop/auth/relay-token':
+          return await relayToken(request)
+        case 'GET /.well-known/jwks.json':
+          return json(200, relayJwks(config.codeSecret))
+        case 'POST /v1/desktop/auth/connector-token':
+          return json(501, { error: 'not_available_yet' })
+        case 'GET /v1/octotek/settings':
+        case 'PUT /v1/octotek/settings':
+          return await settings(request)
+        default:
+          return json(404, { error: 'not_found' })
+      }
+    } catch (error) {
+      if (error instanceof HttpError) {
+        return json(error.status, { error: error.code })
+      }
+      console.error('octotek-login', route, error instanceof Error ? error.message : error)
+      return json(502, { error: 'upstream_unavailable' })
+    }
+  }
+}
+
+export function emptySettings(): SettingsDocument {
+  return { revision: 0, values: {}, updatedAt: {} }
+}
+
+export function parseSettingsUpload(body: Record<string, unknown>): {
+  baseRevision: number
+  values: Record<string, unknown>
+  updatedAt: Record<string, number>
+} | null {
+  const { baseRevision, values, updatedAt } = body
+  if (
+    typeof baseRevision !== 'number' ||
+    !Number.isInteger(baseRevision) ||
+    baseRevision < 0 ||
+    !values ||
+    typeof values !== 'object' ||
+    Array.isArray(values) ||
+    !updatedAt ||
+    typeof updatedAt !== 'object' ||
+    Array.isArray(updatedAt)
+  ) {
+    return null
+  }
+  const stamps: Record<string, number> = {}
+  for (const [key, stamp] of Object.entries(updatedAt)) {
+    if (typeof stamp !== 'number' || !Number.isFinite(stamp)) {
+      return null
+    }
+    stamps[key] = stamp
+  }
+  return { baseRevision, values: values as Record<string, unknown>, updatedAt: stamps }
+}

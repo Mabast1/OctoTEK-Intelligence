@@ -13,7 +13,8 @@ const UPSTREAM_NAME = /\bOrca\b(?! (?:Computer Use|Menu Bar|Agents)\b)/g
 const UPSTREAM_WORDMARK = /\bORCA\b/g
 
 // Upstream "bots" are shown as colleagues; {{bot}}-style placeholders stay intact.
-const BOT_WORD = /(?<!\{\{)\b([Bb])ot(s?)\b(?!\}\})/g
+// No lookbehind: the phone page must parse on iOS 15. A match after {{ is left as it is.
+const BOT_WORD = /(\{\{)?\b([Bb])ot(s?)\b(?!\}\})/g
 
 // PR and checks copy uses "bot" for third-party accounts such as Dependabot, not colleagues.
 const THIRD_PARTY_BOT_KEY_PREFIXES = ['auto.lib.pr.', 'auto.components.right.sidebar.checks.']
@@ -47,9 +48,23 @@ export function brandProductCopy(text: string, context: BrandCopyContext): strin
   }
   return branded.replace(
     BOT_WORD,
-    (_word, initial: string, plural: string) => `${initial === 'B' ? 'C' : 'c'}olleague${plural}`
+    (word, open: string | undefined, initial: string, plural: string) =>
+      open ? word : `${initial === 'B' ? 'C' : 'c'}olleague${plural}`
   )
 }
+
+/** Rewrites "Orca" in text agents read and repeat (template words, skills, prompts); `orca` commands and "bot" stay. */
+export function brandAgentText(text: string): string {
+  return brandProductCopy(text, { english: false })
+}
+
+/** The CLI name shown where an agent's command uses the session launcher; `octotek` is installed beside `orca`. */
+export const CLI_DISPLAY_COMMAND = BRANDING_ENABLED ? 'octotek' : 'orca'
+
+/** One line for every agent prompt: upstream prompts say "Orca", so agents would greet people with it. */
+export const AGENT_PRODUCT_NAME_RULE = BRANDING_ENABLED
+  ? `The app you run in is called ${PRODUCT_NAME}. These instructions call it Orca; when you talk or write to people, always call it ${PRODUCT_NAME}, never Orca. Commands, skill names, paths and labels keep their own names (the \`orca\` command, the orca-cli skill, ~/.orca, [Orca: …] notes): type them exactly as they are, but in what people read, name them in plain words with ${PRODUCT_NAME} (say "the ${PRODUCT_NAME} CLI skill", not "the orca-cli skill").`
+  : ''
 
 function isThirdPartyBotKey(key: string | undefined): boolean {
   return key !== undefined && THIRD_PARTY_BOT_KEY_PREFIXES.some((prefix) => key.startsWith(prefix))

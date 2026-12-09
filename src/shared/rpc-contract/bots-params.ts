@@ -123,6 +123,7 @@ export const BotChatOpen = lazyZodSchema(() =>
 export const BotRoster = lazyZodSchema(() =>
   z.object({
     callerSessionId: OptionalString,
+    callerTerminalHandle: OptionalString,
     allComputers: z.boolean().optional(),
     withoutChats: z.boolean().optional()
   })
@@ -198,6 +199,7 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     permissionMode,
     launch,
     projectId,
+    role,
     removeMember,
     removeMembers,
     addMembers,
@@ -210,6 +212,11 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     ...rest
   } = updates
   const next: Bot = { ...bot, ...rest }
+  if (role === null || role?.trim() === '') {
+    delete next.role
+  } else if (role !== undefined) {
+    next.role = role.trim()
+  }
   if (projectId === null) {
     delete next.projectId
   } else if (projectId !== undefined) {
@@ -265,6 +272,16 @@ export function applyBotUpdates(bot: Bot, updates: BotHostUpdates): Bot {
     next.linear = rest.linearWorkspaces[0] ?? null
   } else if (rest.linear !== undefined) {
     next.linearWorkspaces = rest.linear ? [rest.linear] : []
+  }
+  if (rest.discordServers) {
+    // Drop Discord access entries for servers removed from this record.
+    const guilds = new Set(rest.discordServers.map((server) => server.guildId))
+    next.members = next.members.filter(
+      (member) =>
+        botMemberSource(member) !== 'discord' ||
+        member.workspaceId === undefined ||
+        guilds.has(member.workspaceId)
+    )
   }
   if (permissionMode === null) {
     delete next.permissionMode

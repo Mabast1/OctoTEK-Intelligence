@@ -17,6 +17,7 @@ import {
   isLegacyBotTemplateId
 } from './bot-templates'
 import { HANDED_WORKSPACES_MAX, HandedWorkspaceSchema } from './bot-made-for-workspaces'
+import { PRODUCT_NAME, brandAgentText } from '../branding/product-brand'
 import { RuntimeHostDescriptorSchema } from '../remote-runtime/host-status/runtime-host-descriptor'
 
 const line = (max: number) => z.string().trim().min(1).max(max)
@@ -156,7 +157,7 @@ export function proposalCreateParams(
 const oneLine = (text: string): string => text.replace(/\s+/g, ' ').trim()
 
 // Names that keep their capital mid-sentence ("Watches Linear projects", "Watches your Orca workspaces").
-const PROPER_NAMES = new Set([...Object.values(BOT_CONNECTOR_NAMES), 'Orca'])
+const PROPER_NAMES = new Set([...Object.values(BOT_CONNECTOR_NAMES), 'Orca', PRODUCT_NAME])
 const midSentence = (text: string): string =>
   PROPER_NAMES.has(text.split(' ', 1)[0] ?? '')
     ? text
@@ -232,7 +233,7 @@ export function botCreateOfferText(offer: BotCreateOfferRecord, botName: string)
   const runs = agent ? ` It would run on ${tuiAgentDisplayName(agent) ?? agent}.` : ''
   const action = destination
     ? ` Proposed computer: ${destination.label}. Accepting this offer requires remote bot creation support.`
-    : ' Create it from New bot in Orca.'
+    : brandAgentText(' Create it from New bot in Orca.')
   return `${botName} suggests a new bot, ${name}: ${purpose}${takes}${runs}${action}`
 }
 

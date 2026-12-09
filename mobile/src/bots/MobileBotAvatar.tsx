@@ -58,7 +58,14 @@ export function MobileBotAvatar({
   // A bundled picture keeps its own pixel size unless told otherwise.
   const layer = { width: size, height: size }
   return (
-    <View style={[styles.tile, frame, { backgroundColor: color }]}>
+    <View
+      style={[
+        styles.tile,
+        frame,
+        // OctoTEK: the default color draws no tile, as on the desktop.
+        { backgroundColor: color === DEFAULT_BOT_AVATAR_COLOR ? 'transparent' : color }
+      ]}
+    >
       {isDarkBotAvatarColor(color) ? (
         <Image
           source={mobileBotMascotRimAsset(avatar.id)}

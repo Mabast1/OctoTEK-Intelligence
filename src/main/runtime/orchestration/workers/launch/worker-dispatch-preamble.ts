@@ -4,6 +4,7 @@ import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/age
 import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
+import { AGENT_PRODUCT_NAME_RULE } from '../../../../../shared/branding/product-brand'
 
 export type PreambleParams = {
   taskId: string
@@ -122,7 +123,7 @@ export function buildDispatchPreamble(params: PreambleParams): string {
 
   // Use one-line recipes across POSIX/PowerShell/cmd; fence comments and use plain reasons to avoid misleading Chat rendering (STA-8200).
   const header = `You are working inside Orca, a multi-agent IDE. You are a dispatched worker.
-${dispatchIdentityLines(params)}
+${AGENT_PRODUCT_NAME_RULE ? `${AGENT_PRODUCT_NAME_RULE}\n` : ''}${dispatchIdentityLines(params)}
 
 The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestration\` commands
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless

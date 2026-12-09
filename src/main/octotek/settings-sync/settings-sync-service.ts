@@ -1,0 +1,225 @@
+import { isOctotekSyncedSettingKey } from '../../../shared/octotek/settings-sync-keys'
+import {
+  downloadSyncedSettings,
+  uploadSyncedSettings,
+  type SettingsSyncFetch
+} from './settings-sync-client'
+import { mergeSyncedSettings, type SyncedSettingsDocument } from './settings-sync-merge'
+import {
+  readSettingsSyncState,
+  writeSettingsSyncState,
+  type SettingsSyncState
+} from './settings-sync-state'
+
+/** The signed-in OctoTEK account, or null when signed out or sign-in is not OctoTEK's. */
+export type SettingsSyncAccount = {
+  userId: string
+  endpoint: string
+  /** Runs with a fresh access token; resolves null when the person must sign in again. */
+  withAccessToken<T>(operation: (accessToken: string) => Promise<T>): Promise<{ value: T } | null>
+}
+
+export type SettingsSyncDeps = {
+  statePath: string
+  fetch: SettingsSyncFetch
+  getSettings(): Record<string, unknown>
+  applySettings(updates: Record<string, unknown>): Promise<void>
+  onSettingsChanged(listener: (updates: Record<string, unknown>) => void): () => void
+  getAccount(): Promise<SettingsSyncAccount | null>
+  now?: () => number
+  log?: (message: string, error?: unknown) => void
+}
+
+export type SettingsSyncOutcome =
+  | 'disabled'
+  | 'signed-out'
+  | 'reconnect-required'
+  | 'in-sync'
+  | 'updated'
+  | 'failed'
+
+const UPLOAD_DELAY_MS = 2_000
+const POLL_INTERVAL_MS = 5 * 60_000
+const MAX_CONFLICT_RETRIES = 3
+
+export class OctotekSettingsSync {
+  private state: SettingsSyncState
+  private applying = false
+  private running: Promise<SettingsSyncOutcome> | null = null
+  private rerun = false
+  private uploadTimer: ReturnType<typeof setTimeout> | null = null
+  private pollTimer: ReturnType<typeof setInterval> | null = null
+  private unsubscribe: (() => void) | null = null
+  private readonly now: () => number
+
+  constructor(private readonly deps: SettingsSyncDeps) {
+    this.state = readSettingsSyncState(deps.statePath)
+    this.now = deps.now ?? Date.now
+  }
+
+  start(): void {
+    if (this.unsubscribe) {
+      return
+    }
+    this.unsubscribe = this.deps.onSettingsChanged((updates) => this.localChanged(updates))
+    this.pollTimer = setInterval(() => void this.sync(), POLL_INTERVAL_MS)
+    this.pollTimer.unref?.()
+    void this.sync()
+  }
+
+  stop(): void {
+    this.unsubscribe?.()
+    this.unsubscribe = null
+    if (this.pollTimer) {
+      clearInterval(this.pollTimer)
+    }
+    if (this.uploadTimer) {
+      clearTimeout(this.uploadTimer)
+    }
+    this.pollTimer = null
+    this.uploadTimer = null
+  }
+
+  isEnabled(): boolean {
+    return this.state.enabled
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.state = { ...this.state, enabled }
+    this.save()
+    if (enabled) {
+      void this.sync()
+    }
+  }
+
+  /** Syncs now: after sign-in, app focus or a toggle. Overlapping calls coalesce into one rerun. */
+  sync(): Promise<SettingsSyncOutcome> {
+    if (this.running) {
+      this.rerun = true
+      return this.running
+    }
+    this.running = (async () => {
+      let outcome: SettingsSyncOutcome
+      do {
+        this.rerun = false
+        outcome = await this.syncOnce()
+      } while (this.rerun)
+      return outcome
+    })().finally(() => {
+      this.running = null
+    })
+    return this.running
+  }
+
+  private localChanged(updates: Record<string, unknown>): void {
+    if (this.applying) {
+      return
+    }
+    const keys = Object.keys(updates).filter(isOctotekSyncedSettingKey)
+    if (keys.length === 0) {
+      return
+    }
+    const stamp = this.now()
+    const stamps = { ...this.state.stamps }
+    for (const key of keys) {
+      stamps[key] = stamp
+    }
+    this.state = { ...this.state, stamps }
+    this.save()
+    if (!this.state.enabled) {
+      return
+    }
+    if (this.uploadTimer) {
+      clearTimeout(this.uploadTimer)
+    }
+    this.uploadTimer = setTimeout(() => {
+      this.uploadTimer = null
+      void this.sync()
+    }, UPLOAD_DELAY_MS)
+    this.uploadTimer.unref?.()
+  }
+
+  private async syncOnce(): Promise<SettingsSyncOutcome> {
+    if (!this.state.enabled) {
+      return 'disabled'
+    }
+    let account: SettingsSyncAccount | null
+    try {
+      account = await this.deps.getAccount()
+    } catch (error) {
+      this.deps.log?.('could not read the signed-in account', error)
+      return 'failed'
+    }
+    if (!account) {
+      return 'signed-out'
+    }
+    if (this.state.userId !== account.userId) {
+      // A new account on this computer: its saved copy wins over what was here.
+      this.state = { enabled: this.state.enabled, userId: account.userId, revision: 0, stamps: {} }
+      this.save()
+    }
+    const signedIn = account
+    try {
+      const result = await signedIn.withAccessToken((token) => this.exchange(signedIn, token))
+      return result ? result.value : 'reconnect-required'
+    } catch (error) {
+      this.deps.log?.('settings sync failed', error)
+      return 'failed'
+    }
+  }
+
+  private async exchange(
+    account: SettingsSyncAccount,
+    token: string
+  ): Promise<SettingsSyncOutcome> {
+    let remote: SyncedSettingsDocument = await downloadSyncedSettings(
+      this.deps.fetch,
+      account.endpoint,
+      token
+    )
+    let changedHere = false
+    for (let attempt = 0; attempt < MAX_CONFLICT_RETRIES; attempt += 1) {
+      const merge = mergeSyncedSettings(this.deps.getSettings(), this.state.stamps, remote)
+      if (Object.keys(merge.apply).length > 0) {
+        this.applying = true
+        try {
+          await this.deps.applySettings(merge.apply)
+        } finally {
+          this.applying = false
+        }
+        changedHere = true
+      }
+      if (merge.needsUpload) {
+        const upload = await uploadSyncedSettings(this.deps.fetch, account.endpoint, token, {
+          baseRevision: remote.revision,
+          ...merge.merged
+        })
+        if (upload.status === 'conflict') {
+          remote = upload.current
+          continue
+        }
+        remote = upload.document
+      }
+      // Keep stamps for changes made while this exchange was in flight.
+      const stamps = { ...merge.merged.updatedAt }
+      for (const [key, stamp] of Object.entries(this.state.stamps)) {
+        if (stamp > (stamps[key] ?? 0)) {
+          stamps[key] = stamp
+          this.rerun = true
+        }
+      }
+      this.state = { ...this.state, revision: remote.revision, stamps }
+      this.save()
+      return changedHere || merge.needsUpload ? 'updated' : 'in-sync'
+    }
+    return 'failed'
+  }
+
+  private save(): void {
+    try {
+      writeSettingsSyncState(this.deps.statePath, this.state)
+    } catch (error) {
+      this.deps.log?.('could not save settings sync state', error)
+    }
+  }
+}
