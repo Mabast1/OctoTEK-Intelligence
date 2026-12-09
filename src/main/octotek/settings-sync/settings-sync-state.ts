@@ -1,4 +1,4 @@
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 
 /** What this computer remembers about syncing; kept apart from upstream's settings file. */
@@ -23,9 +23,10 @@ export function settingsSyncStatePath(userDataPath: string): string {
   return join(userDataPath, SETTINGS_SYNC_STATE_FILE)
 }
 
-export function readSettingsSyncState(path: string): SettingsSyncState {
+export async function readSettingsSyncState(path: string): Promise<SettingsSyncState> {
   try {
-    const raw = JSON.parse(readFileSync(path, 'utf8')) as Partial<SettingsSyncState>
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: every field is type-checked below before use.
+    const raw = JSON.parse(await readFile(path, 'utf8')) as Partial<SettingsSyncState>
     const stamps: Record<string, number> = {}
     if (raw.stamps && typeof raw.stamps === 'object') {
       for (const [key, value] of Object.entries(raw.stamps)) {
@@ -48,9 +49,12 @@ export function readSettingsSyncState(path: string): SettingsSyncState {
   }
 }
 
-export function writeSettingsSyncState(path: string, state: SettingsSyncState): void {
-  mkdirSync(dirname(path), { recursive: true })
+export async function writeSettingsSyncState(
+  path: string,
+  state: SettingsSyncState
+): Promise<void> {
+  await mkdir(dirname(path), { recursive: true })
   const temp = `${path}.tmp`
-  writeFileSync(temp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
-  renameSync(temp, path)
+  await writeFile(temp, `${JSON.stringify(state, null, 2)}\n`, { mode: 0o600 })
+  await rename(temp, path)
 }

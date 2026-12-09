@@ -6,6 +6,7 @@ import {
 } from '../../../shared/octotek/colleague-sync-snapshot'
 import type { SettingsSyncAccount } from '../settings-sync/settings-sync-service'
 import type { SettingsSyncFetch } from '../settings-sync/settings-sync-client'
+import { SyncPoll, type SyncPollOutcome } from '../settings-sync/sync-poll'
 import {
   getRemoteColleague,
   listRemoteColleagues,
@@ -37,19 +38,16 @@ export type ColleagueSyncDeps = {
   fetch: SettingsSyncFetch
   host: ColleagueHost
   /** Shares the settings sync switch, so one choice covers both. */
-  isEnabled(): boolean
+  isEnabled(): boolean | Promise<boolean>
   getAccount(): Promise<SettingsSyncAccount | null>
   now?: () => number
   log?: (message: string, error?: unknown) => void
 }
 
-export type ColleagueSyncOutcome =
-  | 'disabled'
-  | 'signed-out'
-  | 'reconnect-required'
-  | 'in-sync'
-  | 'updated'
-  | 'failed'
+export type ColleagueSyncOutcome = SyncPollOutcome
+
+const POLL_BASE_MS = 5 * 60_000
+const POLL_MAX_MS = 60 * 60_000
 
 export function colleagueSnapshotHash(snapshot: ColleagueSnapshot): string {
   return createHash('sha256').update(canonicalColleagueSnapshot(snapshot)).digest('hex')
@@ -62,10 +60,22 @@ export class OctotekColleagueSync {
   private running: Promise<ColleagueSyncOutcome> | null = null
   private rerun = false
   private readonly now: () => number
+  private readonly loaded: Promise<void>
+  private saving: Promise<void>
+  // SOUL.md and skill edits don't announce themselves, so a backing-off check catches those.
+  private readonly poll = new SyncPoll(() => this.sync(), POLL_BASE_MS, POLL_MAX_MS)
 
   constructor(private readonly deps: ColleagueSyncDeps) {
-    this.state = readColleagueSyncState(deps.statePath)
+    this.state = { links: [] }
     this.now = deps.now ?? Date.now
+    this.loaded = readColleagueSyncState(deps.statePath).then((stored) => {
+      this.state = stored
+    })
+    this.saving = this.loaded
+  }
+
+  stop(): void {
+    this.poll.cancel()
   }
 
   /** Overlapping calls coalesce into one rerun. */
@@ -80,6 +90,7 @@ export class OctotekColleagueSync {
         this.rerun = false
         outcome = await this.syncOnce()
       } while (this.rerun)
+      this.poll.settle(outcome)
       return outcome
     })().finally(() => {
       this.running = null
@@ -88,7 +99,8 @@ export class OctotekColleagueSync {
   }
 
   private async syncOnce(): Promise<ColleagueSyncOutcome> {
-    if (!this.deps.isEnabled() || !this.deps.host.ready()) {
+    await this.loaded
+    if (!(await this.deps.isEnabled()) || !this.deps.host.ready()) {
       return 'disabled'
     }
     let account: SettingsSyncAccount | null
@@ -104,7 +116,7 @@ export class OctotekColleagueSync {
     if (this.state.userId !== account.userId) {
       // Another account: its colleagues are matched afresh, by name.
       this.state = { userId: account.userId, links: [] }
-      this.save()
+      await this.save()
     }
     const signedIn = account
     try {
@@ -270,15 +282,16 @@ export class OctotekColleagueSync {
     }
 
     this.state = { ...this.state, links: [...links.values()] }
-    this.save()
+    await this.save()
     return changed ? 'updated' : 'in-sync'
   }
 
-  private save(): void {
-    try {
-      writeColleagueSyncState(this.deps.statePath, this.state)
-    } catch (error) {
-      this.deps.log?.('could not save colleague sync state', error)
-    }
+  /** Writes in order, after the saved state is read, so an older write never lands last. */
+  private save(): Promise<void> {
+    const snapshot = this.state
+    this.saving = this.saving
+      .then(() => writeColleagueSyncState(this.deps.statePath, snapshot))
+      .catch((error: unknown) => this.deps.log?.('could not save colleague sync state', error))
+    return this.saving
   }
 }

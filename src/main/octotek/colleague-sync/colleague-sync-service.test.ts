@@ -20,6 +20,7 @@ function fakeServer() {
     if (init.method !== 'PUT') {
       return current ? send(200, current) : send(404, { error: 'not_found' })
     }
+    // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the body is what the client under test sends, in this shape.
     const body = JSON.parse(String(init.body)) as Omit<Row, 'syncId'>
     if (current && current.updatedAt >= body.updatedAt) {
       return send(409, { error: 'stale', current })
