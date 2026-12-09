@@ -16,6 +16,7 @@ import { Switch } from '../../../ui/switch'
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../../../ui/tooltip'
 import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel'
 import { CliRegistrationDialog } from './CliRegistrationDialog'
+import { CliProductAliasNotice } from './CliProductAliasNotice'
 import {
   getSelectedAgentRuntime,
   getSkillDiscoveryTargetForRuntime
@@ -28,6 +29,7 @@ import { useLocalCliSkillFreshnessName } from '../../../../hooks/skills/freshnes
 import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 import { formatCliUserFacingDetail } from '@/lib/cli/cli-user-facing-detail'
+import { CLI_DISPLAY_COMMAND } from '../../../../../../shared/branding/product-brand'
 import { getShowInFileManagerLabel } from '@/lib/files/os-open/local-file-manager-label'
 
 type CliSectionProps = {
@@ -148,7 +150,11 @@ export function CliSection({
   const shellCommandLabel = t(
     'settings.general.cli.otherTerminals',
     '{{command}} in other terminals',
-    { command: commandName }
+    // OctoTEK: name the product command; dev builds keep their own name.
+    {
+      command:
+        status?.missingAliasPath || commandName === 'orca-dev' ? commandName : CLI_DISPLAY_COMMAND
+    }
   )
   const showDiagnostics = Boolean(
     installFailure ||
@@ -241,6 +247,14 @@ export function CliSection({
                 'is not currently visible on PATH for this shell.'
               )}
             </p>
+          ) : null}
+
+          {status?.state === 'installed' && status.missingAliasPath ? (
+            <CliProductAliasNotice
+              aliasPath={status.missingAliasPath}
+              busy={loading || busyAction !== null}
+              onAdd={() => void install()}
+            />
           ) : null}
 
           {!loading && !isSupported && !isBrowserManaged && status?.detail ? (

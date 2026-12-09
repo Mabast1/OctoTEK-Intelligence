@@ -5,12 +5,13 @@ import { AgentSkillSetupPanel } from '../../../skills/setup/AgentSkillSetupPanel
 import { MobileEmulatorExamples } from './MobileEmulatorExamples'
 import { useTranslate } from '@/i18n/use-translate'
 import { SettingsGroup } from '../../section-layout/SettingsGroup'
+import { CLI_DISPLAY_COMMAND } from '../../../../../../shared/branding/product-brand'
 
 const EMULATOR_CLI_COMMANDS = [
-  'orca emulator list --json',
-  'orca emulator attach "iPhone 16 Pro" --json',
-  'orca emulator tap 0.5 0.7 --json',
-  'orca emulator type "hello" --json'
+  `${CLI_DISPLAY_COMMAND} emulator list --json`,
+  `${CLI_DISPLAY_COMMAND} emulator attach "iPhone 16 Pro" --json`,
+  `${CLI_DISPLAY_COMMAND} emulator tap 0.5 0.7 --json`,
+  `${CLI_DISPLAY_COMMAND} emulator type "hello" --json`
 ] as const
 
 export function MobileEmulatorAgentControlRow(): React.JSX.Element {

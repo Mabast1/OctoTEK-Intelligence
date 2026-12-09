@@ -23,4 +23,6 @@ export type CliInstallStatus = {
   currentTarget: string | null
   unsupportedReason: CliInstallUnsupportedReason | null
   detail: string | null
+  /** OctoTEK: where the `octotek` command would go beside a registered `orca`, when it is missing. */
+  missingAliasPath?: string | null
 }
