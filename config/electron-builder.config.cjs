@@ -908,6 +908,11 @@ module.exports = {
         from: 'resources/darwin/bin/orca',
         to: 'bin/orca'
       },
+      // OctoTEK: the same launcher under the product's name; it finds the app by its own path, not its name.
+      {
+        from: 'resources/darwin/bin/orca',
+        to: 'bin/octotek'
+      },
       {
         from: 'node_modules/@agent-browser/cli-darwin-${arch}/bin/agent-browser',
         to: 'agent-browser-darwin-${arch}'
@@ -1087,7 +1092,7 @@ function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
   if (electronPlatformName === 'win32') {
     return
   }
-  for (const launcherName of ['orca', 'orca-ide']) {
+  for (const launcherName of ['orca', 'orca-ide', 'octotek']) {
     const launcherPath = join(resourcesDir, 'bin', launcherName)
     if (!existsSync(launcherPath)) {
       continue

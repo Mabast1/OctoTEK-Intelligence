@@ -1,5 +1,6 @@
 import { isCommandToolName } from '../native-chat/tools/native-chat-tool-activity'
 import { escapeRegex } from '../text/regex-escaping'
+import { CLI_DISPLAY_COMMAND } from '../branding/product-brand'
 
 /** How bot prompts launch this session's Orca CLI on POSIX shells; a login shell's PATH can name another install. */
 export const ORCA_CLI_SHELL_LAUNCHER = '"${ORCA_CLI_COMMAND:-orca}"'
@@ -14,7 +15,7 @@ const LAUNCHER_AT_RUN_POSITION = new RegExp(
 )
 
 function plainLauncher(match: string, runPrefix: string | undefined): string {
-  return runPrefix === undefined ? match : `${runPrefix}orca`
+  return runPrefix === undefined ? match : `${runPrefix}${CLI_DISPLAY_COMMAND}`
 }
 
 /** A shell tool's command as the owner reads it: the launcher reads `orca` where it runs, and a search for it stays as written. Display only. */

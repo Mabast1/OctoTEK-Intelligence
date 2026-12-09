@@ -17,6 +17,7 @@ import {
   summarizeToolInput
 } from './native-chat-tool-summary'
 import { MAX_TOOL_PREVIEW_LENGTH } from './native-chat-tool-preview-prefix'
+import { orcaCliDisplayToolInput } from '../../cli/orca-cli-display-command'
 import type { NativeChatToolCallBlock, NativeChatToolResultBlock } from '../native-chat-types'
 
 /** Shared desktop/mobile tool verbs; desktop translates the English record. */
@@ -216,12 +217,15 @@ export function nativeChatToolLineLabel(
       : null
 
   if (command) {
-    fullCommand = nativeChatFullCommand(call.input)
+    // OctoTEK: the session launcher reads as `octotek`, as the agent tool preview already shows it.
+    const rawCommand = nativeChatFullCommand(call.input)
+    fullCommand = rawCommand === null ? null : orcaCliDisplayToolInput(call.name, rawCommand)
     target = fullCommand === null ? target : summarizeToolInput(fullCommand)
     title = fullCommand ?? target
     if (fullCommand !== null) {
       commandLanguage = nativeChatCommandLanguage(call.name, call.input)
-      const plainCommand = nativeChatPlainCommandInput(call.input)
+      const rawPlain = nativeChatPlainCommandInput(call.input)
+      const plainCommand = rawPlain === null ? null : orcaCliDisplayToolInput(call.name, rawPlain)
       if (plainCommand?.trim() === fullCommand) {
         commandDetail = plainCommand === target ? null : plainCommand
       }

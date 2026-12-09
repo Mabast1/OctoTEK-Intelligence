@@ -4,6 +4,7 @@
 import type { AutomationEventSource } from '../automation-event-triggers'
 import type { BotMascotId } from '../bot-avatar'
 import { BOT_CREATED_KICKOFF } from '../bot-created-kickoff'
+import { brandAgentText } from '../branding/product-brand'
 import type { BotPackageConnector } from './bot-package'
 import { BOT_SHARED_SETUP_FILE } from './bot-shared-from'
 import { BOT_TEMPLATES_CODING } from './bot-template-catalog/coding'
@@ -96,6 +97,32 @@ export const BOT_CONNECTOR_NAMES: Record<BotPackageConnector, string> = {
   composio: 'Apps'
 }
 
+// OctoTEK: template words become SOUL.md, skills and agent prompts, so they say OctoTEK, not Orca.
+function brandedTemplate(template: BotTemplate): BotTemplate {
+  return {
+    ...template,
+    name: brandAgentText(template.name),
+    line: brandAgentText(template.line),
+    firstChat: brandAgentText(template.firstChat),
+    watches: brandAgentText(template.watches),
+    does: brandAgentText(template.does),
+    reports: brandAgentText(template.reports),
+    ...(template.needsSetup ? { needsSetup: brandAgentText(template.needsSetup) } : {}),
+    example: [brandAgentText(template.example[0]), brandAgentText(template.example[1])],
+    schedules: template.schedules.map((schedule) => ({
+      ...schedule,
+      when: brandAgentText(schedule.when),
+      what: brandAgentText(schedule.what),
+      prompt: brandAgentText(schedule.prompt)
+    })),
+    events: template.events.map((event) => ({
+      ...event,
+      name: brandAgentText(event.name),
+      prompt: brandAgentText(event.prompt)
+    }))
+  }
+}
+
 export const BOT_TEMPLATES: readonly BotTemplate[] = [
   ...BOT_TEMPLATES_CODING,
   ...BOT_TEMPLATES_RELEASES,
@@ -103,7 +130,7 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
   ...BOT_TEMPLATES_PLANNING,
   ...BOT_TEMPLATES_OPS,
   ...BOT_TEMPLATES_PERSONAL
-]
+].map(brandedTemplate)
 
 export function botTemplate(id: string | undefined): BotTemplate | null {
   return BOT_TEMPLATES.find((entry) => entry.id === id) ?? null
