@@ -55,7 +55,7 @@ describe('agent-facing OctoTEK branding', () => {
     expect(brandProductCopy('Allow Orca Computer Use in Accessibility', english)).toBe(
       'Allow OctoTEK Computer Use in Accessibility'
     )
-    expect(brandProductCopy('Orca Menu Bar', english)).toBe('Orca Menu Bar')
+    expect(brandProductCopy('Orca Agents', english)).toBe('OctoTEK Agents')
   })
 
   it('stays out of the way in upstream tests', async () => {

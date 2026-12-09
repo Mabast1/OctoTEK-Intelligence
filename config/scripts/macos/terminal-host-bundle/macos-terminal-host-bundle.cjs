@@ -19,9 +19,9 @@ const {
   giveMacExecutableUniqueUuid
 } = require('../../desktop-distribution/macos/macos-executable-uuid.cjs')
 
-const MAC_TERMINAL_HOST_NAME = 'Orca Agents'
-const MAC_TERMINAL_HOST_EXECUTABLE = 'Orca Agents'
-// OctoTEK: the name macOS shows; the folder and executable keep 'Orca Agents' because running daemons are found by that path.
+// Must match src/main/daemon/executable-host/macos/macos-terminal-host-name.ts.
+const MAC_TERMINAL_HOST_NAME = 'OctoTEK Agents'
+const MAC_TERMINAL_HOST_EXECUTABLE = 'OctoTEK Agents'
 const MAC_TERMINAL_HOST_DISPLAY_NAME = 'OctoTEK Agents'
 const macTerminalHostSignIgnore = [`/Contents/Helpers/${MAC_TERMINAL_HOST_NAME}\\.app(/|$)`]
 const NODE_PTY_FILES = [

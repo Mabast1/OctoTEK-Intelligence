@@ -10348,7 +10348,7 @@
           "computerUseHelperStatus": "Computer Use helper (agents controlling apps): ",
           "computerUseHelperNotGranted": "Not granted",
           "openComputerUseSettings": "Set up Computer Use",
-          "agentsHelperNote": "Agent terminals use the \"OctoTEK Agents\" entry in System Settings (older builds call it \"Orca Agents\"). The app status above only covers OctoTEK itself. After changing a switch, quit and reopen OctoTEK.",
+          "agentsHelperNote": "Agent terminals use the \"OctoTEK Agents\" entry in System Settings. The app status above only covers OctoTEK itself. After changing a switch, quit and reopen OctoTEK.",
           "terminalHostStatus": "Terminal hosts: ",
           "terminalHostRecovery": "If a terminal cannot read protected files, save its work and close it in Terminal → Manage Sessions. Restart the daemon if new terminals are also affected; restarting closes its current terminals.",
           "28350e590b": "Trigger prompt",

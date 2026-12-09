@@ -100,7 +100,7 @@ export function ComputerUseHelperPermissionNote(props: {
       <p>
         {t(
           'auto.components.settings.DeveloperPermissionsPane.agentsHelperNote',
-          'Agent terminals use the "OctoTEK Agents" entry in System Settings (older builds call it "Orca Agents"). The app status above only covers OctoTEK itself. After changing a switch, quit and reopen OctoTEK.'
+          'Agent terminals use the "OctoTEK Agents" entry in System Settings. The app status above only covers OctoTEK itself. After changing a switch, quit and reopen OctoTEK.'
         )}
       </p>
     </div>
