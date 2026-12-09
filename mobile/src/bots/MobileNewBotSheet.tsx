@@ -20,6 +20,8 @@ import {
 } from '../../../src/shared/bots/bot-proposal'
 import { botTemplate } from '../../../src/shared/bots/bot-templates'
 import { botTemplateWord } from '../../../src/shared/bots/bot-template-text'
+import { freeBotName } from '../../../src/shared/bots/bot-template-view'
+import { octotekMascotName } from '../../../src/shared/branding/octotek-mascots'
 import { MobileBotTemplatesSheet } from './MobileBotTemplatesSheet'
 import { MobileBotImportSheet, type BotImportFrom } from './MobileBotImportSheet'
 import { MobileBotShareReceiveSheet } from './sharing/MobileBotShareReceiveSheet'
@@ -91,6 +93,8 @@ function NewBotForm(props: NewBotSheetProps) {
   const t = useMobileTranslation()
   const { seed } = props
   const [name, setName] = useState(seed?.proposal.name ?? '')
+  // Until the owner types, the name follows the picked octopus ("Pip"), as on the desktop.
+  const [nameEdited, setNameEdited] = useState(false)
   const [purpose, setPurpose] = useState('')
   const [computerId, setComputerId] = useState(props.computerId)
   // The owner's own pick; until then the seed's agent (`keptAgent`).
@@ -141,7 +145,12 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   // Runs on shows when there is another computer to pick, and, locked, for a seed's pinned one.
   const choosesComputer = props.computers.length > 1 || seed !== undefined || !listed
-  const trimmed = name.trim()
+  const character =
+    name === '' && !nameEdited ? octotekMascotName(avatar.replace(/^mascot:/, '')) : null
+  const shownName = character
+    ? freeBotName(character, computer ? props.botsOn(computer.id).map((bot) => bot.name) : [])
+    : name
+  const trimmed = shownName.trim()
   const template = botTemplate(proposal?.value.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
   const agentsReady = client !== null && choices !== null && choices.length > 0
@@ -180,6 +189,7 @@ function NewBotForm(props: NewBotSheetProps) {
         )
       )
       setName('')
+      setNameEdited(false)
       setPurpose('')
       setProposal(null)
       setAvatar(randomMascotAvatar(null))
@@ -344,8 +354,11 @@ function NewBotForm(props: NewBotSheetProps) {
         <ListGroup>
           <TextField
             key="name"
-            value={name}
-            onChangeText={setName}
+            value={shownName}
+            onChangeText={(next) => {
+              setNameEdited(true)
+              setName(next)
+            }}
             placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
             maxLength={BOT_NAME_MAX_LENGTH}
             autoFocus

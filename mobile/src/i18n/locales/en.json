@@ -7372,6 +7372,7 @@
       "permissionDenied": "Photo permission denied",
       "unreadable": "Orca can't read that image. Try PNG or JPEG.",
       "colorSky": "Sky",
+      "colorNone": "No background",
       "colorWhite": "White",
       "colorLavender": "Lavender",
       "colorPink": "Pink",

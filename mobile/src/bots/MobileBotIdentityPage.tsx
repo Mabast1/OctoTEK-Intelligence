@@ -46,7 +46,7 @@ type IdentityUpdates = Pick<
   'name' | 'avatar' | 'avatarColor' | 'avatarOutfit'
 >
 
-// Seven to a row: the 19 mascots end on a row of five, not one.
+// Seven to a row.
 const COLUMNS = 7
 
 export function MobileBotIdentityPage(props: {
@@ -163,7 +163,8 @@ export function MobileBotIdentityPage(props: {
     : [...BOT_AVATAR_COLORS, current]
   const locked = props.disabled || busy
   const colorNames: Record<string, string> = {
-    '#b3dbf4': t('bots.picture.colorSky', 'Sky'),
+    // OctoTEK: the default color draws no tile, as on the desktop.
+    '#b3dbf4': t('bots.picture.colorNone', 'No background'),
     '#ffffff': t('bots.picture.colorWhite', 'White'),
     '#c9b8e8': t('bots.picture.colorLavender', 'Lavender'),
     '#f4c4cf': t('bots.picture.colorPink', 'Pink'),
