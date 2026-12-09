@@ -61,14 +61,14 @@ export function useCliRegistrationActions({
       const failure = readCliInstallFailure(next, unknownReason())
       setInstallFailure(failure)
       if (failure) {
-        toast.error(failedTitle(next.commandName), { description: failure.reason })
+        toast.error(failedTitle(commandName), { description: failure.reason })
         return
       }
       toast.success(
         translate(
           'auto.components.settings.CliSection.9cbcd31338',
           'Registered `{{value0}}` in PATH.',
-          { value0: next.commandName }
+          { value0: commandName }
         )
       )
     } catch (error) {
@@ -99,7 +99,7 @@ export function useCliRegistrationActions({
           translate(
             'auto.components.settings.CliSection.af5540930c',
             'Removed `{{value0}}` from PATH.',
-            { value0: next.commandName }
+            { value0: commandName }
           )
         )
       }

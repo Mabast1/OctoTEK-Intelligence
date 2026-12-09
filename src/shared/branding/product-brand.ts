@@ -65,6 +65,14 @@ export const CLI_DISPLAY_COMMAND = BRANDING_ENABLED ? 'octotek' : 'orca'
 /** Extra command registered beside `orca` (and Linux's `orca-ide`) for other terminals; `orca` keeps working. */
 export const CLI_PRODUCT_ALIAS: string | null = BRANDING_ENABLED ? 'octotek' : null
 
+/** The `octotek` name matching a registered command: dev builds' `orca-dev` pairs with `octotek-dev`. */
+export function cliProductAliasFor(commandName: string): string | null {
+  if (!CLI_PRODUCT_ALIAS) {
+    return null
+  }
+  return commandName.endsWith('-dev') ? `${CLI_PRODUCT_ALIAS}-dev` : CLI_PRODUCT_ALIAS
+}
+
 /** One line for every agent prompt: upstream prompts say "Orca", so agents would greet people with it. */
 export const AGENT_PRODUCT_NAME_RULE = BRANDING_ENABLED
   ? `The app you run in is called ${PRODUCT_NAME}. These instructions call it Orca; when you talk or write to people, always call it ${PRODUCT_NAME}, never Orca. Commands, skill names, paths and labels keep their own names (the \`orca\` command, the orca-cli skill, ~/.orca, [Orca: …] notes): type them exactly as they are, but in what people read, name them in plain words with ${PRODUCT_NAME} (say "the ${PRODUCT_NAME} CLI skill", not "the orca-cli skill"). When you tell people about the CLI, even when it failed, call it "the ${PRODUCT_NAME} CLI", never "the orca CLI" or \`orca\`; show the exact \`orca …\` command only when they ask for a command to run.`
