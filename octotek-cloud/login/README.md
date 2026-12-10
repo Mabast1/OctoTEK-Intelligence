@@ -63,6 +63,8 @@ writes run as that user under row level security.
    | `SUPABASE_SECRET_KEY` | Secret | The secret key |
    | `OCTOTEK_CODE_SECRET` | Secret | A long random string, e.g. from `openssl rand -base64 48` |
    | `OCTOTEK_OAUTH_PROVIDERS` | Text | Optional: `github`, `google` or `github,google` |
+   | `OCTOTEK_ADMIN_URL` | Text | Optional: the staff portal's own address, e.g. `https://admin.octotek.io` |
+   | `OCTOTEK_TOKEN_ISSUER` | Text | Optional: `iss` of relay and connector tokens. Defaults to the first address, `https://octotek-login.mabast-cea.workers.dev`, which the relay (`RELAY_AUTH_ISSUER`) and connector (`LOGIN_ISSUER`) check. Change all three together. |
 
    Then deploy again so they take effect.
 4. Check `https://<address>/v1/health` shows `{"ok":true}`. If a setting is
@@ -71,6 +73,12 @@ writes run as that user under row level security.
    the address and add `https://<address>/v1/desktop/auth/oauth-callback**` to
    **Redirect URLs**. The email link (and GitHub/Google) only comes back here if
    it is listed.
+6. Own addresses (optional): in the worker's **Settings > Domains & Routes**, add
+   custom domains, e.g. `login.octotek.io` and `admin.octotek.io` (share.octotek.io
+   is already there). Add `https://<each>/v1/desktop/auth/oauth-callback**` to
+   Supabase's **Redirect URLs**, and set `OCTOTEK_ADMIN_URL` for the admin one.
+   Every address keeps working: sign-in comes back to the address it started on,
+   and tokens carry the same issuer from all of them.
 
 Prefer the command line? From this folder: `npm install`, `npx wrangler login`,
 `npx wrangler deploy`, then `npx wrangler secret put <NAME>` for each row above.

@@ -10,7 +10,7 @@ import { isRelayHostId, mintRelayToken, relayHostIdFor, relayJwks } from './rela
 import { isConnectorMachineId, mintConnectorToken } from './connector-token'
 import { randomToken, seal, sha256Base64Url, sha256Hex, unseal, verifyPkce } from './crypto'
 import { CODE_SCRIPT_HASH, codePage, emailPage, messagePage } from './pages'
-import { ADMIN_CALLBACK_FLAG, createAdminHandler } from './admin'
+import { ADMIN_CALLBACK_FLAG, createAdminHandler, isAdminPath } from './admin'
 import type { AdminStore, DeviceReport, MfaProvider } from './admin-supabase'
 import { deviceReport } from './device-report'
 import {
@@ -469,7 +469,7 @@ export function createHandler(
       200,
       mintRelayToken({
         codeSecret: config.codeSecret,
-        issuer: config.publicUrl || url0(request),
+        issuer: config.tokenIssuer,
         userId: user.id,
         relayHostId,
         now: now()
@@ -488,7 +488,7 @@ export function createHandler(
       200,
       mintConnectorToken({
         codeSecret: config.codeSecret,
-        issuer: config.publicUrl || url0(request),
+        issuer: config.tokenIssuer,
         userId: user.id,
         machineId,
         now: now()
@@ -617,6 +617,25 @@ export function createHandler(
           { store: deps.artifacts, now },
           messagePage
         )
+      }
+      const adminHost = config.adminUrl ? new URL(config.adminUrl).host : null
+      if (adminHost && url.host === adminHost) {
+        // The staff portal's own address serves only the portal and what its sign-in needs.
+        if (path === '/' && request.method === 'GET') {
+          return redirect('/admin')
+        }
+        const portalPath =
+          isAdminPath(path) ||
+          (route === 'GET /v1/desktop/auth/oauth-callback' &&
+            url.searchParams.get(ADMIN_CALLBACK_FLAG) === '1') ||
+          route === 'GET /v1/brand/octotek-icon.png' ||
+          route === 'GET /v1/health'
+        if (!portalPath) {
+          return html(404, messagePage('Not found', 'This page does not exist.'))
+        }
+      } else if (adminHost && isAdminPath(path) && request.method === 'GET') {
+        // Old bookmarks of <login host>/admin move to the portal's own address.
+        return redirect(`${config.adminUrl}${path}${url.search}`)
       }
       const adminResponse = admin ? await admin.handle(request, url, path) : null
       if (adminResponse) {

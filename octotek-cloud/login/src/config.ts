@@ -1,4 +1,4 @@
-/** Everything the service reads from its environment. Set these in the Vercel project. */
+/** Everything the service reads from its environment. Set these in Cloudflare (Settings > Variables and Secrets). */
 export type LoginConfig = {
   /** Public address of this service (no trailing slash); empty means the address requests arrive at. */
   publicUrl: string
@@ -15,6 +15,11 @@ export type LoginConfig = {
   clientId: string
   /** Short address for share links (https://share.octotek.io/<slug>); empty keeps <publicUrl>/a/<slug>. */
   shareUrl: string
+  /** `iss` of the relay and connector tokens this service mints. Fixed, so a token reads the same
+   * whichever address (workers.dev, login.octotek.io) the app asked; the relay and connector check it. */
+  tokenIssuer: string
+  /** Own address for the staff portal (https://admin.octotek.io); empty keeps it at <host>/admin. */
+  adminUrl: string
   /** Extra sign-in buttons shown under the email form, e.g. ["github", "google"]. */
   oauthProviders: OAuthProvider[]
 }
@@ -33,6 +38,9 @@ function required(env: Record<string, string | undefined>, ...names: string[]): 
   throw new Error(`missing_env_${names[0]}`)
 }
 
+/** The issuer the relay (RELAY_AUTH_ISSUER) and connector (LOGIN_ISSUER) were set up with. */
+export const DEFAULT_TOKEN_ISSUER = 'https://octotek-login.mabast-cea.workers.dev'
+
 export function readLoginConfig(
   env: Record<string, string | undefined> = process.env
 ): LoginConfig {
@@ -48,6 +56,8 @@ export function readLoginConfig(
     codeSecret: required(env, 'OCTOTEK_CODE_SECRET'),
     clientId: env.OCTOTEK_CLIENT_ID?.trim() || 'octotek-desktop',
     shareUrl: (env.OCTOTEK_SHARE_URL ?? 'https://share.octotek.io').trim().replace(/\/+$/, ''),
+    tokenIssuer: (env.OCTOTEK_TOKEN_ISSUER?.trim() || DEFAULT_TOKEN_ISSUER).replace(/\/+$/, ''),
+    adminUrl: (env.OCTOTEK_ADMIN_URL ?? '').trim().replace(/\/+$/, ''),
     oauthProviders: [...new Set(providers)]
   }
 }
