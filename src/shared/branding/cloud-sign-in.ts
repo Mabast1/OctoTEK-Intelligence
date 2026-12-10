@@ -3,7 +3,7 @@
  * Set this to the service's https address once it is deployed, e.g. 'https://login.example.com'.
  * Leave it empty to keep sign-in hidden.
  */
-export const OCTOTEK_LOGIN_URL: string = 'https://octotek-login.mabast-cea.workers.dev'
+export const OCTOTEK_LOGIN_URL: string = 'https://portal.octotek.io'
 
 /** OctoTEK's phone relay director (octotek-cloud/relay). Phones and this app reach each other through it. */
 export const OCTOTEK_RELAY_URL = 'https://relay.octotek.io'

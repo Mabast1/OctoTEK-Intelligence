@@ -95,7 +95,7 @@ function doc(title: string, body: string): string {
 }
 
 function brand(): string {
-  return `<a class="brand" href="/admin">${MARK}<div>Octo<span>TEK</span></div><span class="badge">Admin</span></a>`
+  return `<a class="brand" href="/">${MARK}<div>Octo<span>TEK</span></div><span class="badge">Admin</span></a>`
 }
 
 function card(title: string, inner: string): string {
@@ -109,7 +109,7 @@ export function signInPage(error?: string): string {
     'Sign in',
     `<h1>OctoTEK Admin</h1><p>For OctoTEK staff. Enter your work email and we will send you a code.</p>
 ${errorBox(error)}
-<form method="post" action="/admin/sign-in">
+<form method="post" action="/login">
 <label for="email">Email</label>
 <input id="email" name="email" type="email" autocomplete="email" required autofocus>
 <button class="primary" type="submit">Email me a code</button>
@@ -122,12 +122,12 @@ export function emailCodePage(email: string, error?: string): string {
     'Enter your code',
     `<h1>Check your email</h1><p>If <strong>${e(email)}</strong> is on the staff list, a code is on its way. Enter it below, or open the link in the email in this browser.</p>
 ${errorBox(error)}
-<form method="post" action="/admin/verify">
+<form method="post" action="/verify">
 <label for="code">Code</label>
 <input id="code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" required autofocus>
 <button class="primary" type="submit">Continue</button>
 </form>
-<p class="note"><a href="/admin">Use a different email</a></p>`
+<p class="note"><a href="/login">Use a different email</a></p>`
   )
 }
 
@@ -154,7 +154,7 @@ ${errorBox(args.error)}
 ${qr}
 <div class="secret">${e(args.secret)}</div>
 <p class="note">Can't scan? Type the key above into your app.</p>
-<form method="post" action="/admin/mfa">
+<form method="post" action="/mfa">
 <input type="hidden" name="factor" value="${e(args.factorId)}">
 <label for="code">6-digit code</label>
 <input id="code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus>
@@ -168,20 +168,20 @@ export function mfaChallengePage(factorId: string, error?: string): string {
     'Two-step sign-in',
     `<h1>Two-step sign-in</h1><p>Enter the 6-digit code from your authenticator app.</p>
 ${errorBox(error)}
-<form method="post" action="/admin/mfa">
+<form method="post" action="/mfa">
 <input type="hidden" name="factor" value="${e(factorId)}">
 <label for="code">6-digit code</label>
 <input id="code" class="code" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required autofocus>
 <button class="primary" type="submit">Continue</button>
 </form>
-<form method="post" action="/admin/sign-out"><p class="note"><button class="link" type="submit">Sign out</button></p></form>`
+<form method="post" action="/sign-out"><p class="note"><button class="link" type="submit">Sign out</button></p></form>`
   )
 }
 
 export function adminMessagePage(title: string, message: string): string {
   return card(
     title,
-    `<h1>${e(title)}</h1><p>${e(message)}</p><p class="note"><a href="/admin">Back to sign in</a></p>`
+    `<h1>${e(title)}</h1><p>${e(message)}</p><p class="note"><a href="/login">Back to sign in</a></p>`
   )
 }
 
@@ -192,8 +192,8 @@ function shell(section: Section, staffEmail: string, title: string, body: string
     `<a href="${href}"${section === id ? ' class="on"' : ''}>${label}</a>`
   return doc(
     title,
-    `<header>${brand()}<nav>${link('overview', '/admin', 'Overview')}${link('users', '/admin/users', 'Users')}${link('staff', '/admin/staff', 'Staff')}${link('audit', '/admin/audit', 'Audit log')}</nav>
-<div class="who">${e(staffEmail)}<form method="post" action="/admin/sign-out"><button class="link" type="submit">Sign out</button></form></div></header>
+    `<header>${brand()}<nav>${link('overview', '/', 'Overview')}${link('users', '/users', 'Users')}${link('staff', '/staff', 'Staff')}${link('audit', '/audit', 'Audit log')}</nav>
+<div class="who">${e(staffEmail)}<form method="post" action="/sign-out"><button class="link" type="submit">Sign out</button></form></div></header>
 <main>${body}</main>`
   )
 }
@@ -300,19 +300,19 @@ export function usersPage(args: {
     .map(
       (
         u
-      ) => `<tr><td><a href="/admin/users/${encodeURIComponent(s(u.id))}"><strong>${e(s(u.email) || '(no email)')}</strong></a>${u.banned_until ? ' <span class="pill warn">Suspended</span>' : ''}<div class="muted">${e(s(u.name))}</div></td>
+      ) => `<tr><td><a href="/users/${encodeURIComponent(s(u.id))}"><strong>${e(s(u.email) || '(no email)')}</strong></a>${u.banned_until ? ' <span class="pill warn">Suspended</span>' : ''}<div class="muted">${e(s(u.name))}</div></td>
 <td>${providers(u.providers)}</td><td>${when(u.created_at, now)}</td><td>${when(u.last_sign_in_at, now)}</td><td>${when(u.last_seen_at, now)}</td>
 <td class="num">${n(u.devices)}</td><td>${e(s(u.app_version)) || '<span class="muted">Unknown</span>'}</td><td class="num">${u.colleagues == null ? '<span class="muted">-</span>' : n(u.colleagues)}</td><td class="num">${n(u.share_links)}</td></tr>`
     )
     .join('')
   const pages = Math.max(1, Math.ceil(total / pageSize))
-  const pager = `<div class="pager">${page > 1 ? `<a href="/admin/users?page=${page - 1}${q}">Previous</a>` : ''}<span>Page ${page} of ${pages} · ${total} ${total === 1 ? 'user' : 'users'}</span>${page < pages ? `<a href="/admin/users?page=${page + 1}${q}">Next</a>` : ''}</div>`
+  const pager = `<div class="pager">${page > 1 ? `<a href="/users?page=${page - 1}${q}">Previous</a>` : ''}<span>Page ${page} of ${pages} · ${total} ${total === 1 ? 'user' : 'users'}</span>${page < pages ? `<a href="/users?page=${page + 1}${q}">Next</a>` : ''}</div>`
   return shell(
     'users',
     args.staffEmail,
     'Users',
     `<h1>Users</h1><p class="sub">Newest first. Search by email or name.</p>
-<form class="search" method="get" action="/admin/users"><input name="q" value="${e(search)}" placeholder="Email or name" aria-label="Search users"><button class="primary" type="submit">Search</button></form>
+<form class="search" method="get" action="/users"><input name="q" value="${e(search)}" placeholder="Email or name" aria-label="Search users"><button class="primary" type="submit">Search</button></form>
 <div class="panel">${
       users.length
         ? `<table><thead><tr><th>Person</th><th>Signs in with</th><th>Signed up</th><th>Last sign-in</th><th>Last active</th><th class="num">Computers</th><th>App version</th><th class="num">Colleagues</th><th class="num">Share links</th></tr></thead><tbody>${rows}</tbody></table>`
@@ -371,7 +371,7 @@ export function userPage(staffEmail: string, u: Row, now: number, shareBase: str
     'users',
     staffEmail,
     s(u.email) || 'User',
-    `<p class="sub"><a href="/admin/users">Users</a></p>
+    `<p class="sub"><a href="/users">Users</a></p>
 <h1>${e(s(u.email) || '(no email)')}</h1><p class="sub">${e(s(u.name))}${u.is_staff ? ' <span class="pill ok">Staff</span>' : ''}${u.banned_until ? ' <span class="pill warn">Suspended</span>' : ''}</p>
 <div class="panel"><dl>
 <dt>User id</dt><dd>${e(s(u.id))}</dd>
@@ -399,7 +399,7 @@ export function staffPage(staffEmail: string, staff: StaffMember[], now: number)
 <div class="panel"><table><thead><tr><th>Email</th><th>Role</th><th>Added</th></tr></thead><tbody>${staff
       .map(
         (m) =>
-          `<tr><td><a href="/admin/users/${encodeURIComponent(m.userId)}">${e(m.email)}</a></td><td>Super admin</td><td>${when(m.addedAt, now)}</td></tr>`
+          `<tr><td><a href="/users/${encodeURIComponent(m.userId)}">${e(m.email)}</a></td><td>Super admin</td><td>${when(m.addedAt, now)}</td></tr>`
       )
       .join('')}</tbody></table></div>
 <p class="note">To add someone: they sign in to OctoTEK once, then run this in the Supabase SQL editor:<br><code>insert into public.octotek_staff (user_id, email) select id, email from auth.users where email = 'name@octotek.io';</code></p>`
@@ -426,7 +426,7 @@ export function auditPage(staffEmail: string, rows: AuditRow[], now: number): st
         ? `<table><thead><tr><th>When</th><th>Staff</th><th>Action</th><th>Details</th></tr></thead><tbody>${rows
             .map(
               (r) =>
-                `<tr><td>${when(r.at, now)}</td><td>${e(r.staffEmail)}</td><td>${e(ACTION_NAMES[r.action] ?? r.action)}</td><td class="wrap">${r.targetUserId ? `<a href="/admin/users/${encodeURIComponent(r.targetUserId)}">${e(r.detail ?? r.targetUserId)}</a>` : e(r.detail ?? '')}</td></tr>`
+                `<tr><td>${when(r.at, now)}</td><td>${e(r.staffEmail)}</td><td>${e(ACTION_NAMES[r.action] ?? r.action)}</td><td class="wrap">${r.targetUserId ? `<a href="/users/${encodeURIComponent(r.targetUserId)}">${e(r.detail ?? r.targetUserId)}</a>` : e(r.detail ?? '')}</td></tr>`
             )
             .join('')}</tbody></table>`
         : '<div class="empty">Nothing yet.</div>'

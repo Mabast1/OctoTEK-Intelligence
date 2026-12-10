@@ -15,6 +15,7 @@ export const OCTOTEK_SYNCED_SETTING_KEYS = [
   'uiLanguage',
   'pluginAppThemeLight',
   'pluginAppThemeDark',
+  'pluginIconTheme',
   'reduceVisualEffects',
   'showTitlebarAppName',
   'compactWorktreeCards',
@@ -38,6 +39,8 @@ export const OCTOTEK_SYNCED_SETTING_KEYS = [
   'terminalThemeLight',
   'terminalUseSeparateLightTheme',
   'terminalCustomThemes',
+  // The selected plugin terminal themes' colors, so a theme paints before its plugin is installed.
+  'terminalPluginPalettes',
   'terminalColorOverrides',
   'terminalColorOverridesLight',
   'terminalBoldBrightColors',

@@ -35,8 +35,8 @@
   "vars": {
     "EDGE_BACKEND": "object",
     "EDGE_CELL_ID": "edge",
-    "RELAY_JWKS_URL": "https://octotek-login.mabast-cea.workers.dev/.well-known/jwks.json",
-    "RELAY_AUTH_ISSUER": "https://octotek-login.mabast-cea.workers.dev",
+    "RELAY_JWKS_URL": "https://portal.octotek.io/.well-known/jwks.json",
+    "RELAY_AUTH_ISSUER": "https://portal.octotek.io",
     "RELAY_JWT_AUDIENCE": "orca-relay",
     "ADMIN_ISSUER": "https://relay.octotek.io",
     "DIRECTOR_HOSTNAME": "relay.octotek.io",

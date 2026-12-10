@@ -1,4 +1,4 @@
-// OctoTEK super admin portal: /admin on the login service. Staff only (octotek_staff), with an
+// OctoTEK super admin portal: the root pages of the login service (portal.octotek.io). Staff only (octotek_staff), with an
 // email code and a required authenticator app code (Supabase TOTP, aal2). Server-rendered, no JS.
 import type { LoginConfig } from './config'
 import { randomToken, seal, sha256Base64Url, unseal } from './crypto'
@@ -110,8 +110,11 @@ async function readForm(request: Request): Promise<URLSearchParams> {
   return new URLSearchParams((await request.text()).slice(0, 4096))
 }
 
+const PORTAL_PATHS = new Set(['/', '/login', '/verify', '/mfa', '/sign-out', '/users', '/staff', '/audit'])
+
+/** The staff portal's own pages, at the root of the service's address (portal.octotek.io). */
 export function isAdminPath(path: string): boolean {
-  return path === '/admin' || path.startsWith('/admin/')
+  return PORTAL_PATHS.has(path) || /^\/users\/[^/]+$/.test(path)
 }
 
 export function createAdminHandler(deps: AdminDeps) {
@@ -199,7 +202,7 @@ export function createAdminHandler(deps: AdminDeps) {
   }
 
   async function startSession(fresh: SupabaseSession): Promise<Response> {
-    return redirect('/admin', [clear(PENDING_COOKIE), sessionCookie(fresh, now())])
+    return redirect('/', [clear(PENDING_COOKIE), sessionCookie(fresh, now())])
   }
 
   async function signIn(request: Request, url: URL): Promise<Response> {
@@ -280,9 +283,9 @@ export function createAdminHandler(deps: AdminDeps) {
 
   async function verifyMfa(request: Request): Promise<Response> {
     const who = await signedIn(request)
-    if (who.kind === 'none') return redirect('/admin', who.cookies)
+    if (who.kind === 'none') return redirect('/', who.cookies)
     if (who.kind === 'denied') return page(403, noAccess(), who.cookies)
-    if (who.kind === 'admin') return redirect('/admin', who.cookies)
+    if (who.kind === 'admin') return redirect('/', who.cookies)
     const form = await readForm(request)
     const factorId = form.get('factor') ?? ''
     const code = (form.get('code') ?? '').replace(/\s+/g, '')
@@ -323,7 +326,7 @@ export function createAdminHandler(deps: AdminDeps) {
       staffEmail: who.staff.email,
       action: factor.status === 'verified' ? 'sign_in' : 'mfa_enrolled'
     })
-    return redirect('/admin', [sessionCookie(fresh, who.session.s)])
+    return redirect('/', [sessionCookie(fresh, who.session.s)])
   }
 
   async function signOut(request: Request): Promise<Response> {
@@ -338,7 +341,7 @@ export function createAdminHandler(deps: AdminDeps) {
       }
       await auth.logout(session.a).catch(() => undefined)
     }
-    return redirect('/admin', [clear(SESSION_COOKIE), clear(PENDING_COOKIE)])
+    return redirect('/', [clear(SESSION_COOKIE), clear(PENDING_COOKIE)])
   }
 
   const noAccess = () =>
@@ -350,10 +353,11 @@ export function createAdminHandler(deps: AdminDeps) {
   async function adminPage(request: Request, url: URL, path: string): Promise<Response> {
     const who = await signedIn(request)
     if (who.kind === 'none') {
-      return path === '/admin'
+      return path === '/login'
         ? page(200, signInPage(), who.cookies)
-        : redirect('/admin', who.cookies)
+        : redirect('/login', who.cookies)
     }
+    if (path === '/login') return redirect('/', who.cookies)
     if (who.kind === 'denied') return page(403, noAccess(), who.cookies)
     if (who.kind === 'mfa') return mfaStep(who.session, who.cookies)
     const staffEmail = who.staff.email
@@ -361,10 +365,10 @@ export function createAdminHandler(deps: AdminDeps) {
       store.audit({ staffUserId: who.user.id, staffEmail, action, targetUserId, detail })
     const t = now()
 
-    if (path === '/admin') {
+    if (path === '/') {
       return page(200, overviewPage(staffEmail, await store.overview()), who.cookies)
     }
-    if (path === '/admin/users') {
+    if (path === '/users') {
       const search = (url.searchParams.get('q') ?? '').trim().slice(0, 120)
       const pageNumber = Math.max(
         1,
@@ -386,7 +390,7 @@ export function createAdminHandler(deps: AdminDeps) {
         who.cookies
       )
     }
-    const userMatch = /^\/admin\/users\/([^/]+)$/.exec(path)
+    const userMatch = /^\/users\/([^/]+)$/.exec(path)
     if (userMatch) {
       const id = decodeURIComponent(userMatch[1])
       const found = UUID.test(id) ? await store.user(id) : null
@@ -401,10 +405,10 @@ export function createAdminHandler(deps: AdminDeps) {
       const shareBase = config.shareUrl || `${config.publicUrl || url.origin}/a`
       return page(200, userPage(staffEmail, found, t, shareBase), who.cookies)
     }
-    if (path === '/admin/staff') {
+    if (path === '/staff') {
       return page(200, staffPage(staffEmail, await store.listStaff(), t), who.cookies)
     }
-    if (path === '/admin/audit') {
+    if (path === '/audit') {
       return page(200, auditPage(staffEmail, await store.recentAudit(200), t), who.cookies)
     }
     return page(
@@ -414,7 +418,7 @@ export function createAdminHandler(deps: AdminDeps) {
     )
   }
 
-  /** Handles /admin and /admin/*; returns null for any other path. */
+  /** Handles the portal's pages; returns null for any other path. */
   async function handle(request: Request, url: URL, path: string): Promise<Response | null> {
     if (!isAdminPath(path)) return null
     try {
@@ -431,13 +435,13 @@ export function createAdminHandler(deps: AdminDeps) {
         )
       }
       switch (path) {
-        case '/admin/sign-in':
+        case '/login':
           return await signIn(request, url)
-        case '/admin/verify':
+        case '/verify':
           return await verifyEmail(request)
-        case '/admin/mfa':
+        case '/mfa':
           return await verifyMfa(request)
-        case '/admin/sign-out':
+        case '/sign-out':
           return await signOut(request)
         default:
           return page(404, adminMessagePage('Page not found', 'That admin page does not exist.'))

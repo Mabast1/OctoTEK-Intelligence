@@ -24,8 +24,8 @@
   "observability": { "enabled": true },
   "vars": {
     "PUBLIC_URL": "https://connector.octotek.io",
-    "LOGIN_ISSUER": "https://octotek-login.mabast-cea.workers.dev",
-    "LOGIN_JWKS_URL": "https://octotek-login.mabast-cea.workers.dev/.well-known/jwks.json",
+    "LOGIN_ISSUER": "https://portal.octotek.io",
+    "LOGIN_JWKS_URL": "https://portal.octotek.io/.well-known/jwks.json",
     "GITHUB_APP_OWNER": "Mabast1"
   }
   // No secrets are needed: /v1/github/app/setup creates the GitHub App and keeps its keys. To use an

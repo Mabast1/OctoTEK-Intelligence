@@ -6,6 +6,7 @@ import { Switch } from '@/components/ui/switch'
 import { formatUiRelativeTime } from '@/i18n/relative-time-format'
 import { useIntlLocale, useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsSubsectionHeader } from '../../form-controls/SettingsFormControls'
+import { OctotekMissingLookPlugins } from './OctotekMissingLookPlugins'
 import { OctotekMissingProjects } from './OctotekMissingProjects'
 import type {
   OctotekSyncPartOutcome,
@@ -174,6 +175,7 @@ export function OctotekSyncSection(): React.JSX.Element | null {
       {status.enabled ? (
         <OctotekMissingProjects missing={status.projects.missing} onStatus={setStatus} />
       ) : null}
+      {status.enabled ? <OctotekMissingLookPlugins /> : null}
     </div>
   )
 }
