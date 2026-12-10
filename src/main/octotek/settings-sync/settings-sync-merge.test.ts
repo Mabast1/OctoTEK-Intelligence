@@ -101,4 +101,42 @@ describe('mergeSyncedSettings', () => {
     expect(droppedByOlderBuild.needsUpload).toBe(true)
     expect(droppedByOlderBuild.merged.values.octotekProjects).toEqual(both)
   })
+
+  it('treats the same projects and settings in another key order as in sync', () => {
+    const project = (name: string, updatedAt: number) => ({
+      remoteUrl: `https://github.com/acme/${name}.git`,
+      name,
+      updatedAt
+    })
+    const local = {
+      notifications: { enabled: true, agentTaskComplete: false },
+      octotekProjects: {
+        'github.com/acme/app': project('app', 7),
+        'github.com/acme/b': project('b', 5)
+      }
+    }
+    // As jsonb hands it back: shorter keys first, at every level.
+    const remote = {
+      revision: 4,
+      values: {
+        notifications: { enabled: true, agentTaskComplete: false },
+        octotekProjects: {
+          'github.com/acme/b': {
+            name: 'b',
+            remoteUrl: 'https://github.com/acme/b.git',
+            updatedAt: 5
+          },
+          'github.com/acme/app': {
+            name: 'app',
+            remoteUrl: 'https://github.com/acme/app.git',
+            updatedAt: 7
+          }
+        }
+      },
+      updatedAt: { notifications: 3, octotekProjects: 7 }
+    }
+    const result = mergeSyncedSettings(local, { notifications: 3, octotekProjects: 7 }, remote)
+    expect(result.apply).toEqual({})
+    expect(result.needsUpload).toBe(false)
+  })
 })

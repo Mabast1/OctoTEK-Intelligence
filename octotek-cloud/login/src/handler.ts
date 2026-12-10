@@ -45,6 +45,10 @@ export const MAX_COLLEAGUE_BYTES = 3 * 1024 * 1024
 export const COLLEAGUE_SYNC_FLAG = 'octotek.colleagueSync'
 const COLLEAGUE_PATH = /^\/v1\/octotek\/colleagues\/([a-z0-9-]{8,64})$/
 export const SETTINGS_SYNC_FLAG = 'octotek.settingsSync'
+/** Settings calls one account may make per minute. The app syncs a few times an hour, so only a
+ *  stuck client reaches this; it gets 429 and backs off instead of using up the daily requests. */
+export const SETTINGS_CALLS_PER_MINUTE = 30
+const SETTINGS_RATE_WINDOW_MS = 60_000
 
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), {
@@ -541,8 +545,33 @@ export function createHandler(
     return json(200, { ok: true })
   }
 
+  // Per worker instance: a backstop for a looping client, not an exact quota.
+  const settingsCalls = new Map<string, number[]>()
+
+  function settingsRateLimited(userId: string): boolean {
+    const at = now()
+    const recent = (settingsCalls.get(userId) ?? []).filter(
+      (time) => at - time < SETTINGS_RATE_WINDOW_MS
+    )
+    if (recent.length >= SETTINGS_CALLS_PER_MINUTE) {
+      settingsCalls.set(userId, recent)
+      return true
+    }
+    recent.push(at)
+    settingsCalls.set(userId, recent)
+    if (settingsCalls.size > 10_000) {
+      settingsCalls.clear()
+    }
+    return false
+  }
+
   async function settings(request: Request): Promise<Response> {
     const { token, user } = await requireUser(request)
+    if (settingsRateLimited(user.id)) {
+      const limited = json(429, { error: 'too_many_requests' })
+      limited.headers.set('retry-after', String(SETTINGS_RATE_WINDOW_MS / 1000))
+      return limited
+    }
     if (request.method === 'GET') {
       const document = await store.getSettings(token, user.id)
       return json(200, document ?? emptySettings())
@@ -557,6 +586,15 @@ export function createHandler(
     }
     if (JSON.stringify(parsed.values).length > MAX_SETTINGS_BYTES) {
       return json(413, { error: 'settings_too_large' })
+    }
+    // Saving the copy the account already has would only bump the revision: hand it back instead.
+    const current = await store.getSettings(token, user.id)
+    if (
+      current &&
+      sortedJson(current.values) === sortedJson(parsed.values) &&
+      sortedJson(current.updatedAt) === sortedJson(parsed.updatedAt)
+    ) {
+      return json(200, current)
     }
     const result = await store.saveSettings(
       token,
@@ -702,6 +740,25 @@ export function createHandler(
       return json(502, { error: 'upstream_unavailable' })
     }
   }
+}
+
+/** JSON with object keys sorted, since jsonb hands keys back in its own order. */
+export function sortedJson(value: unknown): string {
+  const sort = (entry: unknown): unknown => {
+    if (Array.isArray(entry)) {
+      return entry.map(sort)
+    }
+    if (entry && typeof entry === 'object') {
+      const record = entry as Record<string, unknown>
+      return Object.fromEntries(
+        Object.keys(record)
+          .sort()
+          .map((key) => [key, sort(record[key])])
+      )
+    }
+    return entry
+  }
+  return JSON.stringify(sort(value)) ?? 'null'
 }
 
 export function emptySettings(): SettingsDocument {

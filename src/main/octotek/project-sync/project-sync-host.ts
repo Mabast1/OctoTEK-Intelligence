@@ -7,6 +7,7 @@ import {
   type MissingSyncedProject,
   type SyncedProjects
 } from '../../../shared/octotek/project-sync'
+import { sameJson } from '../../../shared/octotek/stable-json'
 import {
   emptyProjectSyncState,
   missingProjects,
@@ -156,7 +157,7 @@ export class OctotekProjectSync {
       this.state.userId,
       this.now()
     )
-    const changed = JSON.stringify(projects) !== JSON.stringify(this.view)
+    const changed = !sameJson(projects, this.view)
     this.view = projects
     this.state = { ...this.state, known: projects, present }
     void this.save()
