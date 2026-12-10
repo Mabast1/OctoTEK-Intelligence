@@ -31,7 +31,7 @@ export type ServiceConfig = {
 export function readServiceConfig(env: Env, requestUrl: string): ServiceConfig {
   const publicUrl = (env.PUBLIC_URL?.trim() || new URL(requestUrl).origin).replace(/\/+$/, '')
   const loginIssuer = (
-    env.LOGIN_ISSUER?.trim() || 'https://octotek-login.mabast-cea.workers.dev'
+    env.LOGIN_ISSUER?.trim() || 'https://portal.octotek.io'
   ).replace(/\/+$/, '')
   return {
     publicUrl,

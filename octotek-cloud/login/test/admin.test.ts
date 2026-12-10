@@ -152,10 +152,10 @@ function setup() {
     return response
   }
   async function signInStaff() {
-    await send('/admin/sign-in', { form: { email: STAFF.email } })
-    await send('/admin/verify', { form: { code: '123456' } })
-    await send('/admin')
-    return send('/admin/mfa', { form: { factor: 'factor-1', code: '654321' } })
+    await send('/login', { form: { email: STAFF.email } })
+    await send('/verify', { form: { code: '123456' } })
+    await send('/')
+    return send('/mfa', { form: { factor: 'factor-1', code: '654321' } })
   }
   return {
     send,
@@ -171,20 +171,36 @@ function setup() {
 }
 
 describe('admin portal access', () => {
+  it('lives at the root of the address: / is the portal and /login its sign-in', async () => {
+    const t = setup()
+    const home = await t.send('/')
+    expect(home.status).toBe(303)
+    expect(home.headers.get('location')).toBe('/login')
+    expect((await t.send('/v1/health')).status).toBe(200)
+    await t.signInStaff()
+    const overview = await t.send('/')
+    expect(overview.status).toBe(200)
+    expect(await overview.text()).toContain('href="/users"')
+    const login = await t.send('/login')
+    expect(login.status).toBe(303)
+    expect(login.headers.get('location')).toBe('/')
+    expect((await t.send('/admin')).status).toBe(404)
+  })
+
   it('shows the sign-in page and no data to a visitor', async () => {
     const t = setup()
-    const page = await (await t.send('/admin')).text()
+    const page = await (await t.send('/login')).text()
     expect(page).toContain('Email me a code')
-    expect((await t.send('/admin/users')).status).toBe(303)
+    expect((await t.send('/users')).status).toBe(303)
   })
 
   it('sends no email to an address that is not staff, but answers the same way', async () => {
     const t = setup()
     const staffPage = await (
-      await t.send('/admin/sign-in', { form: { email: STAFF.email } })
+      await t.send('/login', { form: { email: STAFF.email } })
     ).text()
     const otherPage = await (
-      await t.send('/admin/sign-in', { form: { email: OTHER.email } })
+      await t.send('/login', { form: { email: OTHER.email } })
     ).text()
     expect(t.sent).toEqual([STAFF.email])
     expect(otherPage.replace(OTHER.email, 'X')).toBe(staffPage.replace(STAFF.email, 'X'))
@@ -192,15 +208,15 @@ describe('admin portal access', () => {
 
   it('needs the authenticator step before any data, then lets staff in', async () => {
     const t = setup()
-    await t.send('/admin/sign-in', { form: { email: STAFF.email } })
-    await t.send('/admin/verify', { form: { code: '123456' } })
-    const mfaPage = await (await t.send(`/admin/users/${OTHER.id}`)).text()
+    await t.send('/login', { form: { email: STAFF.email } })
+    await t.send('/verify', { form: { code: '123456' } })
+    const mfaPage = await (await t.send(`/users/${OTHER.id}`)).text()
     expect(mfaPage).toContain('Set up two-step sign-in')
     expect(mfaPage).not.toContain(OTHER.email)
-    const wrong = await t.send('/admin/mfa', { form: { factor: 'factor-1', code: '000000' } })
+    const wrong = await t.send('/mfa', { form: { factor: 'factor-1', code: '000000' } })
     expect(wrong.status).toBe(400)
-    await t.send('/admin/mfa', { form: { factor: 'factor-1', code: '654321' } })
-    const userPage = await (await t.send(`/admin/users/${OTHER.id}`)).text()
+    await t.send('/mfa', { form: { factor: 'factor-1', code: '654321' } })
+    const userPage = await (await t.send(`/users/${OTHER.id}`)).text()
     expect(userPage).toContain(OTHER.email)
     expect(t.audits.map((a) => a.action)).toEqual(['mfa_enrolled', 'view_user'])
     expect(t.audits[1].targetUserId).toBe(OTHER.id)
@@ -209,8 +225,8 @@ describe('admin portal access', () => {
   it('turns away a signed-in person who is not on the staff list', async () => {
     const t = setup()
     // Not staff, so no code is ever sent and the code cannot work.
-    await t.send('/admin/sign-in', { form: { email: OTHER.email } })
-    const response = await t.send('/admin/verify', { form: { code: '123456' } })
+    await t.send('/login', { form: { email: OTHER.email } })
+    const response = await t.send('/verify', { form: { code: '123456' } })
     expect(response.status).toBe(400)
     expect(t.jar.has('__Host-octotek-admin')).toBe(false)
   })
@@ -218,33 +234,33 @@ describe('admin portal access', () => {
   it('blocks forms posted from another site', async () => {
     const t = setup()
     await t.signInStaff()
-    const blocked = await t.send('/admin/sign-out', { form: {}, origin: 'https://evil.example' })
+    const blocked = await t.send('/sign-out', { form: {}, origin: 'https://evil.example' })
     expect(blocked.status).toBe(403)
-    const missing = await t.send('/admin/sign-in', { form: { email: STAFF.email }, origin: null })
+    const missing = await t.send('/login', { form: { email: STAFF.email }, origin: null })
     expect(missing.status).toBe(403)
-    const crossSite = await t.send('/admin/sign-out', {
+    const crossSite = await t.send('/sign-out', {
       form: {},
       origin: 'null',
       headers: { 'sec-fetch-site': 'cross-site' }
     })
     expect(crossSite.status).toBe(403)
-    expect((await t.send('/admin/staff')).status).toBe(200)
+    expect((await t.send('/staff')).status).toBe(200)
   })
 
   it('ends the admin session after 12 hours even while tokens refresh', async () => {
     const t = setup()
     await t.signInStaff()
     t.advance(2 * 3_600_000)
-    expect((await t.send('/admin/staff')).status).toBe(200)
+    expect((await t.send('/staff')).status).toBe(200)
     t.advance(ADMIN_SESSION_MAX_MS)
-    expect(await (await t.send('/admin')).text()).toContain('Email me a code')
-    expect((await t.send('/admin/staff')).status).toBe(303)
+    expect(await (await t.send('/login')).text()).toContain('Email me a code')
+    expect((await t.send('/staff')).status).toBe(303)
   })
 
   it('rejects a forged session cookie', async () => {
     const t = setup()
     t.jar.set('__Host-octotek-admin', 'not.a.sealed-value')
-    expect(await (await t.send('/admin')).text()).toContain('Email me a code')
+    expect(await (await t.send('/login')).text()).toContain('Email me a code')
   })
 })
 
