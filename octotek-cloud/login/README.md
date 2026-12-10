@@ -63,8 +63,6 @@ writes run as that user under row level security.
    | `SUPABASE_SECRET_KEY` | Secret | The secret key |
    | `OCTOTEK_CODE_SECRET` | Secret | A long random string, e.g. from `openssl rand -base64 48` |
    | `OCTOTEK_OAUTH_PROVIDERS` | Text | Optional: `github`, `google` or `github,google` |
-   | `OCTOTEK_ADMIN_URL` | Text | Optional: the staff portal's own address, e.g. `https://admin.octotek.io` |
-   | `OCTOTEK_TOKEN_ISSUER` | Text | Optional: `iss` of relay and connector tokens. Defaults to the first address, `https://octotek-login.mabast-cea.workers.dev`, which the relay (`RELAY_AUTH_ISSUER`) and connector (`LOGIN_ISSUER`) check. Change all three together. |
 
    Then deploy again so they take effect.
 4. Check `https://<address>/v1/health` shows `{"ok":true}`. If a setting is
@@ -73,12 +71,12 @@ writes run as that user under row level security.
    the address and add `https://<address>/v1/desktop/auth/oauth-callback**` to
    **Redirect URLs**. The email link (and GitHub/Google) only comes back here if
    it is listed.
-6. Own addresses (optional): in the worker's **Settings > Domains & Routes**, add
-   custom domains, e.g. `login.octotek.io` and `admin.octotek.io` (share.octotek.io
-   is already there). Add `https://<each>/v1/desktop/auth/oauth-callback**` to
-   Supabase's **Redirect URLs**, and set `OCTOTEK_ADMIN_URL` for the admin one.
-   Every address keeps working: sign-in comes back to the address it started on,
-   and tokens carry the same issuer from all of them.
+6. Own address: in the worker's **Settings > Domains & Routes**, add a custom
+   domain (OctoTEK uses `portal.octotek.io`; `share.octotek.io` serves share links).
+   Set `OCTOTEK_PUBLIC_URL` to it, use it for the Supabase **Site URL** and
+   **Redirect URLs** above, and point the relay (`RELAY_AUTH_ISSUER`,
+   `RELAY_JWKS_URL`) and connector (`LOGIN_ISSUER`, `LOGIN_JWKS_URL`) at it: their
+   tokens carry this address as issuer. Then turn off the workers.dev address.
 
 Prefer the command line? From this folder: `npm install`, `npx wrangler login`,
 `npx wrangler deploy`, then `npx wrangler secret put <NAME>` for each row above.
@@ -98,7 +96,7 @@ Free plans cover personal use (Cloudflare: 100,000 requests a day). Supabase
 pauses free projects after about a week without traffic; settings checks from a
 running app keep it awake, or move to Pro to rule it out.
 
-### 5. Super admin portal (`/admin`)
+### 5. Super admin portal (`/` and `/login`)
 
 A web page for OctoTEK staff that lists every account: sign-up and sign-in dates, sign-in methods,
 computers (name, OS, app version, first and last seen), phone relay and GitHub connector use,
@@ -111,7 +109,7 @@ contents or tokens. Every user page opened is written to an audit log.
    so the Role column shows the badge the app shows.
 2. Put yourself on the staff list (sign in to the app once first):
    `insert into public.octotek_staff (user_id, email) select id, email from auth.users where email = 'you@octotek.io';`
-3. Deploy this worker, then open `https://<worker>/admin`. Sign in with an email code, then set up
+3. Deploy this worker, then open `https://<address>/` (it sends you to `/login`). Sign in with an email code, then set up
    an authenticator app (required for every staff member; Supabase TOTP, free and on by default).
 
 Admin sessions last at most 12 hours. The emailed sign-in link comes back through

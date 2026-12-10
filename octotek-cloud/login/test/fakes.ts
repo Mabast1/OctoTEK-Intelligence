@@ -20,8 +20,6 @@ export const config: LoginConfig = {
   codeSecret: 'test-secret',
   clientId: 'octotek-desktop',
   shareUrl: '',
-  tokenIssuer: 'https://login.example.test',
-  adminUrl: '',
   oauthProviders: ['github']
 }
 
