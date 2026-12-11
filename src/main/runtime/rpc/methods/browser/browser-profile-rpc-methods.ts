@@ -1,3 +1,4 @@
+import { brandAgentProse } from '../../../../../shared/branding/product-brand'
 import { defineMethod, InvalidArgumentError, type RpcContext } from '../../core'
 import { defineLayoutWriteMethod } from '../../layout-write-method'
 import { isAgentRpcCaller } from '../../callers/rpc-caller-identity'
@@ -19,7 +20,9 @@ export function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): voi
   // An orcad's browser engine hears only from that orcad, which refused agents before forwarding.
   if (isAgentRpcCaller(context.caller) && !isBrowserEngineSidecarLaunch()) {
     throw new InvalidArgumentError(
-      "Agents can't clear a browser profile's cookies. Clear them from Settings › Browser in Orca."
+      brandAgentProse(
+        "Agents can't clear a browser profile's cookies. Clear them from Settings › Browser in Orca."
+      )
     )
   }
 }
@@ -28,7 +31,9 @@ export function refuseAgentCookieClear(context: Pick<RpcContext, 'caller'>): voi
 function refuseAgentCookieImport(context: Pick<RpcContext, 'caller'>): void {
   if (isAgentRpcCaller(context.caller) && !isBrowserEngineSidecarLaunch()) {
     throw new InvalidArgumentError(
-      "Agents can't import cookies from another browser. Import them from the browser's ⋯ menu in Orca."
+      brandAgentProse(
+        "Agents can't import cookies from another browser. Import them from the browser's ⋯ menu in Orca."
+      )
     )
   }
 }

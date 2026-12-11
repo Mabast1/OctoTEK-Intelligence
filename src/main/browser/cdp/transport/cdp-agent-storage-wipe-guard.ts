@@ -1,3 +1,5 @@
+import { brandAgentProse } from '../../../../shared/branding/product-brand'
+
 const SCOPED_ALTERNATIVES =
   'Delete specific cookies with Network.deleteCookies (name plus domain or url), or clear one site with Storage.clearDataForOrigin and its http(s) origin.'
 
@@ -31,7 +33,9 @@ function webOrigin(value: unknown): string | null {
 }
 
 function refusal(method: string, why: string): string {
-  return `Orca does not let agents run ${method}${why}: it would sign the user out of every site in this browser profile. ${SCOPED_ALTERNATIVES}`
+  return brandAgentProse(
+    `Orca does not let agents run ${method}${why}: it would sign the user out of every site in this browser profile. ${SCOPED_ALTERNATIVES}`
+  )
 }
 
 // Cookie clears forward the origin as parsed here, so Chromium scopes by the host checked here.
