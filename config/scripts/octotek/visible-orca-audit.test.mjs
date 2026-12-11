@@ -19,6 +19,16 @@ describe('OctoTEK visible "Orca" audit', () => {
     )
   })
 
+  it("swaps upstream's site for OctoTEK's in agent docs", () => {
+    expect(
+      brandAgentDoc(
+        'home page `https://www.onorca.dev`, privacy policy `https://www.onorca.dev/privacy`, authorized domain `onorca.dev`'
+      )
+    ).toBe(
+      'home page `https://www.octotek.io`, privacy policy `https://www.octotek.io/privacy`, authorized domain `octotek.io`'
+    )
+  })
+
   it('finds no agent doc that still says Orca', () => {
     expect(staleAgentDocs()).toEqual([])
   })

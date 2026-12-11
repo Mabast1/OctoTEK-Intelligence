@@ -18,8 +18,27 @@ export const AGENT_DOC_ROOTS = [
 
 const UPSTREAM_NAME = /(?<!GNOME )(?<!\[)\bOrca\b/g
 
+// Upstream's website (onorca.dev / orca.dev) must not reach people through an agent either. Keep in step with
+// PRODUCT_SITE in src/shared/branding/product-brand.ts.
+const UPSTREAM_SITE_REWRITES = [
+  [/https:\/\/www\.onorca\.dev\/privacy\b/g, 'https://www.octotek.io/privacy'],
+  [/https:\/\/www\.onorca\.dev(?=`)/g, 'https://www.octotek.io'],
+  [/`onorca\.dev`/g, '`octotek.io`'],
+  [
+    /Check the listing status at `https:\/\/www\.onorca\.dev\/plugins\/<owner>\/<repo>`\./g,
+    'Check that the tag and the `orca-plugin` topic show on `https://github.com/<owner>/<repo>`.'
+  ]
+]
+
+/** Any mention of upstream's website: what the visible-Orca audit refuses in agent docs and bundles. */
+export const UPSTREAM_SITE = /\b(?:on)?orca\.dev\b/g
+
 export function brandAgentDoc(text) {
-  return text.replace(UPSTREAM_NAME, 'OctoTEK')
+  let branded = text.replace(UPSTREAM_NAME, 'OctoTEK')
+  for (const [pattern, replacement] of UPSTREAM_SITE_REWRITES) {
+    branded = branded.replace(pattern, replacement)
+  }
+  return branded
 }
 
 export function listAgentDocs(root = repoRoot) {

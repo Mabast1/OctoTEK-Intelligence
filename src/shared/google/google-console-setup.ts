@@ -6,6 +6,7 @@ import {
   googleChoices,
   type GoogleServiceChoice
 } from './google-scopes'
+import { PRODUCT_SITE } from '../branding/product-brand'
 
 export const GOOGLE_CONSOLE_ORIGIN = 'https://console.cloud.google.com'
 
@@ -13,11 +14,17 @@ export const GOOGLE_CONSOLE_ORIGIN = 'https://console.cloud.google.com'
 export type GoogleConsoleStep = 'project' | 'apis' | 'branding' | 'links' | 'publish' | 'client'
 
 /** What a personal app's Branding page gets so Publish unlocks; Google doesn't check them before verification. */
-export const GOOGLE_PERSONAL_APP_LINKS = {
-  homePage: 'https://www.onorca.dev',
-  privacyPolicy: 'https://www.onorca.dev/privacy',
-  authorizedDomain: 'onorca.dev'
-} as const
+export const GOOGLE_PERSONAL_APP_LINKS = PRODUCT_SITE
+  ? {
+      homePage: PRODUCT_SITE.homePage,
+      privacyPolicy: PRODUCT_SITE.privacyPolicy,
+      authorizedDomain: PRODUCT_SITE.domain
+    }
+  : {
+      homePage: 'https://www.onorca.dev',
+      privacyPolicy: 'https://www.onorca.dev/privacy',
+      authorizedDomain: 'onorca.dev'
+    }
 
 /** The APIs to turn on for these choices; the People API (name lookup) always comes first. */
 export function googleConsoleApiIds(choices: readonly GoogleServiceChoice[]): string[] {

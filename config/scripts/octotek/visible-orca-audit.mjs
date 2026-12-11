@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // OctoTEK: fails when new "Orca" text that people or agents can see appears.
 //
-// 1. Agent docs (skills, guides, stubs, chat visuals) must not say Orca (see brand-agent-docs.mjs).
+// 1. Agent docs (skills, guides, stubs, chat visuals) must not say Orca or link onorca.dev/orca.dev (see brand-agent-docs.mjs).
 // 2. The generated skill bundles the app ships must not say Orca either.
 // 3. Source strings that mention Orca and reach the screen or an agent without passing through a branding
 //    point (t(), translate(), translateMain(), brand*()) are counted per file against
@@ -14,7 +14,7 @@ import path from 'node:path'
 import process from 'node:process'
 import { execFileSync } from 'node:child_process'
 import ts from 'typescript-api'
-import { brandAgentDoc, listAgentDocs } from './brand-agent-docs.mjs'
+import { brandAgentDoc, listAgentDocs, UPSTREAM_SITE } from './brand-agent-docs.mjs'
 
 const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..')
 const BASELINE_PATH = path.join(
@@ -42,14 +42,15 @@ function countVisible(text) {
       count += 1
     }
   }
-  return count
+  // Upstream's website (onorca.dev, orca.dev) counts too: people must not be sent there.
+  return count + (text.match(UPSTREAM_SITE)?.length ?? 0)
 }
 
 export function staleAgentDocs() {
   return listAgentDocs(repoRoot)
     .filter((file) => {
       const text = fs.readFileSync(file, 'utf8')
-      return brandAgentDoc(text) !== text
+      return brandAgentDoc(text) !== text || (text.match(UPSTREAM_SITE)?.length ?? 0) > 0
     })
     .map((file) => path.relative(repoRoot, file))
 }
@@ -93,7 +94,7 @@ function isModuleSpecifier(node) {
 export function collectUnbrandedSourceStrings() {
   const files = execFileSync(
     'git',
-    ['grep', '-l', '-P', '\\bOrca\\b', '--', 'src/*.ts', 'src/*.tsx'],
+    ['grep', '-l', '-P', '\\bOrca\\b|\\b(on)?orca\\.dev\\b', '--', 'src/*.ts', 'src/*.tsx'],
     {
       cwd: repoRoot,
       encoding: 'utf8'

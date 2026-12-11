@@ -167,7 +167,8 @@ export default function SkillsPage(): React.JSX.Element {
     if (!pendingSkillShareId) {
       return
     }
-    setInstallLink(`https://app.orca.dev/skills/share/${pendingSkillShareId}`)
+    // OctoTEK: the install field takes a bare share id too; keep upstream's site out of view.
+    setInstallLink(pendingSkillShareId)
     setInstallOpen(true)
     clearPendingSkillShare()
   }, [clearPendingSkillShare, pendingSkillShareId])
