@@ -10,12 +10,25 @@ import {
   mfaChallengePage,
   mfaEnrollPage,
   overviewPage,
+  presentPage,
+  resourcesPage,
   signInPage,
+  WATCH_CSP,
+  watchPage,
   staffPage,
   userPage,
   usersPage
 } from './admin-pages'
 import type { AdminStore, MfaProvider, StaffMember } from './admin-supabase'
+import {
+  isResourceId,
+  MAX_UPLOAD_BYTES,
+  newPublicSlug,
+  newResourceId,
+  serveFile,
+  type Resource,
+  type ResourceFiles
+} from './resources'
 import { UpstreamError, type AuthProvider, type SupabaseSession, type SupabaseUser } from './types'
 
 export type AdminDeps = {
@@ -23,6 +36,8 @@ export type AdminDeps = {
   auth: AuthProvider
   mfa: MfaProvider
   store: AdminStore
+  /** Resources section (R2 bucket); off when missing. */
+  resources?: ResourceFiles
   now: () => number
 }
 
@@ -110,16 +125,228 @@ async function readForm(request: Request): Promise<URLSearchParams> {
   return new URLSearchParams((await request.text()).slice(0, 4096))
 }
 
-const PORTAL_PATHS = new Set(['/', '/login', '/verify', '/mfa', '/sign-out', '/users', '/staff', '/audit'])
+const PORTAL_PATHS = new Set([
+  '/',
+  '/login',
+  '/verify',
+  '/mfa',
+  '/sign-out',
+  '/users',
+  '/staff',
+  '/audit'
+])
 
 /** The staff portal's own pages, at the root of the service's address (portal.octotek.io). */
 export function isAdminPath(path: string): boolean {
-  return PORTAL_PATHS.has(path) || /^\/users\/[^/]+$/.test(path)
+  return (
+    PORTAL_PATHS.has(path) ||
+    path === '/resources' ||
+    /^\/users\/[^/]+$/.test(path) ||
+    RESOURCE_PATH.test(path) ||
+    WATCH_PATH.test(path)
+  )
+}
+
+const RESOURCE_PATH = /^\/resources\/([^/]+)(?:\/(file|poster|share|delete))?$/
+const WATCH_PATH = /^\/watch\/([^/]+)(?:\/(file|poster))?$/
+const RESOURCE_FLASH: Record<string, string> = {
+  added: 'Resource added.',
+  deleted: 'Resource deleted.',
+  shared: 'Client link created. Copy it from the resource below.',
+  unshared: 'Client link turned off. Anyone who had it can no longer watch.'
 }
 
 export function createAdminHandler(deps: AdminDeps) {
-  const { config, auth, mfa, store, now } = deps
+  const { config, auth, mfa, store, now, resources } = deps
   const secret = config.codeSecret
+
+  /** Changes the resource list, retrying if another change landed in between. */
+  async function editCatalog(change: (list: Resource[]) => Resource[] | null): Promise<boolean> {
+    if (!resources) return false
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const { resources: list, version } = await resources.catalog()
+      const next = change(list)
+      if (!next) return false
+      if (await resources.saveCatalog(next, version)) return true
+    }
+    throw new Error('resource catalog kept changing')
+  }
+
+  async function findResource(id: string): Promise<Resource | null> {
+    if (!resources || !isResourceId(id)) return null
+    return (await resources.catalog()).resources.find((r) => r.id === id) ?? null
+  }
+
+  function sendResourceFile(
+    request: Request,
+    r: Resource,
+    which: string,
+    cookies: string[]
+  ): Promise<Response> | Response {
+    const key = which === 'poster' ? r.poster : r.file
+    if (!resources || !key) return new Response('Not found', { status: 404 })
+    const headers: Record<string, string> = {
+      'cache-control': 'private, max-age=300',
+      'x-robots-tag': 'noindex, nofollow'
+    }
+    if (which === 'file' && new URL(request.url).searchParams.get('download') === '1') {
+      headers['content-disposition'] =
+        `attachment; filename*=UTF-8''${encodeURIComponent(r.fileName)}`
+    }
+    const size = which === 'poster' ? -1 : r.bytes
+    return serveResource(
+      request,
+      key,
+      size,
+      which === 'poster' ? (r.posterType ?? '') : r.type,
+      headers,
+      cookies
+    )
+  }
+
+  async function serveResource(
+    request: Request,
+    key: string,
+    size: number,
+    type: string,
+    headers: Record<string, string>,
+    cookies: string[]
+  ): Promise<Response> {
+    if (!resources) return new Response('Not found', { status: 404 })
+    let response: Response
+    if (size < 0) {
+      const object = await resources.get(key)
+      response = object
+        ? new Response(object.body, {
+            headers: {
+              ...headers,
+              'content-type': type || object.contentType,
+              'x-content-type-options': 'nosniff'
+            }
+          })
+        : new Response('Not found', { status: 404 })
+    } else {
+      response = await serveFile(request, resources, key, size, type, headers)
+    }
+    for (const c of cookies) response.headers.append('set-cookie', c)
+    return response
+  }
+
+  async function addResource(
+    request: Request,
+    staffEmail: string,
+    audit: (action: string, target?: string, detail?: string) => Promise<void>
+  ): Promise<Response> {
+    if (!resources) return redirect('/resources')
+    const length = Number(request.headers.get('content-length') ?? '0')
+    if (length > MAX_UPLOAD_BYTES + 64 * 1024) {
+      return redirect('/resources?error=too-big')
+    }
+    const form = await request.formData()
+    const title = String(form.get('title') ?? '')
+      .trim()
+      .slice(0, 120)
+    const description = String(form.get('description') ?? '')
+      .trim()
+      .slice(0, 600)
+    const file = form.get('file')
+    const poster = form.get('poster')
+    if (!title || !(file instanceof File) || file.size === 0) {
+      return redirect('/resources?error=missing')
+    }
+    if (file.size > MAX_UPLOAD_BYTES) return redirect('/resources?error=too-big')
+    const id = newResourceId()
+    const fileName = file.name.replace(/[\\/\r\n"]/g, '_').slice(0, 160) || 'file'
+    const type = file.type || 'application/octet-stream'
+    const fileKey = `files/${id}/${fileName}`
+    await resources.put(fileKey, await file.arrayBuffer(), type)
+    let posterKey: string | null = null
+    let posterType: string | null = null
+    if (poster instanceof File && poster.size > 0 && poster.type.startsWith('image/')) {
+      posterKey = `files/${id}/poster`
+      posterType = poster.type
+      await resources.put(posterKey, await poster.arrayBuffer(), poster.type)
+    }
+    const entry: Resource = {
+      id,
+      title,
+      description,
+      type,
+      fileName,
+      file: fileKey,
+      bytes: file.size,
+      poster: posterKey,
+      posterType,
+      addedAt: new Date(now()).toISOString(),
+      addedBy: staffEmail,
+      publicSlug: null
+    }
+    await editCatalog((list) => [entry, ...list])
+    await audit('add_resource', undefined, title)
+    return redirect('/resources?done=added')
+  }
+
+  async function changeResource(
+    request: Request,
+    id: string,
+    action: string,
+    audit: (action: string, target?: string, detail?: string) => Promise<void>
+  ): Promise<Response> {
+    const found = await findResource(id)
+    if (!resources || !found) return redirect('/resources')
+    if (action === 'delete') {
+      await editCatalog((list) => list.filter((r) => r.id !== id))
+      await resources.delete(found.file)
+      if (found.poster) await resources.delete(found.poster)
+      await audit('delete_resource', undefined, found.title)
+      return redirect('/resources?done=deleted')
+    }
+    const on = (await readForm(request)).get('on') === '1'
+    await editCatalog((list) =>
+      list.map((r) =>
+        r.id === id ? { ...r, publicSlug: on ? (r.publicSlug ?? newPublicSlug()) : null } : r
+      )
+    )
+    await audit(on ? 'share_resource' : 'unshare_resource', undefined, found.title)
+    return redirect(`/resources?done=${on ? 'shared' : 'unshared'}`)
+  }
+
+  const publicLink = (origin: string) => (slug: string) =>
+    `${config.shareUrl || config.publicUrl || origin}/watch/${slug}`
+
+  /** A client's watch link: works for anyone while the link is on. */
+  async function watch(
+    request: Request,
+    slug: string,
+    which: string | undefined
+  ): Promise<Response> {
+    const notFound = () =>
+      new Response(
+        adminMessagePage('Link not available', 'This link was turned off or does not exist.'),
+        {
+          status: 404,
+          headers: {
+            'content-type': 'text/html; charset=utf-8',
+            'cache-control': 'no-store',
+            'content-security-policy': WATCH_CSP
+          }
+        }
+      )
+    if (!resources || !isResourceId(slug)) return notFound()
+    const found = (await resources.catalog()).resources.find((r) => r.publicSlug === slug)
+    if (!found) return notFound()
+    if (which) return sendResourceFile(request, found, which, [])
+    return new Response(watchPage(found, slug), {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        'cache-control': 'no-store',
+        'content-security-policy': WATCH_CSP,
+        'referrer-policy': 'no-referrer',
+        'x-content-type-options': 'nosniff',
+        'x-robots-tag': 'noindex, nofollow'
+      }
+    })
+  }
 
   const sessionCookie = (session: SupabaseSession, startedAt: number) =>
     cookie(
@@ -405,6 +632,45 @@ export function createAdminHandler(deps: AdminDeps) {
       const shareBase = config.shareUrl || `${config.publicUrl || url.origin}/a`
       return page(200, userPage(staffEmail, found, t, shareBase), who.cookies)
     }
+    if (path === '/resources') {
+      const done = RESOURCE_FLASH[url.searchParams.get('done') ?? '']
+      const problem = url.searchParams.get('error')
+      const error =
+        problem === 'too-big'
+          ? `That file is over ${Math.round(MAX_UPLOAD_BYTES / 1048576)} MB.`
+          : problem === 'missing'
+            ? 'Add a title and pick a file.'
+            : !resources
+              ? 'Resources storage is not connected to this service yet.'
+              : undefined
+      const list = resources ? (await resources.catalog()).resources : []
+      return page(
+        200,
+        resourcesPage({
+          staffEmail,
+          resources: list,
+          publicLink: publicLink(url.origin),
+          flash: done,
+          error,
+          maxUploadMb: Math.round(MAX_UPLOAD_BYTES / 1048576)
+        }),
+        who.cookies
+      )
+    }
+    const resourceMatch = RESOURCE_PATH.exec(path)
+    if (resourceMatch) {
+      const found = await findResource(decodeURIComponent(resourceMatch[1]))
+      const which = resourceMatch[2]
+      if (!found || which === 'share' || which === 'delete') {
+        return page(
+          404,
+          adminMessagePage('Resource not found', 'That resource does not exist.'),
+          who.cookies
+        )
+      }
+      if (which) return sendResourceFile(request, found, which, who.cookies)
+      return page(200, presentPage(found), who.cookies)
+    }
     if (path === '/staff') {
       return page(200, staffPage(staffEmail, await store.listStaff(), t), who.cookies)
     }
@@ -418,11 +684,40 @@ export function createAdminHandler(deps: AdminDeps) {
     )
   }
 
+  async function resourcePost(request: Request, path: string): Promise<Response> {
+    const who = await signedIn(request)
+    if (who.kind === 'none') return redirect('/login', who.cookies)
+    if (who.kind === 'denied') return page(403, noAccess(), who.cookies)
+    if (who.kind === 'mfa') return redirect('/', who.cookies)
+    const audit = async (action: string, targetUserId?: string, detail?: string) =>
+      store.audit({
+        staffUserId: who.user.id,
+        staffEmail: who.staff.email,
+        action,
+        targetUserId,
+        detail
+      })
+    if (path === '/resources') return addResource(request, who.staff.email, audit)
+    const match = RESOURCE_PATH.exec(path)
+    const action = match?.[2]
+    if (!match || (action !== 'share' && action !== 'delete')) {
+      return page(404, adminMessagePage('Page not found', 'That admin page does not exist.'))
+    }
+    return changeResource(request, decodeURIComponent(match[1]), action, audit)
+  }
+
   /** Handles the portal's pages; returns null for any other path. */
   async function handle(request: Request, url: URL, path: string): Promise<Response | null> {
     if (!isAdminPath(path)) return null
     try {
-      if (request.method === 'GET') {
+      const watchMatch = WATCH_PATH.exec(path)
+      if (watchMatch) {
+        if (request.method !== 'GET' && request.method !== 'HEAD') {
+          return new Response('Not allowed', { status: 405 })
+        }
+        return await watch(request, decodeURIComponent(watchMatch[1]), watchMatch[2])
+      }
+      if (request.method === 'GET' || request.method === 'HEAD') {
         return await adminPage(request, url, path)
       }
       if (request.method !== 'POST') {
@@ -444,6 +739,9 @@ export function createAdminHandler(deps: AdminDeps) {
         case '/sign-out':
           return await signOut(request)
         default:
+          if (path === '/resources' || RESOURCE_PATH.test(path)) {
+            return await resourcePost(request, path)
+          }
           return page(404, adminMessagePage('Page not found', 'That admin page does not exist.'))
       }
     } catch (error) {

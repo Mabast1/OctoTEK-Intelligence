@@ -13,6 +13,7 @@ import { CODE_SCRIPT_HASH, codePage, emailPage, messagePage } from './pages'
 import { ADMIN_CALLBACK_FLAG, createAdminHandler } from './admin'
 import type { AdminStore, DeviceReport, MfaProvider } from './admin-supabase'
 import { deviceReport } from './device-report'
+import type { ResourceFiles } from './resources'
 import {
   UpstreamError,
   type AuthProvider,
@@ -30,7 +31,7 @@ export type HandlerDeps = {
   store: LoginStore
   artifacts: ArtifactStore
   /** Super admin portal (/admin) and device check-ins; off when missing. */
-  admin?: { mfa: MfaProvider; store: AdminStore }
+  admin?: { mfa: MfaProvider; store: AdminStore; resources?: ResourceFiles }
   now?: () => number
 }
 
@@ -188,7 +189,14 @@ export function createHandler(
   const { config, auth, store } = deps
   const now = deps.now ?? Date.now
   const admin = deps.admin
-    ? createAdminHandler({ config, auth, mfa: deps.admin.mfa, store: deps.admin.store, now })
+    ? createAdminHandler({
+        config,
+        auth,
+        mfa: deps.admin.mfa,
+        store: deps.admin.store,
+        resources: deps.admin.resources,
+        now
+      })
     : null
 
   /** Notes which computer (or relay host) used an account; never blocks or fails the request. */
@@ -646,6 +654,11 @@ export function createHandler(
     const shareHost = config.shareUrl ? new URL(config.shareUrl).host : null
     try {
       if (shareHost && url.host === shareHost) {
+        // Client watch links for portal resources share the short address with share links.
+        if (admin && url.pathname.startsWith('/watch/')) {
+          const watched = await admin.handle(request, url, url.pathname)
+          if (watched) return watched
+        }
         if (url.pathname === '/' && request.method === 'GET') {
           return html(200, messagePage('OctoTEK', 'Open a shared link to see its page.'))
         }
