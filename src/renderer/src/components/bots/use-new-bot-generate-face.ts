@@ -6,8 +6,13 @@ import { noteBotPictureChoice } from './bot-picture-ops'
 import { useBotAvatarIntakeState, type BotAvatarIntake } from './use-bot-avatar-intake'
 import type { NewBotPicture } from './use-new-bot-picture'
 import type { Bot } from '../../../../shared/bot-types'
+import type { AvatarCharacter } from '../../../../shared/avatar-generation/avatar-generation-contract'
 
-function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake): GenerateFace {
+function useNewBotGenerateFace(
+  picture: NewBotPicture,
+  intake: BotAvatarIntake,
+  character: () => AvatarCharacter | undefined
+): GenerateFace {
   // A picture taken in after Generate was asked for wins.
   const generateTurn = useRef<(() => boolean) | null>(null)
   return useGenerateFace(
@@ -21,7 +26,7 @@ function useNewBotGenerateFace(picture: NewBotPicture, intake: BotAvatarIntake):
       generateTurn.current = intake.claim()
     },
     {
-      owner: () => ({ kind: 'draft', key: picture.choiceKey }),
+      owner: () => ({ kind: 'draft', key: picture.choiceKey, character: character() }),
       background: true,
       draft: picture.descriptionDraft
     }
@@ -42,7 +47,9 @@ function draftPictureTake(pictureKey: string): () => () => void {
  *  takes turns with it. */
 export function useNewBotDialogPicture(
   picture: NewBotPicture,
-  creating: boolean
+  creating: boolean,
+  /** OctoTEK: the colleague being made, read as Generate starts, for the octopus prompt's brief. */
+  character: () => AvatarCharacter | undefined = () => undefined
 ): { intake: BotAvatarIntake; face: GenerateFace } {
   const intake = useBotAvatarIntakeState({
     onPicture: picture.placeUpload,
@@ -50,7 +57,7 @@ export function useNewBotDialogPicture(
     onTake: draftPictureTake(picture.choiceKey),
     disabled: creating
   })
-  return { intake, face: useNewBotGenerateFace(picture, intake) }
+  return { intake, face: useNewBotGenerateFace(picture, intake, character) }
 }
 
 /** Create takes the picture now: a run still going, unless a newer choice was made, follows the bot the

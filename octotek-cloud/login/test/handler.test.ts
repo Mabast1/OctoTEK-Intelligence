@@ -289,6 +289,42 @@ describe('settings sync', () => {
     expect(((await stale.json()) as any).current.revision).toBe(1)
   })
 
+  it('hands back an unchanged copy without saving it again', async () => {
+    const { handle } = setup()
+    const access = await token(handle)
+    const upload = (baseRevision: number, values: Record<string, unknown>) =>
+      handle(
+        post(
+          '/v1/octotek/settings',
+          { baseRevision, values, updatedAt: { look: 5 } },
+          access,
+          'PUT'
+        )
+      )
+    await upload(0, { look: { theme: 'dark', font: 12 } })
+    // Same copy, keys in another order (as jsonb returns them), even from an older revision.
+    const again = await upload(0, { look: { font: 12, theme: 'dark' } })
+    expect(again.status).toBe(200)
+    expect(((await again.json()) as any).revision).toBe(1)
+  })
+
+  it('slows down a client that keeps calling', async () => {
+    const { handle } = setup()
+    const access = await token(handle)
+    const get = () =>
+      handle(
+        new Request(`${BASE}/v1/octotek/settings`, {
+          headers: { authorization: `Bearer ${access}` }
+        })
+      )
+    for (let index = 0; index < 30; index += 1) {
+      expect((await get()).status).toBe(200)
+    }
+    const limited = await get()
+    expect(limited.status).toBe(429)
+    expect(limited.headers.get('retry-after')).toBe('60')
+  })
+
   it('needs a signed-in user and well-formed uploads', async () => {
     const { handle } = setup()
     expect((await handle(new Request(`${BASE}/v1/octotek/settings`))).status).toBe(401)

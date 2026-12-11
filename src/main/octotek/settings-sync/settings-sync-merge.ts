@@ -7,6 +7,7 @@ import {
   OCTOTEK_PROJECTS_SYNC_KEY,
   parseSyncedProjects
 } from '../../../shared/octotek/project-sync'
+import { sameJson } from '../../../shared/octotek/stable-json'
 
 /** Keys in the account's copy: the allowlisted settings plus the projects list. */
 export function isSyncedDocumentKey(key: string): boolean {
@@ -29,9 +30,8 @@ export type SettingsMergeResult = {
   needsUpload: boolean
 }
 
-function same(a: unknown, b: unknown): boolean {
-  return JSON.stringify(a) === JSON.stringify(b)
-}
+// Key order never counts as a change: the account copy comes back from jsonb with keys reordered.
+const same = sameJson
 
 /**
  * Newest change wins, key by key. A key this computer never changed counts as stamp 0, and a tie

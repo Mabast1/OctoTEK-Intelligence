@@ -8,13 +8,14 @@ import {
   mergeSyncedSettings,
   type SyncedSettingsDocument
 } from './settings-sync-merge'
-import { SyncPoll, type SyncPollOutcome } from './sync-poll'
+import { SyncBudget, SyncPoll, type SyncPollOutcome } from './sync-poll'
 import {
   defaultSettingsSyncState,
   readSettingsSyncState,
   writeSettingsSyncState,
   type SettingsSyncState
 } from './settings-sync-state'
+import { stableJson } from '../../../shared/octotek/stable-json'
 
 /** The signed-in OctoTEK account, or null when signed out or sign-in is not OctoTEK's. */
 export type SettingsSyncAccount = {
@@ -47,6 +48,8 @@ const UPLOAD_DELAY_MS = 2_000
 const POLL_BASE_MS = 5 * 60_000
 const POLL_MAX_MS = 60 * 60_000
 const MAX_CONFLICT_RETRIES = 3
+/** Passes one sync() may chain for edits made while it ran; more wait for the next check. */
+const MAX_PASSES_PER_SYNC = 3
 
 export class OctotekSettingsSync {
   private state: SettingsSyncState
@@ -60,12 +63,14 @@ export class OctotekSettingsSync {
   private unsubscribe: (() => void) | null = null
   private readonly now: () => number
   private enabledSetBeforeLoad = false
+  private readonly budget: SyncBudget
   private readonly loaded: Promise<void>
   private saving: Promise<void>
 
   constructor(private readonly deps: SettingsSyncDeps) {
     this.state = defaultSettingsSyncState()
     this.now = deps.now ?? Date.now
+    this.budget = new SyncBudget(this.now)
     this.loaded = readSettingsSyncState(deps.statePath).then((stored) => {
       // Changes made before the file was read keep their newer stamps.
       const stamps = { ...stored.stamps }
@@ -139,10 +144,17 @@ export class OctotekSettingsSync {
     }
     this.running = (async () => {
       let outcome: SettingsSyncOutcome
+      let passes = 0
       do {
         this.rerun = false
         outcome = await this.syncOnce()
-      } while (this.rerun)
+        passes += 1
+      } while (this.rerun && passes < MAX_PASSES_PER_SYNC)
+      if (this.rerun) {
+        // Still changing after several passes: pick it up shortly instead of looping here.
+        this.rerun = false
+        this.scheduleUpload()
+      }
       this.poll.settle(outcome)
       const now = this.now()
       const reached = outcome === 'updated' || outcome === 'in-sync'
@@ -168,7 +180,7 @@ export class OctotekSettingsSync {
     // Startup and side-effect writes often put back the value the account already has.
     const synced = this.state.synced ?? {}
     const keys = Object.keys(updates).filter(
-      (key) => isSyncedDocumentKey(key) && synced[key] !== JSON.stringify(updates[key])
+      (key) => isSyncedDocumentKey(key) && !matchesSynced(synced[key], updates[key])
     )
     if (keys.length === 0) {
       return
@@ -183,6 +195,10 @@ export class OctotekSettingsSync {
     if (!this.state.enabled) {
       return
     }
+    this.scheduleUpload()
+  }
+
+  private scheduleUpload(): void {
     if (this.uploadTimer) {
       clearTimeout(this.uploadTimer)
     }
@@ -208,6 +224,11 @@ export class OctotekSettingsSync {
     }
     if (!account) {
       return 'signed-out'
+    }
+    if (!this.budget.take()) {
+      // Something keeps asking to sync; the next check comes after the poll delay.
+      this.deps.log?.('settings sync paused: too many syncs in the last few minutes')
+      return 'waiting'
     }
     if (this.state.userId !== account.userId) {
       // A new account on this computer: its saved copy wins over what was here.
@@ -241,7 +262,9 @@ export class OctotekSettingsSync {
     )
     let changedHere = false
     for (let attempt = 0; attempt < MAX_CONFLICT_RETRIES; attempt += 1) {
-      const merge = mergeSyncedSettings(this.deps.getSettings(), this.state.stamps, remote)
+      const stampsAtMerge = this.state.stamps
+      const merge = mergeSyncedSettings(this.deps.getSettings(), stampsAtMerge, remote)
+      const applied: Record<string, string> = {}
       if (Object.keys(merge.apply).length > 0) {
         this.applying = true
         try {
@@ -250,6 +273,16 @@ export class OctotekSettingsSync {
           this.applying = false
         }
         changedHere = true
+        // A window or plugin may write back what it was just given, sanitized its own way. That
+        // write is not an edit, so it is checked against what this computer now holds.
+        const after = this.deps.getSettings()
+        for (const key of Object.keys(merge.apply)) {
+          const json = stableJson(after[key])
+          if (json !== undefined) {
+            applied[key] = json
+          }
+        }
+        this.state = { ...this.state, synced: { ...this.state.synced, ...applied } }
       }
       if (merge.needsUpload) {
         const upload = await uploadSyncedSettings(this.deps.fetch, account.endpoint, token, {
@@ -262,17 +295,23 @@ export class OctotekSettingsSync {
         }
         remote = upload.document
       }
-      // Keep stamps for changes made while this exchange was in flight.
+      // Keep stamps for changes made while this exchange was in flight. A stamp the merge already
+      // weighed and set aside (say, for a value this computer can't hold) is dropped, not retried:
+      // retrying it would loop forever, a trip to the account each time.
       const stamps = { ...merge.merged.updatedAt }
       for (const [key, stamp] of Object.entries(this.state.stamps)) {
-        if (stamp > (stamps[key] ?? 0)) {
+        if (stamp > (stamps[key] ?? 0) && stamp !== stampsAtMerge[key]) {
           stamps[key] = stamp
           this.rerun = true
         }
       }
-      const synced = Object.fromEntries(
-        Object.entries(merge.merged.values).map(([key, value]) => [key, JSON.stringify(value)])
-      )
+      const synced: Record<string, string> = {}
+      for (const [key, value] of Object.entries(merge.merged.values)) {
+        const json = applied[key] ?? stableJson(value)
+        if (json !== undefined) {
+          synced[key] = json
+        }
+      }
       this.state = { ...this.state, revision: remote.revision, stamps, synced }
       await this.save()
       return changedHere || merge.needsUpload ? 'updated' : 'in-sync'
@@ -288,4 +327,9 @@ export class OctotekSettingsSync {
       .catch((error: unknown) => this.deps.log?.('could not save settings sync state', error))
     return this.saving
   }
+}
+
+/** Whether a write puts back the value the account already has (older saves used plain JSON). */
+function matchesSynced(synced: string | undefined, value: unknown): boolean {
+  return synced === stableJson(value) || synced === JSON.stringify(value)
 }

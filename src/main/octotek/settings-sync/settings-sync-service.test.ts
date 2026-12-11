@@ -1,10 +1,25 @@
 import { mkdtempSync, readFileSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { describe, expect, it, vi } from 'vitest'
 import { OctotekSettingsSync, type SettingsSyncDeps } from './settings-sync-service'
 
 type Doc = { revision: number; values: Record<string, unknown>; updatedAt: Record<string, number> }
+
+// Postgres jsonb keeps object keys sorted by length, then bytes, not in the order they were sent.
+function jsonbOrder(value: unknown): unknown {
+  if (Array.isArray(value)) {
+    return value.map(jsonbOrder)
+  }
+  if (value && typeof value === 'object') {
+    const entries = Object.entries(value).sort(([a], [b]) =>
+      a.length === b.length ? (a < b ? -1 : 1) : a.length - b.length
+    )
+    return Object.fromEntries(entries.map(([key, entry]) => [key, jsonbOrder(entry)]))
+  }
+  return value
+}
 
 function fakeServer(initial: Doc = { revision: 0, values: {}, updatedAt: {} }) {
   let doc = initial
@@ -18,7 +33,11 @@ function fakeServer(initial: Doc = { revision: 0, values: {}, updatedAt: {} }) {
           status: 409
         })
       }
-      doc = { revision: doc.revision + 1, values: body.values, updatedAt: body.updatedAt }
+      doc = {
+        revision: doc.revision + 1,
+        values: jsonbOrder(body.values) as Doc['values'],
+        updatedAt: body.updatedAt
+      }
     }
     return new Response(JSON.stringify(doc), { status: 200 })
   })
@@ -184,5 +203,93 @@ describe('OctotekSettingsSync', () => {
     })
     expect(await new OctotekSettingsSync(pc.deps).sync()).toBe('reconnect-required')
     expect(pc.settings.theme).toBe('dark')
+  })
+
+  it('settles when the account copy comes back with object keys reordered', async () => {
+    const server = fakeServer()
+    const clock = { t: 1000 }
+    const look = () => ({
+      notifications: { enabled: true, agentTaskComplete: false },
+      terminalPluginPalettes: [
+        {
+          id: 'plugin:a.b/c',
+          colors: { foreground: '#ffffff', background: '#000000', red: '#f00' }
+        }
+      ]
+    })
+    const mac = computer(server, look(), clock)
+    const pc = computer(server, look(), clock)
+    await mac.sync.sync()
+    await pc.sync.sync()
+    server.calls.length = 0
+    expect(await mac.sync.sync()).toBe('in-sync')
+    expect(await pc.sync.sync()).toBe('in-sync')
+    expect(server.calls).toEqual(['GET', 'GET'])
+  })
+
+  it('never retries a change this computer cannot hold in a loop', async () => {
+    const server = fakeServer({
+      revision: 1,
+      values: { terminalMinimumContrastRatio: 4.5 },
+      updatedAt: { terminalMinimumContrastRatio: 500 }
+    })
+    const clock = { t: 1000 }
+    // This computer cleared the setting after the account's copy, and drops what it is given.
+    const pc = computer(server, {}, clock)
+    pc.deps.applySettings = async () => undefined
+    await writeFile(
+      pc.statePath,
+      JSON.stringify({
+        enabled: true,
+        userId: 'user-1',
+        revision: 1,
+        stamps: { terminalMinimumContrastRatio: 900 },
+        synced: {}
+      })
+    )
+    const sync = new OctotekSettingsSync(pc.deps)
+    await sync.sync()
+    expect(server.calls.length).toBeLessThanOrEqual(2)
+    server.calls.length = 0
+    await sync.sync()
+    expect(server.calls).toEqual(['GET'])
+  })
+
+  it('does not count a window writing back a value it was just given as an edit', async () => {
+    const server = fakeServer({
+      revision: 1,
+      values: { theme: 'light' },
+      updatedAt: { theme: 500 }
+    })
+    const clock = { t: 1000 }
+    const pc = computer(server, { theme: 'dark' }, clock)
+    const apply = pc.deps.applySettings
+    // The window echoes the new value back through Settings once main has applied it.
+    pc.deps.applySettings = async (updates) => {
+      await apply(updates)
+      setTimeout(() => pc.set({ ...updates }), 0)
+    }
+    const sync = new OctotekSettingsSync(pc.deps)
+    sync.start()
+    await sync.sync()
+    await new Promise((resolve) => setTimeout(resolve, 10))
+    await sync.sync()
+    expect(server.calls).not.toContain('PUT')
+    expect(server.doc.updatedAt.theme).toBe(500)
+    sync.stop()
+  })
+
+  it('caps trips to the account even if something keeps asking to sync', async () => {
+    const server = fakeServer()
+    const clock = { t: 1000 }
+    const pc = computer(server, { theme: 'dark' }, clock)
+    for (let index = 0; index < 30; index += 1) {
+      await pc.sync.sync()
+    }
+    expect(server.calls.filter((call) => call === 'GET').length).toBe(20)
+    expect(await pc.sync.sync()).toBe('waiting')
+    clock.t += 10 * 60_000
+    expect(await pc.sync.sync()).toBe('in-sync')
+    pc.sync.stop()
   })
 })
