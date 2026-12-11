@@ -7,3 +7,8 @@ compatibility_flags = ["nodejs_compat"]
 
 
 # Settings live in Cloudflare (Settings > Variables and Secrets), not here: see README.
+
+# Portal resources (videos and files for clients). Create once: npx wrangler r2 bucket create octotek-resources
+[[r2_buckets]]
+binding = "RESOURCES"
+bucket_name = "octotek-resources"

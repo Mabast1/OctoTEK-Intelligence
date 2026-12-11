@@ -1,9 +1,26 @@
+import { createHash } from 'node:crypto'
 import { OCTOPUS_PATH } from './logo'
 import { escapeHtml as e } from './pages'
 import type { AuditRow, StaffMember } from './admin-supabase'
+import type { Resource } from './resources'
 
-export const ADMIN_CSP =
-  "default-src 'none'; style-src 'unsafe-inline'; img-src data:; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
+// Copies a resource's client link; the only script in the portal.
+const COPY_SCRIPT = `document.addEventListener('click', (event) => {
+  const button = event.target.closest('button[data-copy]')
+  if (!button) return
+  navigator.clipboard.writeText(button.dataset.copy).then(() => {
+    const label = button.textContent
+    button.textContent = 'Copied'
+    setTimeout(() => { button.textContent = label }, 1500)
+  })
+})`
+const COPY_SCRIPT_HASH = `sha256-${createHash('sha256').update(COPY_SCRIPT).digest('base64')}`
+
+export const ADMIN_CSP = `default-src 'none'; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self'; script-src '${COPY_SCRIPT_HASH}'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'`
+
+/** The public watch page: no forms, no scripts. */
+export const WATCH_CSP =
+  "default-src 'none'; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self'; base-uri 'none'; form-action 'none'"
 
 const STYLE = `
 :root { color-scheme: dark light; --pink: #F24E6E; --pink-deep: #D93A5B; --soft: #F7B6C8;
@@ -82,16 +99,52 @@ dd { margin: 0; }
 .qr { display: block; width: 200px; height: 200px; margin: 0 auto 16px; background: #fff; border-radius: 12px; padding: 8px; }
 .secret { font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-all; background: var(--field);
   padding: 8px 10px; border-radius: 8px; margin-bottom: 8px; }
+/* Resources */
+.res { display: grid; grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); gap: 16px; }
+.res-card { background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; }
+.res-media { background: #000; aspect-ratio: 16 / 9; display: flex; align-items: center; justify-content: center; }
+.res-media video, .res-media img { width: 100%; height: 100%; object-fit: contain; display: block; }
+.res-file { color: var(--muted); font-weight: 600; letter-spacing: 0.04em; }
+.res-body { padding: 14px 16px 16px; display: flex; flex-direction: column; gap: 10px; flex: 1; }
+.res-body h3 { margin: 0; font-size: 15px; letter-spacing: -0.01em; }
+.res-body p { margin: 0; color: var(--muted); }
+.res-meta { color: var(--muted); font-size: 12px; }
+.res-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: auto; }
+.res-actions form { margin: 0; }
+.btn { display: inline-flex; align-items: center; height: 32px; padding: 0 12px; border-radius: 8px; border: 1px solid var(--line);
+  background: var(--field); color: var(--text); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer; text-decoration: none; }
+.btn:hover { border-color: var(--pink); }
+.btn.pink { background: var(--pink); border-color: var(--pink); color: #fff; }
+.btn.pink:hover { background: var(--pink-deep); }
+.btn.quiet { border-color: transparent; background: none; color: var(--muted); }
+.share { display: flex; gap: 8px; align-items: center; }
+.share input { flex: 1; height: 32px; font-size: 12px; min-width: 0; }
+details.add { margin-top: 28px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; }
+details.add summary { cursor: pointer; padding: 14px 18px; font-weight: 600; }
+details.add form { display: grid; gap: 12px; padding: 0 18px 18px; max-width: 560px; }
+details.add label { font-size: 13px; font-weight: 600; display: grid; gap: 6px; }
+details.add textarea { min-height: 70px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line); font: inherit; background: var(--field); color: inherit; }
+details.add input[type=file] { height: auto; padding: 8px; }
+.flash { background: rgba(95, 211, 154, 0.12); border: 1px solid rgba(95, 211, 154, 0.4); padding: 10px 12px; border-radius: 10px; margin-bottom: 16px; }
+/* Presenting and the public watch page */
+body.stage { background: #0B090D; color: #F6EDE6; }
+.stage-wrap { min-height: 100vh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 28px; }
+.stage-top { width: min(1280px, 100%); display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.stage-top .brand span.badge { display: none; }
+.stage video, .stage img { width: min(1280px, 100%); max-height: 78vh; border-radius: 16px; background: #000; box-shadow: 0 24px 80px rgba(0, 0, 0, 0.55); }
+.stage h1 { font-size: 24px; margin: 0; text-align: center; }
+.stage p { color: rgba(246, 237, 230, 0.62); margin: 0; text-align: center; max-width: 720px; }
+.stage a.btn { color: #F6EDE6; }
 `
 
 const MARK = `<svg viewBox="0 0 470 600" aria-hidden="true"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`
 
-function doc(title: string, body: string): string {
+function doc(title: string, body: string, bodyClass = ''): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>${e(title)} · OctoTEK Admin</title>
+<meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>${e(title)} · ${bodyClass === 'stage' ? 'OctoTEK' : 'OctoTEK Admin'}</title>
 <link rel="icon" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 600"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`)}">
-<style>${STYLE}</style></head><body>${body}</body></html>`
+<style>${STYLE}</style></head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${body}${bodyClass === 'stage' ? '' : `<script>${COPY_SCRIPT}</script>`}</body></html>`
 }
 
 function brand(): string {
@@ -185,14 +238,14 @@ export function adminMessagePage(title: string, message: string): string {
   )
 }
 
-type Section = 'overview' | 'users' | 'staff' | 'audit'
+type Section = 'overview' | 'users' | 'resources' | 'staff' | 'audit'
 
 function shell(section: Section, staffEmail: string, title: string, body: string): string {
   const link = (id: Section, href: string, label: string) =>
     `<a href="${href}"${section === id ? ' class="on"' : ''}>${label}</a>`
   return doc(
     title,
-    `<header>${brand()}<nav>${link('overview', '/', 'Overview')}${link('users', '/users', 'Users')}${link('staff', '/staff', 'Staff')}${link('audit', '/audit', 'Audit log')}</nav>
+    `<header>${brand()}<nav>${link('overview', '/', 'Overview')}${link('users', '/users', 'Users')}${link('resources', '/resources', 'Resources')}${link('staff', '/staff', 'Staff')}${link('audit', '/audit', 'Audit log')}</nav>
 <div class="who">${e(staffEmail)}<form method="post" action="/sign-out"><button class="link" type="submit">Sign out</button></form></div></header>
 <main>${body}</main>`
   )
@@ -412,7 +465,11 @@ const ACTION_NAMES: Record<string, string> = {
   mfa_enrolled: 'Turned on two-step sign-in',
   view_users: 'Opened the user list',
   search_users: 'Searched users',
-  view_user: 'Opened a user'
+  view_user: 'Opened a user',
+  add_resource: 'Added a resource',
+  delete_resource: 'Deleted a resource',
+  share_resource: 'Turned on a client link',
+  unshare_resource: 'Turned off a client link'
 }
 
 export function auditPage(staffEmail: string, rows: AuditRow[], now: number): string {
@@ -432,4 +489,104 @@ export function auditPage(staffEmail: string, rows: AuditRow[], now: number): st
         : '<div class="empty">Nothing yet.</div>'
     }</div>`
   )
+}
+
+// ---- resources ----
+
+const kindOf = (r: Resource) =>
+  r.type.startsWith('video/') ? 'video' : r.type.startsWith('image/') ? 'image' : 'file'
+
+function media(r: Resource, src: string, poster: string | null, big = false): string {
+  const kind = kindOf(r)
+  if (kind === 'video') {
+    return `<video controls playsinline preload="${big ? 'auto' : 'metadata'}"${poster ? ` poster="${e(poster)}"` : ''} src="${e(src)}"></video>`
+  }
+  if (kind === 'image') return `<img alt="${e(r.title)}" src="${e(src)}">`
+  const ext = (r.fileName.split('.').pop() ?? 'file').toUpperCase().slice(0, 6)
+  return `<span class="res-file">${e(ext)}</span>`
+}
+
+function size(b: number): string {
+  return b < 1048576 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1048576).toFixed(1)} MB`
+}
+
+export function resourcesPage(args: {
+  staffEmail: string
+  resources: Resource[]
+  publicLink: (slug: string) => string
+  flash?: string
+  error?: string
+  maxUploadMb: number
+}): string {
+  const cards = args.resources
+    .map((r) => {
+      const base = `/resources/${encodeURIComponent(r.id)}`
+      const poster = r.poster ? `${base}/poster` : null
+      const link = r.publicSlug ? args.publicLink(r.publicSlug) : null
+      const share = link
+        ? `<div class="share"><input readonly value="${e(link)}" aria-label="Client link"><button class="btn pink" type="button" data-copy="${e(link)}">Copy link</button></div>
+<div class="res-actions"><a class="btn" href="${e(link)}" target="_blank" rel="noopener noreferrer">Open client page</a><form method="post" action="${base}/share"><input type="hidden" name="on" value="0"><button class="btn quiet" type="submit">Turn off link</button></form></div>`
+        : `<div class="res-actions"><form method="post" action="${base}/share"><input type="hidden" name="on" value="1"><button class="btn" type="submit">Create client link</button></form></div>`
+      return `<article class="res-card"><div class="res-media">${media(r, `${base}/file`, poster)}</div>
+<div class="res-body"><h3>${e(r.title)}</h3>${r.description ? `<p>${e(r.description)}</p>` : ''}
+<div class="res-meta">${e(r.fileName)} · ${size(r.bytes)} · added ${e(r.addedAt.slice(0, 10))}</div>
+<div class="res-actions"><a class="btn pink" href="${base}">Present</a><a class="btn" href="${base}/file?download=1">Download</a>
+<form method="post" action="${base}/delete"><button class="btn quiet" type="submit">Delete</button></form></div>
+${share}</div></article>`
+    })
+    .join('')
+  return shell(
+    'resources',
+    args.staffEmail,
+    'Resources',
+    `<h1>Resources</h1><p class="sub">Videos and files to show clients. Present opens a clean full-screen player; a client link lets anyone with it watch, until you turn it off.</p>
+${args.flash ? `<div class="flash">${e(args.flash)}</div>` : ''}${errorBox(args.error)}
+${cards ? `<div class="res">${cards}</div>` : '<div class="panel"><div class="empty">No resources yet. Add one below.</div></div>'}
+<details class="add"${cards ? '' : ' open'}><summary>Add a resource</summary>
+<form method="post" action="/resources" enctype="multipart/form-data">
+<label>Title<input name="title" required maxlength="120"></label>
+<label>Description<textarea name="description" maxlength="600"></textarea></label>
+<label>File (video, picture or document, up to ${args.maxUploadMb} MB)<input type="file" name="file" required></label>
+<label>Poster picture for a video (optional)<input type="file" name="poster" accept="image/*"></label>
+<div><button class="primary" type="submit">Upload</button></div>
+</form></details>`
+  )
+}
+
+function stage(
+  title: string,
+  r: Resource,
+  src: string,
+  poster: string | null,
+  top: string
+): string {
+  return doc(
+    title,
+    `<div class="stage-wrap"><div class="stage-top">${brandMark()}${top}</div>
+${media(r, src, poster, true)}
+<h1>${e(r.title)}</h1>${r.description ? `<p>${e(r.description)}</p>` : ''}</div>`,
+    'stage'
+  )
+}
+
+function brandMark(): string {
+  return `<span class="brand">${MARK}<div>Octo<span>TEK</span></div></span>`
+}
+
+/** Staff presenting a resource on their own screen: no portal chrome. */
+export function presentPage(r: Resource): string {
+  const base = `/resources/${encodeURIComponent(r.id)}`
+  return stage(
+    r.title,
+    r,
+    `${base}/file`,
+    r.poster ? `${base}/poster` : null,
+    '<a class="btn" href="/resources">Back to resources</a>'
+  )
+}
+
+/** What a client sees when they open a shared link. */
+export function watchPage(r: Resource, slug: string): string {
+  const base = `/watch/${encodeURIComponent(slug)}`
+  return stage(r.title, r, `${base}/file`, r.poster ? `${base}/poster` : null, '')
 }

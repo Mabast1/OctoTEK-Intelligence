@@ -2,8 +2,10 @@ import { readLoginConfig } from './config'
 import { createHandler } from './handler'
 import { createSupabaseArtifactStore, createSupabaseAuth, createSupabaseStore } from './supabase'
 import { createSupabaseAdminStore, createSupabaseMfa } from './admin-supabase'
+import { isR2Bucket, r2ResourceFiles } from './resources'
 
-type Env = Record<string, string | undefined>
+/** Text settings, plus the RESOURCES R2 bucket binding (see wrangler.toml). */
+type Env = Record<string, unknown>
 
 type Handle = ReturnType<typeof createHandler>
 
@@ -11,7 +13,7 @@ let cached: { env: Env; handle: Handle } | undefined
 
 function handlerFor(env: Env) {
   if (!cached || cached.env !== env) {
-    const config = readLoginConfig(env)
+    const config = readLoginConfig(env as Record<string, string | undefined>)
     cached = {
       env,
       handle: createHandler({
@@ -19,7 +21,11 @@ function handlerFor(env: Env) {
         auth: createSupabaseAuth(config),
         store: createSupabaseStore(config),
         artifacts: createSupabaseArtifactStore(config),
-        admin: { mfa: createSupabaseMfa(config), store: createSupabaseAdminStore(config) }
+        admin: {
+          mfa: createSupabaseMfa(config),
+          store: createSupabaseAdminStore(config),
+          resources: isR2Bucket(env.RESOURCES) ? r2ResourceFiles(env.RESOURCES) : undefined
+        }
       })
     }
   }

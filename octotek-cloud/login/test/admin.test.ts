@@ -5,6 +5,7 @@ import { parseClientReport } from '../src/device-report'
 import type { AdminStore, AuditEntry, DeviceReport, MfaProvider } from '../src/admin-supabase'
 import { UpstreamError, type AuthProvider, type SupabaseSession } from '../src/types'
 import { config, memoryArtifacts, memoryStore } from './fakes'
+import { memoryResourceFiles, parseRange, type Resource } from '../src/resources'
 
 const BASE = 'https://login.example.test'
 const STAFF = { id: 'aaaaaaaa-0000-4000-8000-000000000001', email: 'boss@octotek.io' }
@@ -118,12 +119,13 @@ function setup() {
       devices.push(report)
     }
   }
+  const files = memoryResourceFiles()
   const handle = createHandler({
     config,
     auth,
     store: memoryStore(),
     artifacts: memoryArtifacts(),
-    admin: { mfa, store },
+    admin: { mfa, store, resources: files },
     now: () => clock
   })
   const jar = new Map<string, string>()
@@ -161,6 +163,7 @@ function setup() {
     send,
     signInStaff,
     sent,
+    files,
     audits,
     devices,
     jar,
@@ -276,5 +279,65 @@ describe('device reports', () => {
     })
     expect(parseClientReport('v=<script>; os=../../x; label=%E0%A4%A')).toEqual({})
     expect(parseClientReport(null)).toEqual({})
+  })
+})
+
+describe('portal resources', () => {
+  async function withVideo() {
+    const t = setup()
+    const data = new Uint8Array(100).map((_, i) => i)
+    await t.files.put('files/vid1/demo.mp4', data.buffer, 'video/mp4')
+    const entry: Resource = {
+      id: 'vid1',
+      title: 'Demo',
+      description: '',
+      type: 'video/mp4',
+      fileName: 'demo.mp4',
+      file: 'files/vid1/demo.mp4',
+      bytes: 100,
+      poster: null,
+      posterType: null,
+      addedAt: '2026-12-11T00:00:00Z',
+      addedBy: STAFF.email,
+      publicSlug: null
+    }
+    await t.files.saveCatalog([entry], null)
+    return t
+  }
+
+  it('serves files only to signed-in staff, with byte ranges for seeking', async () => {
+    const t = await withVideo()
+    expect((await t.send('/resources/vid1/file')).status).toBe(303)
+    await t.signInStaff()
+    const part = await t.send('/resources/vid1/file', { headers: { range: 'bytes=10-19' } })
+    expect(part.status).toBe(206)
+    expect(part.headers.get('content-range')).toBe('bytes 10-19/100')
+    expect([...new Uint8Array(await part.arrayBuffer())]).toEqual([
+      10, 11, 12, 13, 14, 15, 16, 17, 18, 19
+    ])
+  })
+
+  it('opens a client link only while it is turned on', async () => {
+    const t = await withVideo()
+    await t.signInStaff()
+    await t.send('/resources/vid1/share', { form: { on: '1' } })
+    const slug = (await t.files.catalog()).resources[0].publicSlug
+    expect(slug).toMatch(/^[A-Za-z0-9_-]{16}$/)
+    t.jar.clear()
+    expect((await t.send(`/watch/${slug}`)).status).toBe(200)
+    expect((await t.send(`/watch/${slug}/file`)).status).toBe(200)
+    expect((await t.send('/watch/vid1/file')).status).toBe(404)
+    await t.signInStaff()
+    await t.send('/resources/vid1/share', { form: { on: '0' } })
+    t.jar.clear()
+    expect((await t.send(`/watch/${slug}/file`)).status).toBe(404)
+  })
+
+  it('reads Range headers', () => {
+    expect(parseRange('bytes=0-', 50)).toEqual({ offset: 0, length: 50 })
+    expect(parseRange('bytes=-10', 50)).toEqual({ offset: 40, length: 10 })
+    expect(parseRange('bytes=45-999', 50)).toEqual({ offset: 45, length: 5 })
+    expect(parseRange('bytes=50-', 50)).toBe('invalid')
+    expect(parseRange('items=0-1', 50)).toBeNull()
   })
 })
