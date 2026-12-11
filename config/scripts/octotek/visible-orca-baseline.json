@@ -981,6 +981,7 @@
   "src/preload/browser/extensions/web-store/browser-extension-web-store-main-world.ts": 1,
   "src/preload/browser/extensions/web-store/browser-extension-web-store-wording.ts": 3,
   "src/renderer/src/app-shell/updates/updater-message-copy.ts": 1,
+  "src/renderer/src/branding/visible-text-branding.ts": 1,
   "src/renderer/src/components/activity/development/dev-activity-fixture.ts": 1,
   "src/renderer/src/components/automations/hosts/automation-capability-probe.ts": 2,
   "src/renderer/src/components/bots/discord/bot-discord-copy.ts": 1,
