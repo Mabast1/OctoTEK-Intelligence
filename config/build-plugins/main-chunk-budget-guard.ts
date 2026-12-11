@@ -121,7 +121,7 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   // Carries the shared packed-worker-zodfree bucket, which grew ~15 KB with the GitHub cache writer
   // (#60825: 2.86 s of sync SQLite off main); splitting that bucket per consumer is the real lever.
   'profile-state-writer-worker-entry': 1040 * 1024,
-  // OctoTEK: this and stt-worker carry src/shared/branding/product-brand.ts (~3.4 KB) via shared paths.
+  // OctoTEK: carries src/shared/branding/product-brand.ts (~3.4 KB) through the Codex home paths.
   'codex-project-trust-worker-entry': 1040 * 1024,
   'codex-history-disk-usage-worker-entry': 1024 * 1024,
   'codex-rollout-history-references-worker-entry': 1024 * 1024,
@@ -129,7 +129,8 @@ const SESSION_SCANNER_CLOSURE_BUDGETS: Readonly<
   'github-cache-writer-worker-entry': 1024 * 1024,
   'parcel-watcher-process-entry': 1024 * 1024,
   'wsl-transcript-fs-process-entry': 1024 * 1024,
-  'stt-worker': 1040 * 1024
+  // Own packed-worker-stt bucket (~38 KB closure); keep it off the shared zod-free bucket.
+  'stt-worker': 128 * 1024
 }
 
 const ZOD_ISOLATED_CLOSURE_BUDGETS: Readonly<
