@@ -14,7 +14,8 @@ import type {
   AvatarImageAgent,
   GeneratedAvatarImage
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
-import { avatarPngFromBlob } from './bot-avatar-intake'
+import { generatedAvatarPng } from './octotek-generated-avatar-fit'
+import { avatarCharacterFor } from './octotek-avatar-character'
 import { avatarGenerationApi, setAvatarAgentStatus } from './avatar-generation-capability-store'
 import { rememberGeneratedPicture } from './generated-avatar-descriptions'
 import { subscribeBotPictureEvents, type BotPictureEvent } from './bot-picture-ops'
@@ -156,7 +157,7 @@ export function startAvatarRequest({
     owner:
       owner.kind === 'bot'
         ? { kind: 'bot', ref: { hostId: owner.bot.hostId, id: owner.bot.id }, name: owner.bot.name }
-        : owner,
+        : { kind: 'draft', key: owner.key },
     eligible: true,
     host,
     anchor: owner.kind === 'bot' ? anchorAt(owner.bot) : null
@@ -165,7 +166,8 @@ export function startAvatarRequest({
   notify()
   const startedRemembered = useAppStore.getState().settings?.avatarGenerationAgent
   const startedEpoch = signedOutEpoch
-  void api.generate({ requestId: id, description, agent }).then(
+  const character = avatarCharacterFor(owner)
+  void api.generate({ requestId: id, description, agent, character }).then(
     async (outcome) => {
       if (requests.get(id) !== request) {
         return
@@ -190,7 +192,7 @@ export function startAvatarRequest({
       // A run that worked proves the agent ready, whatever an older probe said.
       setAvatarAgentStatus(outcome.agent, 'ready')
       // The same square crop an upload gets, so what shows is exactly what saves.
-      const png = await avatarPngFromBlob(imageBlob(outcome.image)).catch(() => null)
+      const png = await generatedAvatarPng(imageBlob(outcome.image)).catch(() => null)
       if (requests.get(id) !== request) {
         return
       }

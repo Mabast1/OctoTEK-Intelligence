@@ -1,6 +1,7 @@
 import { nativeChatAskRunBlocks } from '../input/questions/native-chat-ask-row'
 import { isToolCallBlock, type NativeChatBlock } from '../native-chat-types'
 import { describeLatestToolCall, selectActiveToolCall } from './native-chat-tool-activity'
+import { orcaCliDisplayToolInput } from '../../cli/orca-cli-display-command'
 import { nativeChatToolRunIconName, type NativeChatToolIconName } from './native-chat-tool-icon'
 import {
   nativeChatToolRunOutcome,
@@ -53,7 +54,10 @@ export function nativeChatToolRunHeader(
     live,
     callCount,
     fallbackLabel: callCount === 0 ? 'result' : callCount === 1 ? 'countOne' : 'countN',
-    latestCallLabel: latestCall ? describeLatestToolCall(latestCall) : null,
+    // The launcher reads `octotek` where a command runs it, as the command's own row shows it.
+    latestCallLabel: latestCall
+      ? orcaCliDisplayToolInput(latestCall.name, describeLatestToolCall(latestCall))
+      : null,
     // Whole-run category; completion state belongs to the trailing mark.
     iconName: nativeChatToolRunIconName(work.filter(isToolCallBlock))
   }

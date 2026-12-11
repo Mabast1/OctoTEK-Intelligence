@@ -6,6 +6,7 @@ import './assets/main.css'
 import { StrictMode, useEffect } from 'react'
 import { DashboardPopoutRoot } from './components/dashboard-popout/DashboardPopoutRoot'
 import { RecoverableRenderErrorBoundary } from './components/error-boundaries/RecoverableRenderErrorBoundary'
+import { installVisibleTextBranding } from './branding/visible-text-branding'
 import { installRendererCrashDiagnostics } from './diagnostics/crash-reporting/crash-diagnostics'
 import { recordRendererCrashBreadcrumb } from './diagnostics/crash-reporting/crash-breadcrumb-recorder'
 import { applyStartupAppTheme, useAppThemePaint } from './app-shell/appearance/use-app-theme-paint'
@@ -28,6 +29,7 @@ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 // Each popout has a separate React root/DOM/JS context; run full renderer bootstrap despite sharing preload/window.api.
 recordRendererCrashBreadcrumb('popout_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics('dashboard-popout')
+import.meta.hot?.dispose(installVisibleTextBranding())
 setReactCommitCascadeRendererSurface('dashboard-popout')
 
 function applyPopoutFonts(settings: GlobalSettings | null): void {

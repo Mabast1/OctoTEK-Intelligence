@@ -50,3 +50,29 @@ export class SyncPoll {
     }
   }
 }
+
+/**
+ * A safety net against any sync loop: at most `limit` trips to the account in `windowMs`. A loop
+ * once used up the login service's daily requests within hours; this caps one computer at a few
+ * an hour more than normal use needs.
+ */
+export class SyncBudget {
+  private times: number[] = []
+
+  constructor(
+    private readonly now: () => number,
+    private readonly limit = 20,
+    private readonly windowMs = 10 * 60_000
+  ) {}
+
+  /** Counts a trip; false once the window's budget is spent. */
+  take(): boolean {
+    const now = this.now()
+    this.times = this.times.filter((at) => now - at < this.windowMs)
+    if (this.times.length >= this.limit) {
+      return false
+    }
+    this.times.push(now)
+    return true
+  }
+}

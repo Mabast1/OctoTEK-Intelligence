@@ -4,7 +4,7 @@ import type {
 } from '../../shared/terminal/runtime/runtime-terminal-contracts'
 import type { CommandHandler } from '../dispatch/dispatch'
 import { formatTerminalClose } from './terminal-format'
-import { reportCliError } from '../output/cli-error'
+import { reportCliError } from '../output/cli-message-branding'
 import { printResult } from '../output/command-result-output'
 import { RuntimeClientError } from '../runtime/connection/types'
 import { getRequiredWorktreeSelector } from '../workspace-selection/workspace-selector'

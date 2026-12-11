@@ -20,9 +20,23 @@ describe('agent-facing OctoTEK branding', () => {
     expect(brandAgentText('Set ORCA_HOME for the bot')).toBe('Set ORCA_HOME for the bot')
   })
 
+  it('rewrites Orca in prose agents read but keeps placeholders, labels and the screen reader', async () => {
+    const { brandAgentProse } = await brandedModule()
+    expect(brandAgentProse("The first pass used Orca's Chromium browser.")).toBe(
+      "The first pass used OctoTEK's Chromium browser."
+    )
+    expect(
+      brandAgentProse(
+        '[Orca: note] GNOME Orca, `orca status`, ORCA open, ORCA_CLI_COMMAND, OrcaEvents'
+      )
+    ).toBe('[Orca: note] GNOME Orca, `orca status`, ORCA open, ORCA_CLI_COMMAND, OrcaEvents')
+  })
+
   it('tells agents to call the app OctoTEK', async () => {
     const { AGENT_PRODUCT_NAME_RULE } = await brandedModule()
-    expect(AGENT_PRODUCT_NAME_RULE).toContain('always call it OctoTEK, never Orca')
+    expect(AGENT_PRODUCT_NAME_RULE).toContain(
+      'always call the app, its browser, terminals, CLI and settings OctoTEK, never Orca'
+    )
     expect(AGENT_PRODUCT_NAME_RULE).toContain('the OctoTEK CLI skill')
   })
 

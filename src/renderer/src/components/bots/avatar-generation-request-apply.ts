@@ -9,6 +9,7 @@ import type { BotPictureRevision } from '../../../../shared/bot-avatar'
 import type { Bot } from '../../../../shared/bot-types'
 import { BOTS_AVATAR_REVISION_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import type {
+  AvatarCharacter,
   AvatarGenerationFailure,
   AvatarImageAgent
 } from '../../../../shared/avatar-generation/avatar-generation-contract'
@@ -31,7 +32,9 @@ export type AvatarRequestHost = {
 
 /** Who a picture is for, as a run starts: a bot not yet made (`key` names its picture choices in the
  *  ledger), or a bot that exists. */
-export type AvatarRequestOwner = { kind: 'draft'; key: string } | { kind: 'bot'; bot: Bot }
+export type AvatarRequestOwner =
+  | { kind: 'draft'; key: string; character?: AvatarCharacter }
+  | { kind: 'bot'; bot: Bot }
 
 export type Owner =
   | { kind: 'draft'; key: string }

@@ -9,6 +9,7 @@ import {
   resolveNativeChatVisualsSkillLocation,
   type NativeChatVisualsSkillLocation
 } from './native-chat-visuals-skill-location'
+import { brandAgentProse } from '../../../shared/branding/product-brand'
 
 /** Keep the per-chat path in the child environment rather than generated skill text. */
 export const NATIVE_CHAT_SCRATCH_DIR_ENV = 'ORCA_CHAT_SCRATCH_DIR'
@@ -102,7 +103,9 @@ export function nativeChatVisualsSection(
   return [
     '## Inline visuals',
     '',
-    `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`,
+    brandAgentProse(
+      `Orca can show a chart, diagram, table, report or mockup inline in this chat as an HTML page. When a visual would help, read ${file} first and follow it.`
+    ),
     ...(scratchFolder ? [nativeChatVisualsScratchNote(scratchFolder)] : [])
   ].join('\n')
 }

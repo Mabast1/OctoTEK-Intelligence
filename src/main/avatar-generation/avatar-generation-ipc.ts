@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { lazyZodSchema } from '../../shared/schema/lazy-zod-schema'
 import {
   AVATAR_IMAGE_AGENTS,
+  MAX_AVATAR_CHARACTER_FIELD_CHARS,
   MAX_AVATAR_DESCRIPTION_CHARS,
   type AvatarGenerationCapability,
   type AvatarGenerationResult
@@ -21,12 +22,19 @@ import {
 } from './avatar-generation-capability'
 import { abortWhenOwnerDocumentEnds } from './avatar-run-owner-lifetime'
 import { runAvatarImageAgent } from './avatar-image-agent-run'
+import { OCTOTEK_AVATAR_STYLE_REFERENCE } from './octotek-avatar-style-reference'
 
 const GenerateArgs = lazyZodSchema(() =>
   z.object({
     requestId: z.string().min(1).max(128),
     description: z.string().trim().min(1).max(MAX_AVATAR_DESCRIPTION_CHARS),
-    agent: z.enum(AVATAR_IMAGE_AGENTS)
+    agent: z.enum(AVATAR_IMAGE_AGENTS),
+    character: z
+      .object({
+        name: z.string().max(MAX_AVATAR_CHARACTER_FIELD_CHARS).optional(),
+        role: z.string().max(MAX_AVATAR_CHARACTER_FIELD_CHARS).optional()
+      })
+      .optional()
   })
 )
 const CancelArgs = lazyZodSchema(() => z.object({ requestId: z.string().min(1).max(128) }))
@@ -95,7 +103,7 @@ export function registerAvatarGenerationHandlers(
   ipc.handle(
     'avatarGeneration:generate',
     async (event, raw: unknown): Promise<AvatarGenerationResult> => {
-      const { requestId, description, agent } = GenerateArgs.parse(raw)
+      const { requestId, description, agent, character } = GenerateArgs.parse(raw)
       // Registered before any await, so a cancel during the probe still lands.
       runs.get(requestId)?.abort()
       const controller = new AbortController()
@@ -125,12 +133,12 @@ export function registerAvatarGenerationHandlers(
         if (env === null) {
           return { ok: false, error: 'failed', agent }
         }
-        const prompt = avatarGenerationPrompt(description)
         const outcome = await runAvatarImageAgent({
           agent,
-          prompt,
+          prompt: (hasReference) => avatarGenerationPrompt(description, character, hasReference),
           env,
-          signal: controller.signal
+          signal: controller.signal,
+          referenceImage: OCTOTEK_AVATAR_STYLE_REFERENCE
         })
         if (controller.signal.aborted) {
           return { ok: false, error: 'canceled', agent }

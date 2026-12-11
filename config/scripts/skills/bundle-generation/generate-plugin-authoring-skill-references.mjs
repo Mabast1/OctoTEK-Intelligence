@@ -3,6 +3,7 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
+import { brandAgentDoc } from '../../octotek/brand-agent-docs.mjs'
 import { readTypingsModule } from '../../plugin-authoring/generated-contracts/plugin-authoring-typings-outline.mjs'
 import {
   loadRepoTypeScriptModules,
@@ -455,7 +456,8 @@ export async function buildPluginAuthoringReferences(repoRoot = REPO_ROOT) {
   }
   return Object.entries(files).map(([name, content]) => ({
     path: path.join(repoRoot, ...REFERENCE_DIR, name),
-    content
+    // OctoTEK: agents read these references, so they name the app OctoTEK.
+    content: brandAgentDoc(content)
   }))
 }
 

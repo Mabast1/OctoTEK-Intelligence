@@ -73,6 +73,7 @@ import {
 import type { NewBotDialogProps } from './new-bot-dialog-types'
 import { useShareOrigin } from './sharing/NewBotFromShareParts'
 import { octotekMascotName } from '../../../../shared/branding/octotek-mascots'
+import { newColleagueCharacter, type AvatarCharacter } from './octotek-avatar-character'
 
 export function NewBotDialog({
   open,
@@ -133,7 +134,8 @@ export function NewBotDialog({
   const [submitted, setSubmitted] = useState(false)
   const trimmedName = shownName.trim()
   const createdBot = useRef(false)
-  const { intake, face } = useNewBotDialogPicture(picture, creating)
+  const brief = (): AvatarCharacter => newColleagueCharacter(trimmedName, shown.purpose)
+  const { intake, face } = useNewBotDialogPicture(picture, creating, brief)
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameInvalid = submitted && !trimmedName

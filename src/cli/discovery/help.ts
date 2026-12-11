@@ -1,3 +1,4 @@
+import { brandAgentProse } from '../../shared/branding/product-brand'
 import { resolveInvokedCliCommand } from '../orchestration/recovery/runtime-compatibility'
 import type { CommandSpec } from './command-spec'
 import {
@@ -17,7 +18,8 @@ const ROOT_HELP_TEXT = [ROOT_HELP_TEXT_PRIMARY, ROOT_HELP_TEXT_SECONDARY].join('
 const CLI_COMMAND_WORD = /(^|[\s`(])orca(?=\s|$)/gm
 
 export function printHelp(specs: CommandSpec[], commandPath: string[] = []): void {
-  console.log(formatHelp(specs, commandPath))
+  // OctoTEK: agents read help and repeat its wording, so it names the app OctoTEK.
+  console.log(brandAgentProse(formatHelp(specs, commandPath)))
 }
 
 function formatHelp(specs: CommandSpec[], commandPath: string[]): string {

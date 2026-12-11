@@ -1,10 +1,16 @@
 import type { OrchestrationCliCommand } from './orchestration-cli-command'
 import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
-import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
+import {
+  ORCA_DISPATCH_PROMPT_LEAD_LINE,
+  ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX
+} from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
-import { AGENT_PRODUCT_NAME_RULE } from '../../../../../shared/branding/product-brand'
+import {
+  AGENT_PRODUCT_NAME_RULE,
+  brandAgentProse
+} from '../../../../../shared/branding/product-brand'
 
 export type PreambleParams = {
   taskId: string
@@ -129,6 +135,7 @@ The coordinator cannot see this ${surface}. Reach it with the \`${cli} orchestra
 below: ask, report a blocker, and finish with one worker_done; it needs no progress mail unless
 the task asks. An unthreaded status to your own coordinator is recorded passively and does not wake it when sent without --item.
 Use task-update --note for progress. ${AGENT_MAIL_ANSWER_RULE}
+If your work is waiting on CI or a review, send worker_done now and say what is still pending.
 ${windowsSandboxLine(cli, params.runsOnNativeWindows, params.runsInAntigravity)}Do only this task, yourself: no subagents or helper workers unless the task asks.
 Terminals you open with \`${cli} terminal create\` or \`split\` close with this worker; add --keep-open to one the user keeps.
 
@@ -166,10 +173,20 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  return `${brandDispatchInstructions(`${header}${drift}${subDispatch}`)}
 
 === TASK ===
 ${params.taskSpec}`
+}
+
+// OctoTEK: workers repeat this wording, so it names the app OctoTEK. The opening sentence stays as it is
+// because status views find the preamble by it; the task body is the user's own text and is left alone.
+function brandDispatchInstructions(instructions: string): string {
+  if (!instructions.startsWith(ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX)) {
+    return brandAgentProse(instructions)
+  }
+  const rest = instructions.slice(ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX.length)
+  return `${ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX}${brandAgentProse(rest)}`
 }
 
 export type DispatchPreambleSendOptions = Pick<

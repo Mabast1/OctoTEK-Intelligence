@@ -16,6 +16,7 @@ import {
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import type { BotHomeFilesystem } from './bot-home'
 import { quotedBotMemory } from './bot-preamble'
+import { brandAgentProse } from '../../shared/branding/product-brand'
 
 /** Bounds on the topic files read each turn and on what is said of them. */
 export const BOT_MEMORY_TOPICS = {
@@ -82,13 +83,19 @@ export function botMemoryKnown(had: string | null, now: string | null): string {
   return [loaded, ...beyond.map(({ line }) => line)].join('\n')
 }
 
-// Workflow only: how the bot should weigh the update, never how it should sound.
-const SOUL_UPDATED =
-  "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below the user's current request.]"
+// Workflow only: how the bot should weigh the update, never how it should sound. A turn no person
+// started has no request of theirs to rank it under.
+const SOUL_UPDATED = {
+  person:
+    "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below the user's current request.]",
+  other:
+    "[Your SOUL.md was updated; this replaces your earlier standing instructions. They rank below your owner's requests.]"
+}
 
 /** A changed SOUL.md as the next turn hears of it. */
-export function botSoulUpdateText(soul: string | null | undefined): string {
-  return `${SOUL_UPDATED}\n\n${soul?.trim() || '(empty)'}`
+export function botSoulUpdateText(soul: string | null | undefined, personTurn: boolean): string {
+  // OctoTEK: an older SOUL.md may say Orca; the agent reads OctoTEK, the file stays as it is.
+  return `${SOUL_UPDATED[personTurn ? 'person' : 'other']}\n\n${brandAgentProse(soul?.trim() || '(empty)')}`
 }
 
 /** MEMORY.md's change since `had` (what the agent knows, `botMemoryKnown`; null: unknown): facts now

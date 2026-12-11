@@ -25,6 +25,10 @@ export type AvatarGenerationResult =
   | { ok: false; error: AvatarGenerationFailure; agent?: AvatarImageAgent }
 
 export const MAX_AVATAR_DESCRIPTION_CHARS = 500
+export const MAX_AVATAR_CHARACTER_FIELD_CHARS = 120
+
+/** OctoTEK: who the picture is for, filling the octopus prompt's character brief. */
+export type AvatarCharacter = { name?: string; role?: string }
 
 export type AvatarGenerationApi = {
   capability: () => Promise<AvatarGenerationCapability>
@@ -32,6 +36,7 @@ export type AvatarGenerationApi = {
     requestId: string
     description: string
     agent: AvatarImageAgent
+    character?: AvatarCharacter
   }) => Promise<AvatarGenerationResult>
   cancel: (args: { requestId: string }) => Promise<void>
 }
