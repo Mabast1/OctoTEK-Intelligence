@@ -8,6 +8,7 @@ import { probeRepoUpstream } from '../../github/client/fetch/repo-slug-upstream'
 import { GhExecutableAbsenceBatch } from '../../git/command-runner/hosted-cli/gh-executable-absence-batch'
 import type { RuntimeStore } from '../construction/runtime-store-contract'
 import { isWslMoveRepoBlocked } from '../../persistence/moving-wsl-projects/orchestration/wsl-move-background-backoff'
+import { upgradeGitHubAvatarsToRepoFileIcons } from '../../repository-icons/repo-icon-github-avatar-upgrade'
 import { blockedWslDistroForPath, wslDistroForPath } from '../../wsl/filesystem/wsl-unc-access-gate'
 
 type MetadataJob = {
@@ -39,7 +40,11 @@ export class RuntimeRepositoryForkBackfill {
       return
     }
     this.started = true
-    void this.run()
+    // Local favicon/logo files first, so the GitHub avatar stays the last fallback.
+    void upgradeGitHubAvatarsToRepoFileIcons(this.getStore())
+      .then((changed) => changed && this.notifyChanged())
+      .catch(() => {})
+      .finally(() => void this.run())
   }
 
   run(): Promise<void> {
