@@ -32,6 +32,20 @@ describe('agent-facing OctoTEK branding', () => {
     ).toBe('[Orca: note] GNOME Orca, `orca status`, ORCA open, ORCA_CLI_COMMAND, OrcaEvents')
   })
 
+  it("points people at OctoTEK's site, never upstream's", async () => {
+    const { PRODUCT_SITE, brandProductCopy } = await brandedModule()
+    expect(PRODUCT_SITE).toEqual({
+      homePage: 'https://www.octotek.io',
+      privacyPolicy: 'https://www.octotek.io/privacy',
+      domain: 'octotek.io'
+    })
+    expect(brandProductCopy('https://app.orca.dev/skills/share/…', { english: true })).toBe(
+      'https://…/skills/share/…'
+    )
+    const { GOOGLE_PERSONAL_APP_LINKS } = await import('../google/google-console-setup')
+    expect(JSON.stringify(GOOGLE_PERSONAL_APP_LINKS)).not.toMatch(/orca\.dev/)
+  })
+
   it('tells agents to call the app OctoTEK', async () => {
     const { AGENT_PRODUCT_NAME_RULE } = await brandedModule()
     expect(AGENT_PRODUCT_NAME_RULE).toContain(

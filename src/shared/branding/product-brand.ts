@@ -12,6 +12,9 @@ const UPSTREAM_NAME = /\bOrca\b/g
 // All-caps wordmarks such as the start screen title keep OctoTEK's own casing; ORCA_* env names stay intact.
 const UPSTREAM_WORDMARK = /\bORCA\b/g
 
+// Share-link placeholders show upstream's app origin; the link format stays readable without it.
+const UPSTREAM_SHARE_ORIGIN = /https:\/\/app\.(?:on)?orca\.dev\//g
+
 // Upstream "bots" are shown as colleagues; {{bot}}-style placeholders stay intact.
 // No lookbehind: the phone page must parse on iOS 15. A match after {{ is left as it is.
 const BOT_WORD = /(\{\{)?\b([Bb])ot(s?)\b(?!\}\})/g
@@ -39,7 +42,8 @@ export function brandProductCopy(text: string, context: BrandCopyContext): strin
   if (!BRANDING_ENABLED) {
     return text
   }
-  const renamed = text.includes('Orca') ? text.replace(UPSTREAM_NAME, PRODUCT_NAME) : text
+  const sited = text.includes('orca.dev') ? text.replace(UPSTREAM_SHARE_ORIGIN, 'https://…/') : text
+  const renamed = sited.includes('Orca') ? sited.replace(UPSTREAM_NAME, PRODUCT_NAME) : sited
   const branded = renamed.includes('ORCA')
     ? renamed.replace(UPSTREAM_WORDMARK, PRODUCT_NAME)
     : renamed
@@ -130,6 +134,14 @@ export const RELEASE_REPOSITORY_URL = `https://github.com/${RELEASE_REPOSITORY}`
 export const PRODUCT_REPOSITORY_LABEL = `github.com/${RELEASE_REPOSITORY}`
 /** OctoTEK's website, linked from the Help menu; the link stays hidden while this is empty. */
 export const PRODUCT_WEBSITE_URL: string = ''
+/** OctoTEK's own site, used where upstream filled in onorca.dev (e.g. a personal Google app's Branding page). */
+export const PRODUCT_SITE = BRANDING_ENABLED
+  ? {
+      homePage: 'https://www.octotek.io',
+      privacyPolicy: 'https://www.octotek.io/privacy',
+      domain: 'octotek.io'
+    }
+  : null
 /** Past and planned names of the release repo; GitHub's rename redirect lands on any of them. */
 export const RELEASE_REPOSITORY_NAMES: readonly string[] = [
   'Mabast1/orca',
