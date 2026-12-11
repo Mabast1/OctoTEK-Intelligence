@@ -5,7 +5,8 @@
 export const OCTOPUS_SIZE_SHARE = 0.8125
 /** A tall or wide octopus still keeps a small margin on every side. */
 const MAX_EXTENT_SHARE = 0.96
-const SOLID_ALPHA = 16
+// Image tools leave a faint haze of near-clear specks around the character; anything this clear goes.
+const SOLID_ALPHA = 24
 // Color distance (0..441) under which a pixel counts as the flat background, and the soft edge past it.
 const BACKGROUND_TOLERANCE = 28
 const EDGE_SOFTNESS = 28
@@ -97,6 +98,15 @@ export function clearFlatBackground(data: Uint8ClampedArray, size: number): bool
     }
   }
   return true
+}
+
+/** Clears the near-clear haze so no specks show and the bounds hug the character itself. */
+export function clearFaintHaze(data: Uint8ClampedArray): void {
+  for (let index = 3; index < data.length; index += 4) {
+    if (data[index] <= SOLID_ALPHA) {
+      data[index] = 0
+    }
+  }
 }
 
 /** Whether the corners are see-through, as in a picture with real transparency. */

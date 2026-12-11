@@ -3,6 +3,7 @@
 import { BOT_AVATAR_SIZE } from '../../../../shared/bot-avatar'
 import { avatarPngFromBlob } from './bot-avatar-intake'
 import {
+  clearFaintHaze,
   clearFlatBackground,
   hasTransparentCorners,
   octopusPlacement,
@@ -51,6 +52,7 @@ export async function fitGeneratedOctopus(image: Blob): Promise<Blob> {
       // A busy background the prompt did not keep out: nothing to measure the octopus by.
       return image
     }
+    clearFaintHaze(pixels.data)
     const bounds = solidBounds(pixels.data, BOT_AVATAR_SIZE)
     if (!bounds) {
       return image
