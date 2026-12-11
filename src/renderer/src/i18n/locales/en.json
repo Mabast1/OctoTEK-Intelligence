@@ -3088,7 +3088,8 @@
       "body": "Orca is still running in the system tray"
     },
     "activityWaiting": "Orca - activity waiting",
-    "activityWaitingSuffix": "activity waiting"
+    "activityWaitingSuffix": "activity waiting",
+    "productName": "Orca"
   },
   "worktreeJumpPalette": {
     "goToWebsite": "Go to {{value0}}",

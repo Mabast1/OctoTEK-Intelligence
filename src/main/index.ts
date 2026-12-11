@@ -1,4 +1,5 @@
 import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
+import { installNativeDialogBranding } from './branding/native-dialog-branding'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -80,6 +81,7 @@ installFatalSignalListenerGuard()
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
+installNativeDialogBranding()
 
 async function openMainWindow(options: MainWindowOpenOptions = {}): Promise<BrowserWindow> {
   return await openMainWindowController(options)

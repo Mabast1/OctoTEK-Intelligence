@@ -17,7 +17,7 @@ import {
 } from './hosts/execution-host-flag'
 import { fetchSshTargetSummaries, listSshTargets } from './hosts/host-selector-alternatives'
 import { describeRemoteServerSelection } from './hosts/remote-server-selection'
-import { reportCliError } from './output/cli-error'
+import { reportCliError } from './output/cli-message-branding'
 import { RuntimeClientError } from './runtime/connection/types'
 import { cliErrorExitCode } from './output/cli-exit-code'
 import { printHelp } from './discovery/help'

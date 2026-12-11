@@ -13,7 +13,11 @@ import { botBackgroundCompletionStartsTurn } from './bot-background-completion-w
 import { teamSharingOn } from './team-share/team-sharing-switch'
 import { ORCA_CLI_SHELL_LAUNCHER } from '../../shared/cli/orca-cli-display-command'
 import { windowsSandboxCliEscalationRule } from '../../shared/cli/windows-sandbox-cli-escalation'
-import { AGENT_PRODUCT_NAME_RULE, brandAgentText } from '../../shared/branding/product-brand'
+import {
+  AGENT_PRODUCT_NAME_RULE,
+  brandAgentProse,
+  brandAgentText
+} from '../../shared/branding/product-brand'
 
 // Windows shells don't expand the launcher's form.
 export const BOT_ORCA_CLI = process.platform === 'win32' ? 'orca' : ORCA_CLI_SHELL_LAUNCHER
@@ -143,10 +147,12 @@ const FIRST_RUN_RULES = [
 ]
 
 /** What a new bot's Chat turn carries while first run lasts. */
-export const BOT_FIRST_RUN_RULES = [
-  "[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]",
-  `## First run\n\n${FIRST_RUN_RULES.join('\n')}`
-].join('\n\n')
+export const BOT_FIRST_RUN_RULES = brandAgentProse(
+  [
+    "[Orca: you are in your first run until your owner's first message here is handled. These rules are for this turn; once first run ends Orca stops sending them, and they no longer apply.]",
+    `## First run\n\n${FIRST_RUN_RULES.join('\n')}`
+  ].join('\n\n')
+)
 
 /** Keeps the first `cap` lines and says how many were left out. */
 export function capBotMemoryIndex(text: string, cap = BOT_MEMORY_INDEX_LINE_CAP): string {
@@ -196,9 +202,10 @@ export function buildBotPreamble(input: {
       .filter(Boolean)
       .join(' '),
     tools,
-    `## SOUL.md\n\n${input.soul?.trim() || '(empty)'}`,
+    // OctoTEK: older colleagues' SOUL.md and MEMORY.md may say Orca; the agent reads OctoTEK, the files stay as they are.
+    `## SOUL.md\n\n${brandAgentProse(input.soul?.trim() || '(empty)')}`,
     botNameLine(input.name),
-    `## MEMORY.md\n\n${quotedBotMemory(input.memory)}`,
+    `## MEMORY.md\n\n${quotedBotMemory(input.memory === null ? null : brandAgentProse(input.memory))}`,
     rules
   ].join('\n\n')
 }
@@ -215,8 +222,9 @@ export function botRulesSections(agent: BotAgent): BotRulesSections {
   if (cached) {
     return cached
   }
-  const tools = `## Tools\n\n${BOT_TOOLS.join('\n')}`
-  const rules = `## Rules\n\n${botRules(agent, sharing).join('\n')}`
+  // OctoTEK: colleagues repeat this wording to people, so it names the app OctoTEK ([Orca …] labels stay).
+  const tools = brandAgentProse(`## Tools\n\n${BOT_TOOLS.join('\n')}`)
+  const rules = brandAgentProse(`## Rules\n\n${botRules(agent, sharing).join('\n')}`)
   const sections = Object.freeze({ tools, rules, block: `${tools}\n\n${rules}` })
   botRulesByKey.set(key, sections)
   return sections

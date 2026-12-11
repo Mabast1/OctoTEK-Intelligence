@@ -1,10 +1,16 @@
 import type { OrchestrationCliCommand } from './orchestration-cli-command'
 import { AGENT_MAIL_ANSWER_RULE } from '../../../../../shared/orchestration/mailbox/agent-status-rule'
 import type { RuntimeAgentPromptWriteOptions } from '../../../terminal/input/agent-prompt-write-options'
-import { ORCA_DISPATCH_PROMPT_LEAD_LINE } from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
+import {
+  ORCA_DISPATCH_PROMPT_LEAD_LINE,
+  ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX
+} from '../../../../../shared/orchestration/workers/orca-dispatch-status-prompt'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
 import { windowsSandboxCliEscalationRule } from '../../../../../shared/cli/windows-sandbox-cli-escalation'
-import { AGENT_PRODUCT_NAME_RULE } from '../../../../../shared/branding/product-brand'
+import {
+  AGENT_PRODUCT_NAME_RULE,
+  brandAgentProse
+} from '../../../../../shared/branding/product-brand'
 
 export type PreambleParams = {
   taskId: string
@@ -167,10 +173,20 @@ ${postDoneInstructions}`
       : buildSubDispatchSection(cli, params.workerHandle)
     : ''
 
-  return `${header}${drift}${subDispatch}
+  return `${brandDispatchInstructions(`${header}${drift}${subDispatch}`)}
 
 === TASK ===
 ${params.taskSpec}`
+}
+
+// OctoTEK: workers repeat this wording, so it names the app OctoTEK. The opening sentence stays as it is
+// because status views find the preamble by it; the task body is the user's own text and is left alone.
+function brandDispatchInstructions(instructions: string): string {
+  if (!instructions.startsWith(ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX)) {
+    return brandAgentProse(instructions)
+  }
+  const rest = instructions.slice(ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX.length)
+  return `${ORCA_DISPATCH_STATUS_PREAMBLE_PREFIX}${brandAgentProse(rest)}`
 }
 
 export type DispatchPreambleSendOptions = Pick<

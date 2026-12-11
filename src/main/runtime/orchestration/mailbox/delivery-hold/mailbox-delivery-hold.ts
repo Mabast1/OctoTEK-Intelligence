@@ -3,6 +3,7 @@ import type { OrchestrationCliCommand } from '../../workers/launch/orchestration
 import type { AgentSessionUsageLimitContinue } from '../../../../../shared/agent-session/lifecycle/stopping/agent-session-usage-limit-continue-wire'
 import { TERMINAL_TURN_STOP_HOLD_MS } from '../../../terminal/stop/terminal-turn-stops'
 import { formatUsageLimitResetClock } from '../../../../../shared/agent-session/failures/agent-session-usage-limit'
+import { brandAgentProse } from '../../../../../shared/branding/product-brand'
 
 /** Why mail to a worker is not delivered right now, read from the same gates that hold it, so a send
  *  receipt says only what is true at send time. Null means delivery would go ahead. */
@@ -112,7 +113,7 @@ export async function readMailboxDeliveryHold(
   return readers.readTerminalHold(mailbox)
 }
 
-export function describeMailboxDeliveryHold(
+function describeMailboxDeliveryHoldUpstream(
   recipient: string,
   hold: MailboxDeliveryHold,
   receiverCli: OrchestrationCliCommand = 'orca'
@@ -180,7 +181,7 @@ export function isPermanentlyUnreadableHold(
   return hold?.kind === 'unreachable' || hold?.kind === 'not-read'
 }
 
-export function describeUnreadableMailboxRefusal(
+function describeUnreadableMailboxRefusalUpstream(
   recipient: string,
   hold: PermanentlyUnreadableMailboxHold
 ): string {
@@ -209,7 +210,7 @@ const STATIC_IMMEDIATE_HOLD_REASONS = {
   'failed-turn': 'its last turn failed or hit a usage limit'
 } as const
 
-export function describeImmediateDeliveryRefusal(
+function describeImmediateDeliveryRefusalUpstream(
   recipient: string,
   hold: ImmediateDeliveryHold
 ): string {
@@ -301,4 +302,25 @@ function describeFailedTurnHold(recipient: string, limit: UsageLimitHold | undef
     failed: 'automatic continue gave up on this chat'
   }[limit.state]
   return `Queued. ${recipient} stopped at its usage limit and Orca will not continue it on its own (${why}); delivery waits until a person continues the chat.`
+}
+
+/** OctoTEK: agents quote this note to people, so it names the app OctoTEK. */
+export function describeMailboxDeliveryHold(
+  ...args: Parameters<typeof describeMailboxDeliveryHoldUpstream>
+): string {
+  return brandAgentProse(describeMailboxDeliveryHoldUpstream(...args))
+}
+
+/** OctoTEK: agents quote this note to people, so it names the app OctoTEK. */
+export function describeUnreadableMailboxRefusal(
+  ...args: Parameters<typeof describeUnreadableMailboxRefusalUpstream>
+): string {
+  return brandAgentProse(describeUnreadableMailboxRefusalUpstream(...args))
+}
+
+/** OctoTEK: agents quote this note to people, so it names the app OctoTEK. */
+export function describeImmediateDeliveryRefusal(
+  ...args: Parameters<typeof describeImmediateDeliveryRefusalUpstream>
+): string {
+  return brandAgentProse(describeImmediateDeliveryRefusalUpstream(...args))
 }

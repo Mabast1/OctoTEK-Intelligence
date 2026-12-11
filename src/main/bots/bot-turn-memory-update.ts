@@ -16,6 +16,7 @@ import {
 import { fenceQuotedText } from '../../shared/quoted-text-fence'
 import type { BotHomeFilesystem } from './bot-home'
 import { quotedBotMemory } from './bot-preamble'
+import { brandAgentProse } from '../../shared/branding/product-brand'
 
 /** Bounds on the topic files read each turn and on what is said of them. */
 export const BOT_MEMORY_TOPICS = {
@@ -93,7 +94,8 @@ const SOUL_UPDATED = {
 
 /** A changed SOUL.md as the next turn hears of it. */
 export function botSoulUpdateText(soul: string | null | undefined, personTurn: boolean): string {
-  return `${SOUL_UPDATED[personTurn ? 'person' : 'other']}\n\n${soul?.trim() || '(empty)'}`
+  // OctoTEK: an older SOUL.md may say Orca; the agent reads OctoTEK, the file stays as it is.
+  return `${SOUL_UPDATED[personTurn ? 'person' : 'other']}\n\n${brandAgentProse(soul?.trim() || '(empty)')}`
 }
 
 /** MEMORY.md's change since `had` (what the agent knows, `botMemoryKnown`; null: unknown): facts now

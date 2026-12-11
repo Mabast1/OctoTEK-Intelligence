@@ -4,6 +4,7 @@ import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
+import { brandAgentProse } from '../../../../../shared/branding/product-brand'
 
 // One screenful: enough to show the agent's last words or error banner without flooding the inbox.
 const LAST_OUTPUT_MAX_CHARS = 2_000
@@ -123,7 +124,7 @@ function describeUsageLimitNextStep(
   ]
 }
 
-export function describeStop(stop: WorkerTurnStop, context: StopContext): string {
+function describeStopUpstream(stop: WorkerTurnStop, context: StopContext): string {
   if (stop.requestError) {
     const { text, detail, kind } = stop.requestError
     const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
@@ -324,3 +325,7 @@ function describeNextStep(
     `The Dispatch is still open. Answer it with your Orca CLI's \`orchestration send --to dispatch:${dispatchId} --subject '<topic>' --body '<guidance>'\`, retry it, or stop the worker.`
   ]
 }
+
+// OctoTEK: agents quote this note to people, so it names the app OctoTEK.
+export const describeStop = (...args: Parameters<typeof describeStopUpstream>): string =>
+  brandAgentProse(describeStopUpstream(...args))

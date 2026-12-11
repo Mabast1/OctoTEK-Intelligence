@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OctoTEK: rewrites "Orca" to "OctoTEK" in the Markdown agents read (bundled skills, skill guides, stubs).
+// OctoTEK: rewrites "Orca" to "OctoTEK" in the Markdown agents read (bundled skills, skill guides, stubs, chat visuals).
 // Re-run after merging upstream: `node config/scripts/octotek/brand-agent-docs.mjs --write`, then regenerate
 // the skill bundles. `--check` (used by the visible-Orca audit) fails when any file still needs rewriting.
 // Kept as-is: the `orca` command, ORCA placeholders and ORCA_* names, identifiers such as OrcaEvents,
@@ -7,10 +7,14 @@
 import fs from 'node:fs'
 import path from 'node:path'
 import process from 'node:process'
-import { fileURLToPath } from 'node:url'
 
-const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..', '..')
-export const AGENT_DOC_ROOTS = ['skills', 'skill-guides', 'skill-stubs']
+const repoRoot = path.resolve(import.meta.dirname, '..', '..', '..')
+export const AGENT_DOC_ROOTS = [
+  'skills',
+  'skill-guides',
+  'skill-stubs',
+  'resources/native-chat-visuals'
+]
 
 const UPSTREAM_NAME = /(?<!GNOME )(?<!\[)\bOrca\b/g
 
@@ -25,7 +29,7 @@ export function listAgentDocs(root = repoRoot) {
       const full = path.join(dir, entry.name)
       if (entry.isDirectory()) {
         walk(full)
-      } else if (entry.name.endsWith('.md')) {
+      } else if (entry.name.endsWith('.md') || entry.name === 'plugin.json') {
         files.push(full)
       }
     }
@@ -57,11 +61,13 @@ function main() {
     return
   }
   if (stale.length > 0) {
-    console.error(`These agent docs still say "Orca":\n${stale.join('\n')}\nRun node config/scripts/octotek/brand-agent-docs.mjs --write.`)
+    console.error(
+      `These agent docs still say "Orca":\n${stale.join('\n')}\nRun node config/scripts/octotek/brand-agent-docs.mjs --write.`
+    )
     process.exitCode = 1
   }
 }
 
-if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.argv[1])) {
+if (process.argv[1] && import.meta.filename === path.resolve(process.argv[1])) {
   main()
 }
