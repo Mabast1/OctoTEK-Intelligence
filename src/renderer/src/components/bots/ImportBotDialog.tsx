@@ -43,6 +43,7 @@ import { LOCAL_EXECUTION_HOST_ID } from '../../../../shared/execution-host/execu
 import { useBotAgentSetup } from './use-bot-agent-setup'
 import { useNewBotHostLooks, useNewBotPicture } from './use-new-bot-picture'
 import { followedByPicture, useNewBotDialogPicture } from './use-new-bot-generate-face'
+import { newColleagueCharacter } from './octotek-avatar-character'
 
 export type ImportPick = { source: BotImportSource; bot: BotImportCandidate }
 
@@ -75,7 +76,10 @@ export function ImportBotDialog({
   const createInFlight = useRef(false)
   // Kept by the dialog, not its picture button, so a run outlives the popover; only dismissing the dialog
   // ends it.
-  const { intake, face } = useNewBotDialogPicture(picture, creating)
+  // Read when Generate starts, after `name` below is set.
+  const { intake, face } = useNewBotDialogPicture(picture, creating, () =>
+    newColleagueCharacter(name, null)
+  )
 
   const picks =
     read.status === 'ready'

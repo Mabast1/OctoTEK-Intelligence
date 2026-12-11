@@ -30197,7 +30197,7 @@
         "drop": "Drop to use"
       },
       "generate": {
-        "placeholder": "Describe a look…",
+        "placeholder": "Describe your octopus…",
         "describe": "Picture description",
         "button": "Generate",
         "generating": "Generating…",

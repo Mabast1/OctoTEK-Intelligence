@@ -196,7 +196,7 @@ function DescriptionField({
       })
     : allSignedOut
       ? t('bots.avatar.generate.signInToGenerate', 'Sign in to generate…')
-      : t('bots.avatar.generate.placeholder', 'Describe a look…')
+      : t('bots.avatar.generate.placeholder', 'Describe your octopus…')
   return (
     <div
       className={cn(
