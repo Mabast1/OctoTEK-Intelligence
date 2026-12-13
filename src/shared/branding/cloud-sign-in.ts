@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-brand'
 /**
  * OctoTEK runs its own login service (octotek-cloud/login) instead of Orca Cloud.
  * Set this to the service's https address once it is deployed, e.g. 'https://login.example.com'.
@@ -24,4 +25,4 @@ export const OCTOTEK_LOGIN_ACTIVE = OCTOTEK_LOGIN_URL !== '' && !UNDER_TEST
 export const CLOUD_SIGN_IN_ENABLED = OCTOTEK_LOGIN_URL !== '' || UNDER_TEST
 
 /** Shown where upstream would say sign-in is not configured. */
-export const CLOUD_SIGN_IN_DISABLED_MESSAGE = 'Sign-in is not available in OctoTEK yet.'
+export const CLOUD_SIGN_IN_DISABLED_MESSAGE = `Sign-in is not available in ${PRODUCT_NAME} yet.`

@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 import type { OAuthProvider } from './config'
 import { createHash } from 'node:crypto'
 
@@ -31,7 +32,7 @@ body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; alig
 .brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
 .mark { width: 48px; height: 48px; border-radius: 13px; background: #1B171F; display: grid; place-items: center;
   box-shadow: 0 0 0 1px rgba(255, 255, 255, 0.06), 0 10px 30px rgba(242, 78, 110, 0.25); }
-.mark svg { width: 26px; height: 33px; }
+.mark svg { width: 27px; height: 28px; }
 .wordmark { font-size: 22px; font-weight: 700; letter-spacing: -0.02em; }
 .wordmark span { color: var(--pink); }
 .card { width: min(420px, 100%); background: var(--card); border: 1px solid var(--line); border-radius: 20px;
@@ -103,13 +104,13 @@ function page(title: string, body: string): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><title>${escapeHtml(title)}</title>
-<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 600"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`)}">
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 770 811"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`)}">
 <style>${STYLE}</style></head>
 <body>
-<div class="brand"><div class="mark"><svg viewBox="0 0 470 600" aria-hidden="true"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg></div>
+<div class="brand"><div class="mark"><svg viewBox="0 0 770 811" aria-hidden="true"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg></div>
 <div class="wordmark">Octo<span>TEK</span></div></div>
 <main class="card">${body}</main>
-<footer>${LOCK}Secure sign-in for the OctoTEK desktop app</footer>
+<footer>${LOCK}Secure sign-in for the ${PRODUCT_NAME} desktop app</footer>
 </body></html>`
 }
 
@@ -141,9 +142,9 @@ export function emailPage(args: {
         .join('')}`
     : ''
   return page(
-    'Sign in to OctoTEK',
+    `Sign in to ${PRODUCT_NAME}`,
     `<div class="icon">${SPARK}</div>
-<h1>Sign in to OctoTEK</h1>
+<h1>Sign in to ${PRODUCT_NAME}</h1>
 <p>Your theme, layout and preferences follow you to every computer you sign in on.</p>
 ${args.error ? `<div class="error">${escapeHtml(args.error)}</div>` : ''}
 <form method="post" action="/v1/desktop/auth/email">
@@ -153,7 +154,7 @@ ${args.error ? `<div class="error">${escapeHtml(args.error)}</div>` : ''}
 <button class="primary" type="submit">Email me a sign-in link</button>
 </form>
 ${providers}
-<a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to OctoTEK</a>`
+<a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to ${PRODUCT_NAME}</a>`
   )
 }
 
@@ -233,8 +234,8 @@ ${args.error ? `<div class="error">${escapeHtml(args.error)}</div>` : ''}
 <input class="code-fallback" name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" aria-label="Sign-in code" placeholder="${'0'.repeat(CODE_LENGTH)}">
 <button class="primary" type="submit">Sign in</button>
 </form>
-<p class="hint">Or open the email on this computer and click <strong>Sign in to OctoTEK</strong>.</p>
-<a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to OctoTEK</a>
+<p class="hint">Or open the email on this computer and click <strong>Sign in to ${PRODUCT_NAME}</strong>.</p>
+<a class="cancel" href="/v1/desktop/auth/cancel?request=${id}">Cancel and return to ${PRODUCT_NAME}</a>
 <script>${CODE_SCRIPT}</script>`
   )
 }

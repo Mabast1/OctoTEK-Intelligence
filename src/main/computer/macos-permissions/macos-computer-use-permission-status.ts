@@ -1,3 +1,4 @@
+import { COMPUTER_USE_HELPER_NAME } from '../../../shared/branding/product-brand'
 import { runProcess } from '@orca/process-host'
 import type {
   ComputerUsePermissionId,
@@ -44,7 +45,7 @@ async function getComputerUsePermissionStatusAsync(
   const unavailableReason = resolveComputerUseHelperUnavailableReason()
   if (!helperAppPath || !executablePath || unavailableReason) {
     return createUnavailablePermissionStatus(
-      unavailableReason ?? 'OctoTEK Computer Use.app was not found',
+      unavailableReason ?? `${COMPUTER_USE_HELPER_NAME} helper app was not found`,
       helperAppPath
     )
   }
@@ -67,7 +68,7 @@ async function getComputerUsePermissionStatusAsync(
 export function resolveComputerUseHelperUnavailableReason(): string | null {
   const helperAppPath = resolveMacOSComputerUseAppPath()
   if (!helperAppPath) {
-    return 'OctoTEK Computer Use.app was not found'
+    return `${COMPUTER_USE_HELPER_NAME} helper app was not found`
   }
   if (!resolveMacOSComputerUseExecutablePath()) {
     return `${helperAppPath}/Contents/MacOS/orca-computer-use-macos was not found`

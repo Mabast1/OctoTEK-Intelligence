@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 // The few pages a browser sees: the end of a connect trip, and the one-time GitHub App setup.
 
 function escape(text: string): string {
@@ -31,7 +32,7 @@ export function messagePage(title: string, text: string): Response {
 export function openAppPage(link: string): Response {
   return page(
     'GitHub is connected',
-    `<p>Go back to OctoTEK to finish.</p><a class="button" href="${escape(link)}">Open OctoTEK</a>`
+    `<p>Go back to ${PRODUCT_NAME} to finish.</p><a class="button" href="${escape(link)}">Open ${PRODUCT_NAME}</a>`
   )
 }
 
@@ -41,8 +42,7 @@ export function appManifest(publicUrl: string): AppManifest {
   return {
     name: 'OctoTEK Bots',
     url: 'https://www.octotek.io',
-    description:
-      'Lets your OctoTEK colleagues answer when you mention them in issues and pull requests.',
+    description: `Lets your ${PRODUCT_NAME} colleagues answer when you mention them in issues and pull requests.`,
     hook_attributes: { url: `${publicUrl}/v1/github/webhook`, active: true },
     redirect_url: `${publicUrl}/v1/github/app/created`,
     callback_urls: [`${publicUrl}/v1/github/callback`],
@@ -82,8 +82,8 @@ export function appManifest(publicUrl: string): AppManifest {
 export function appSetupPage(publicUrl: string, owner: string): Response {
   const manifest = escape(JSON.stringify(appManifest(publicUrl)))
   return page(
-    'Create the OctoTEK GitHub App',
-    `<p>This creates the GitHub App OctoTEK uses for GitHub, under the GitHub account <b>${escape(owner)}</b>. Sign in to GitHub as ${escape(owner)} first.</p>
+    `Create the ${PRODUCT_NAME} GitHub App`,
+    `<p>This creates the GitHub App ${PRODUCT_NAME} uses for GitHub, under the GitHub account <b>${escape(owner)}</b>. Sign in to GitHub as ${escape(owner)} first.</p>
 <form method="post" action="https://github.com/settings/apps/new"><input type="hidden" name="manifest" value="${manifest}"><button type="submit">Create it on GitHub</button></form>`,
     'https://github.com'
   )

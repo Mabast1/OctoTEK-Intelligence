@@ -240,27 +240,10 @@ struct CapturedImage {
     let engine: String
 }
 
-/// Where an observed window is; only an on-screen one can take background pointer or key input.
-enum WindowVisibility {
-    case onScreen
-    case minimized
-    case appHidden
-    case otherSpace
-
-    var reason: String {
-        switch self {
-        case .onScreen: "is on screen"
-        case .minimized: "is minimized"
-        case .appHidden: "belongs to a hidden app"
-        case .otherSpace: "is on another Space"
-        }
-    }
-}
-
 /// A window an agent can observe: on screen, or off screen with an accessibility element it can still read.
 private struct ObservableWindow {
     let candidate: WindowCandidate
-    /// Off-screen windows carry the element found for them; on-screen ones are matched later.
+    /// Set for on-screen windows only when the app's window list was read; buildSnapshot matches the rest later.
     let element: AXUIElement?
     let visibility: WindowVisibility
 }
@@ -484,12 +467,19 @@ final class Provider {
         let offScreen = all.filter { !$0.isOnScreen && $0.layer == 0 }
         var elements: [CGWindowID: AXUIElement] = [:]
         var unreadable = Set<CGWindowID>()
-        if !offScreen.isEmpty {
+        let stageManager = StageManagerWindows.isEnabled
+        var status = AXError.success
+        func mayBeOffStage(_ candidate: WindowCandidate) -> Bool {
+            stageManager && candidate.layer == 0 && StageManagerWindows.mayBeThumbnail(candidate.bounds)
+        }
+        if !offScreen.isEmpty || all.contains(where: mayBeOffStage) {
             var listed: CFTypeRef?
-            let status = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &listed)
+            status = AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &listed)
             for window in (listed as? [AXUIElement]) ?? [] {
                 if let id = windowNumber(window) { elements[id] = window }
             }
+        }
+        if !offScreen.isEmpty {
             let unlisted = offScreen.map(\.windowId).filter { elements[$0] == nil }
             // Why: closed windows the app keeps belong to no Space; without SkyLight, try them all.
             let inSpaces = WindowSpaces.windowsInAnySpace(unlisted) ?? Set(unlisted)
@@ -509,9 +499,20 @@ final class Provider {
             unreadable = inSpaces.subtracting(elements.keys)
         }
         var appHidden: Bool?
+        /// The window at its accessibility frame, since CoreGraphics reports an off-stage window at its strip thumbnail.
+        func offStage(_ candidate: WindowCandidate, _ element: AXUIElement) -> ObservableWindow? {
+            guard mayBeOffStage(candidate), let frame = absoluteFrame(element),
+                  StageManagerWindows.isOffStage(windowServerBounds: candidate.bounds, accessibilityFrame: frame)
+            else { return nil }
+            var window = candidate
+            window.bounds = frame
+            window.isOnScreen = false
+            return ObservableWindow(candidate: window, element: element, visibility: .offStage(inStrip: candidate.isOnScreen))
+        }
         let windows = all.compactMap { candidate -> ObservableWindow? in
             if candidate.isOnScreen {
-                return ObservableWindow(candidate: candidate, element: nil, visibility: .onScreen)
+                let element = elements[candidate.windowId]
+                return element.flatMap { offStage(candidate, $0) } ?? ObservableWindow(candidate: candidate, element: element, visibility: .onScreen)
             }
             guard candidate.layer == 0, let element = elements[candidate.windowId] else { return nil }
             let visibility: WindowVisibility
@@ -519,6 +520,8 @@ final class Provider {
                 visibility = .minimized
             } else {
                 if appHidden == nil { appHidden = boolAttribute(appElement, kAXHiddenAttribute as String) == true }
+                // Why: Stage Manager takes windows past the visible strip off screen, still at their thumbnail's bounds.
+                if appHidden != true, let window = offStage(candidate, element) { return window }
                 visibility = appHidden == true ? .appHidden : .otherSpace
             }
             return ObservableWindow(candidate: candidate, element: element, visibility: visibility)
@@ -1018,7 +1021,7 @@ final class Provider {
             // Why: agents retry failed observations. Only the explicit setup flow
             // should open macOS privacy prompts/settings; runtime calls stay quiet.
             throw ProviderError.accessibilityUntrusted(
-                "Accessibility permission is required for OctoTEK Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to OctoTEK Computer Use, then retry."
+                "Accessibility permission is required for \(ProductBrand.helperName). Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to \(ProductBrand.helperName), then retry."
             )
         }
         let appElement = AXUIElementCreateApplication(app.pid)
@@ -1090,11 +1093,12 @@ final class Provider {
             elements = kept.merging(renderer.records) { _, walked in walked }
             elementOrder = subtree.base.elementOrder.filter { kept[$0] != nil } + indexes.order
         }
-        let screenshot = includeScreenshot ? capture.screenshotPayload(screenshotOptions) : nil
+        // Why: what CoreGraphics captures of an off-stage window is its Stage Manager thumbnail.
+        let screenshot = includeScreenshot && !visibility.isOffStage ? capture.screenshotPayload(screenshotOptions) : nil
         let screenshotStatus: ScreenshotStatus = if screenshot != nil {
             .captured
         } else if includeScreenshot && !canCaptureScreenshot {
-            .failed("Screen Recording permission is required for OctoTEK Computer Use; grant permission or pass --no-screenshot to inspect accessibility state only.")
+            .failed("Screen Recording permission is required for \(ProductBrand.helperName); grant permission or pass --no-screenshot to inspect accessibility state only.")
         } else if includeScreenshot && visibility != .onScreen {
             .failed("the window \(visibility.reason), so it has no pixels to capture; the accessibility tree is still current. Pass --no-screenshot to skip the capture.")
         } else if includeScreenshot {
@@ -1465,7 +1469,7 @@ final class Provider {
         let pasteKeys = try Input.keyEvents("cmd+v")
         if !isForegroundRequest(params) {
             // Why: refuse before the clipboard is replaced, so clipboard history never records text that was not sent.
-            try requireBackgroundInputReachable(snapshot, input: "paste")
+            try requireBackgroundInputReachable(snapshot, input: "paste", isKeyInput: true)
         }
         let insertion = TextInput.Insertion(into: focused, text: text)
         try Input.withPasteboardText(text) {
@@ -2019,10 +2023,10 @@ private func focusedWindow(appElement: AXUIElement, app: AppDescriptor, inventor
         }
         var windows: CFTypeRef?
         if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .apiDisabled {
-            throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need OctoTEK Computer Use toggled off and on again in System Settings.")
+            throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need \(ProductBrand.helperName) toggled off and on again in System Settings.")
         }
     }
-    let offScreen = observable.filter { $0.element != nil }
+    let offScreen = observable.filter { $0.visibility != .onScreen && $0.element != nil }
     if let window = (offScreen.first { $0.visibility != .minimized } ?? offScreen.first)?.element {
         return window
     }
@@ -2293,9 +2297,10 @@ private func isForegroundRequest(_ params: [String: JSONValue]) -> Bool {
     params["restoreWindow"]?.bool == true
 }
 
-/// Refuses, before anything is sent, background pointer or key input the window cannot receive while off screen.
-private func requireBackgroundInputReachable(_ snapshot: Snapshot, input: String) throws {
-    guard snapshot.windowVisibility != .onScreen else { return }
+/// Refuses, before anything is sent, background pointer or key input the window cannot receive where it is.
+private func requireBackgroundInputReachable(_ snapshot: Snapshot, input: String, isKeyInput: Bool = false) throws {
+    let visibility = snapshot.windowVisibility
+    guard !(isKeyInput ? visibility.takesBackgroundKeys : visibility.takesBackgroundPointer) else { return }
     throw ProviderError.coded("background_unavailable", "window \(Int(snapshot.windowId)) of \(snapshot.app.name) \(snapshot.windowVisibility.reason), so background \(input) cannot reach it without bringing it forward; nothing was sent. Use its elements instead (click --element-index, set-value, type-text --element-index). Ask the user before retrying with --restore-window.")
 }
 
@@ -2431,7 +2436,7 @@ private func deliverKeys(_ events: [CGEvent], snapshot: Snapshot, params: [Strin
         }
         return
     }
-    try requireBackgroundInputReachable(snapshot, input: "key input")
+    try requireBackgroundInputReachable(snapshot, input: "key input", isKeyInput: true)
     try withTransportErrors {
         try BackgroundInputTransport.sendKeys(events, to: backgroundTarget(snapshot))
     }
@@ -3675,10 +3680,10 @@ private func jsonNullable<T>(_ value: T?) -> Any {
 private struct WindowCandidate {
     let windowId: CGWindowID
     let layer: Int
-    let bounds: CGRect
+    var bounds: CGRect
     let title: String?
     let alpha: CGFloat
-    let isOnScreen: Bool
+    var isOnScreen: Bool
     let sharingState: Int?
 
     var score: Int {
@@ -3926,7 +3931,7 @@ private enum Input {
                 let cover = if case let .focused(other) = topmost {
                     "pid \(other.ownerPID) window \(other.windowID) covers the click point"
                 } else {
-                    "OctoTEK can't tell which window is at the click point"
+                    "\(ProductBrand.name) can't tell which window is at the click point"
                 }
                 throw ProviderError.coded(
                     "window_not_focused",
@@ -5205,7 +5210,7 @@ private final class DraggableAppTile: NSView, NSDraggingSource {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
 
-        let title = NSTextField(labelWithString: "OctoTEK Computer Use")
+        let title = NSTextField(labelWithString: ProductBrand.helperName)
         title.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
         title.textColor = PermissionPalette.primaryText
         title.translatesAutoresizingMaskIntoConstraints = false
@@ -5735,7 +5740,7 @@ private func becomeSelfResponsible(required: Bool) {
 }
 
 private func runStdio() {
-    fputs("OctoTEK Computer Use provider must be launched by OctoTEK in app-agent mode.\n", stderr)
+    fputs("\(ProductBrand.helperName) provider must be launched by \(ProductBrand.name) in app-agent mode.\n", stderr)
     exit(13)
 }
 

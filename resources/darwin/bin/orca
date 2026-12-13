@@ -39,7 +39,12 @@ if [ -z "$APP_PATH" ]; then
 fi
 
 CONTENTS="$APP_PATH/Contents"
-ELECTRON="$CONTENTS/MacOS/Orca"
+# The main executable follows the product name (CFBundleExecutable); upstream builds name it Orca.
+ELECTRON_NAME="$(/usr/libexec/PlistBuddy -c "Print :CFBundleExecutable" "$CONTENTS/Info.plist" 2>/dev/null || true)"
+ELECTRON="$CONTENTS/MacOS/${ELECTRON_NAME:-Orca}"
+if [ ! -x "$ELECTRON" ]; then
+	ELECTRON="$CONTENTS/MacOS/Orca"
+fi
 CLI="$CONTENTS/Resources/app.asar.unpacked/out/cli/index.js"
 
 export ORCA_NODE_OPTIONS="${NODE_OPTIONS-}"

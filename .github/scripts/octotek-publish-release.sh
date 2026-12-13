@@ -1,8 +1,11 @@
 #!/usr/bin/env bash
-# Publishes the OctoTEK release once one platform's installer is uploaded, so Mac and Windows ship
+# Publishes the release once one platform's installer is uploaded, so Mac and Windows ship
 # independently. Only marks it latest when no newer release is already out.
 # Env: GH_TOKEN, GITHUB_REPOSITORY, VERSION, KEY, UPSTREAM, PLATFORM
 set -euo pipefail
+
+# The product name lives in src/shared/branding/brand.json.
+product="$(node -p "require('./src/shared/branding/brand.json').productName")"
 
 tag="v$VERSION"
 latest_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"
@@ -15,8 +18,8 @@ else
 fi
 
 gh release edit "$tag" --repo "$GITHUB_REPOSITORY" --draft=false "$latest_flag" \
-  --title "OctoTEK $VERSION" \
-  --notes "OctoTEK build of upstream Orca https://github.com/stablyai/orca/commit/$UPSTREAM
+  --title "$product $VERSION" \
+  --notes "$product build of upstream Orca https://github.com/stablyai/orca/commit/$UPSTREAM
 
 Build key: $KEY"
 echo "Published $tag after the $PLATFORM build."

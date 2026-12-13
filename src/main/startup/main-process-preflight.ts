@@ -1,4 +1,5 @@
 import { installElectronNativeServices } from '../host/electron-native-services'
+import { APP_STORAGE_NAME } from '../../shared/branding/product-brand'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
 import { app } from 'electron'
 import os from 'node:os'
@@ -8,17 +9,16 @@ import { runProfileStateRecoveryPreflight } from './profile-startup/profile-stat
 import { argvRequestsServeMode, normalizeServeModeArgv } from './serve-launch/serve-mode-argv'
 import {
   configureDevUserDataPath,
+  configureDisabledChromiumFeatures,
   configureElectronNetworkCompatibility,
   configureOrcaUserDataPathEnv,
-  disableUnsupportedChromiumFeatures,
   enableMainProcessGpuFeatures,
   installDevParentDisconnectQuit,
   installDevParentSignalQuit,
   installDevParentWatchdog,
-  patchPackagedProcessPath,
-  optOutOfHiddenPageWakeUpThrottling
+  patchPackagedProcessPath
 } from './configure-process'
-import { installServeSupervisorDisconnectQuit } from '../updater/serve-update-handoff'
+import * as serveUpdateHandoff from '../updater/serve-update-handoff'
 import {
   installUncaughtExceptionQuitGuard,
   installUnhandledRejectionLogging
@@ -105,7 +105,9 @@ export type MainProcessPreflightOptions = {
 
 export function runMainProcessPreflight(options: MainProcessPreflightOptions): boolean {
   try {
-    return initializeMainProcessPreflight(options)
+    return (
+      !serveUpdateHandoff.exitIfAppImagePostInstall() && initializeMainProcessPreflight(options)
+    )
   } catch (error) {
     console.error('[startup] Preflight failed:', error)
     handleMainProcessPreflightFailure(error)
@@ -216,6 +218,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Electron fixes the Keychain service name before ready; dev userData is already pinned so renaming cannot shift it.
   if (state.devInstanceIdentity && shouldApplyPreReadyAppName(state.devInstanceIdentity)) {
     app.setName(state.devInstanceIdentity.appName)
+  } else if (app.isPackaged && app.getName() !== APP_STORAGE_NAME) {
+    // The bundle carries the product name; the Keychain key and settings folder keep the frozen storage name.
+    app.setName(APP_STORAGE_NAME)
   }
   state.startupDiagnosticsEnabled = isStartupDiagnosticsEnabled()
   if (state.startupDiagnosticsEnabled) {
@@ -285,7 +290,7 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   installDevParentWatchdog(shouldCoupleToDevParent)
   installDevParentSignalQuit(shouldCoupleToDevParent)
   // #16761: install supervisor disconnect after canonical path setup but before any await, which would allow orphaning before listener installation.
-  installServeSupervisorDisconnectQuit(state.isServeMode)
+  serveUpdateHandoff.installServeSupervisorDisconnectQuit(state.isServeMode)
   // Use captured userData for the next-launch press-and-hold record.
   applyMacPressAndHoldDefaultAtStartup(getCanonicalUserDataPath())
   // Late app.getPath may change across restarts; persistence needs canonical userData.
@@ -314,9 +319,8 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     platform: process.platform,
     ...getMainProcessLifecycleIdentity()
   })
-  disableUnsupportedChromiumFeatures()
-  // Keep unconditional because GPU-fallback launches skip feature setup.
-  optOutOfHiddenPageWakeUpThrottling()
+  // GPU fallback launches need the same disabled features.
+  configureDisabledChromiumFeatures()
   configureElectronNetworkCompatibility()
   configureLinuxDevShmUsage()
   maybeApplyGpuFallbackForThisLaunch()

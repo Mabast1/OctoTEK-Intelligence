@@ -22,7 +22,8 @@ const {
 // Must match src/main/daemon/executable-host/macos/macos-terminal-host-name.ts.
 const MAC_TERMINAL_HOST_NAME = 'OctoTEK Agents'
 const MAC_TERMINAL_HOST_EXECUTABLE = 'OctoTEK Agents'
-const MAC_TERMINAL_HOST_DISPLAY_NAME = 'OctoTEK Agents'
+// Frozen file names (running daemons are found by path); the visible name follows brand.json.
+const MAC_TERMINAL_HOST_DISPLAY_NAME = `${require('../../../../src/shared/branding/brand.json').productName} Agents`
 const macTerminalHostSignIgnore = [`/Contents/Helpers/${MAC_TERMINAL_HOST_NAME}\\.app(/|$)`]
 const NODE_PTY_FILES = [
   'package.json',

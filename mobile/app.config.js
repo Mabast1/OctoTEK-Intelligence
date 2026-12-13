@@ -7,10 +7,12 @@ const APS_ENVIRONMENT =
 // OctoTEK: app.json stays upstream's; the name, ids and icons are swapped here so merges stay clean.
 // Ids differ from Orca's so both apps can sit on one phone. Push stays off until OctoTEK has its own
 // Firebase project and push gateway (Orca's google-services.json only matches Orca's package).
+// The product name lives in src/shared/branding/brand.json. Ids and the Expo slug are frozen.
+const { productName: PRODUCT_NAME } = require('../src/shared/branding/brand.json')
 const OCTOTEK_APP_ID = 'io.octotek.mobile'
 const OCTOTEK_ASSETS = './assets/octotek'
 const octotekCopy = (value) =>
-  typeof value === 'string' ? value.replace(/\bOrca\b/g, 'OctoTEK') : value
+  typeof value === 'string' ? value.replace(/\bOrca\b/g, PRODUCT_NAME) : value
 const octotekStrings = (strings) =>
   Object.fromEntries(Object.entries(strings ?? {}).map(([key, value]) => [key, octotekCopy(value)]))
 const octotekPlugin = (plugin) => {
@@ -25,7 +27,7 @@ const octotekBrand = (config) => {
   const { googleServicesFile: _orcaFirebase, ...android } = config.android ?? {}
   return {
     ...config,
-    name: 'OctoTEK',
+    name: PRODUCT_NAME,
     slug: 'octotek-mobile',
     icon: `${OCTOTEK_ASSETS}/icon.png`,
     splash: { ...config.splash, image: `${OCTOTEK_ASSETS}/splash-icon.png` },

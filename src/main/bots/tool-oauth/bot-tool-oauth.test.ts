@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
 import { createHash } from 'node:crypto'
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http'
 import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
@@ -223,7 +224,7 @@ describe('Orca signing in to a bot’s app', () => {
     const attempt = await beginBotToolSignIn(key, { redirectUri: REDIRECT })
 
     expect(app.hitsTo('/register')[0]!.body).toMatchObject({
-      client_name: 'OctoTEK',
+      client_name: PRODUCT_NAME,
       redirect_uris: [REDIRECT],
       grant_types: ['authorization_code', 'refresh_token'],
       scope: 'read offline_access',

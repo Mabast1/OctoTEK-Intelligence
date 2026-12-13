@@ -4,7 +4,7 @@ set "SCRIPT_DIR=%~dp0"
 set "LAUNCHER=%SCRIPT_DIR%orca.exe"
 
 if not exist "%LAUNCHER%" (
-  echo Unable to locate the native OctoTEK CLI launcher at "%LAUNCHER%" 1>&2
+  echo Unable to locate the native CLI launcher at "%LAUNCHER%" 1>&2
   exit /b 1
 )
 
@@ -17,5 +17,5 @@ if /I "%~1"=="orchestration" if /I "%~2"=="reply" goto :unsafe_body
 exit /b %ERRORLEVEL%
 
 :unsafe_body
-echo octotek.cmd cannot safely forward orchestration message bodies. Use "%LAUNCHER%" instead. 1>&2
+echo %~nx0 cannot safely forward orchestration message bodies. Use "%LAUNCHER%" instead. 1>&2
 exit /b 2

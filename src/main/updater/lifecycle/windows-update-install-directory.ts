@@ -1,16 +1,18 @@
 import { readdirSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { win32 } from 'node:path'
-import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
+import { PREVIOUS_PRODUCT_NAMES, PRODUCT_NAME } from '../../../shared/branding/product-brand'
 
-// NSIS names the uninstaller after productName.
-const UNINSTALLER_NAME = `Uninstall ${PRODUCT_NAME}.exe`
+// NSIS names the uninstaller after productName; installs from before a rename carry the earlier name.
+const UNINSTALLER_NAMES = [...new Set([PRODUCT_NAME, ...PREVIOUS_PRODUCT_NAMES])].map(
+  (name) => `Uninstall ${name}.exe`
+)
 const INSTALL_DIRECTORIES = new Set(['locales', 'resources'])
 // Exact names for Electron's non-binary top-level files: a broad .txt/.json/.html/.log match would
 // let user documents pass, and the next RMDir /r of InstallLocation would delete them.
 const INSTALL_FILES = new Set([
   'orca.exe',
-  UNINSTALLER_NAME.toLowerCase(),
+  ...UNINSTALLER_NAMES.map((name) => name.toLowerCase()),
   'icudtl.dat',
   'license.electron.txt',
   'licenses.chromium.html',
@@ -29,7 +31,7 @@ function isDedicatedOrcaInstallDirectory(directory: string): boolean {
   }
   try {
     const entries = readdirSync(directory, { withFileTypes: true })
-    if (!entries.some((entry) => entry.isFile() && entry.name === UNINSTALLER_NAME)) {
+    if (!entries.some((entry) => entry.isFile() && UNINSTALLER_NAMES.includes(entry.name))) {
       return false
     }
     return entries.every((entry) =>

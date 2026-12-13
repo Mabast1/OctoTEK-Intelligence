@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 import { ICON_PNG_BASE64 } from './logo'
 import {
   handleArtifactApi,
@@ -229,7 +230,7 @@ export function createHandler(
       410,
       messagePage(
         'This sign-in has already finished or expired',
-        'Go back to OctoTEK. If you are not signed in yet, choose Sign in again.'
+        `Go back to ${PRODUCT_NAME}. If you are not signed in yet, choose Sign in again.`
       )
     )
 
@@ -261,7 +262,7 @@ export function createHandler(
       // Never redirect to an address we do not trust.
       return html(
         400,
-        messagePage('Sign-in request not valid', 'Open sign-in from the OctoTEK app.')
+        messagePage('Sign-in request not valid', `Open sign-in from the ${PRODUCT_NAME} app.`)
       )
     }
     const state = p.get('state') ?? ''
@@ -660,7 +661,7 @@ export function createHandler(
           if (watched) return watched
         }
         if (url.pathname === '/' && request.method === 'GET') {
-          return html(200, messagePage('OctoTEK', 'Open a shared link to see its page.'))
+          return html(200, messagePage(`${PRODUCT_NAME}`, 'Open a shared link to see its page.'))
         }
         return await handleShareHostRequest(
           request,
@@ -690,7 +691,10 @@ export function createHandler(
       }
       switch (route) {
         case 'GET /':
-          return html(200, messagePage('OctoTEK sign-in', 'Open OctoTEK and choose Sign in.'))
+          return html(
+            200,
+            messagePage(`${PRODUCT_NAME} sign-in`, `Open ${PRODUCT_NAME} and choose Sign in.`)
+          )
         case 'GET /v1/health':
           return json(200, { ok: true })
         case 'GET /v1/brand/octotek-icon.png':

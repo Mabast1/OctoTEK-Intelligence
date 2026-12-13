@@ -1,3 +1,4 @@
+import { COMPUTER_USE_HELPER_NAME } from '../../../shared/branding/product-brand'
 import { rmSync } from 'node:fs'
 import type net from 'node:net'
 import type {
@@ -103,7 +104,10 @@ export class MacOSNativeProviderClient {
     const id = this.nextId++
     const helperExecutablePath = resolveMacOSComputerUseExecutablePath()
     if (!helperExecutablePath) {
-      throw new RuntimeClientError('accessibility_error', 'OctoTEK Computer Use.app was not found')
+      throw new RuntimeClientError(
+        'accessibility_error',
+        `${COMPUTER_USE_HELPER_NAME} helper app was not found`
+      )
     }
     const transport = await this.ensureSocketStarted(helperExecutablePath)
     const token = this.socketToken

@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'node:fs'
 import { brandAgentDoc } from './brand-agent-docs.mjs'
 import {
   collectUnbrandedSourceStrings,
@@ -8,6 +9,10 @@ import {
   unbrandedGeneratedBundles
 } from './visible-orca-audit.mjs'
 
+const { productName: PRODUCT, previousProductNames } = JSON.parse(
+  readFileSync(new URL('../../../src/shared/branding/brand.json', import.meta.url), 'utf8')
+)
+
 describe('OctoTEK visible "Orca" audit', () => {
   it('rewrites the app name in agent docs but keeps commands, placeholders and labels', () => {
     expect(
@@ -15,8 +20,19 @@ describe('OctoTEK visible "Orca" audit', () => {
         "Use Orca's browser. Run `orca status` or ORCA open; ORCA_CLI_COMMAND, OrcaEvents, the GNOME Orca screen reader and [Orca event: …] stay."
       )
     ).toBe(
-      "Use OctoTEK's browser. Run `orca status` or ORCA open; ORCA_CLI_COMMAND, OrcaEvents, the GNOME Orca screen reader and [Orca event: …] stay."
+      `Use ${PRODUCT}'s browser. Run \`orca status\` or ORCA open; ORCA_CLI_COMMAND, OrcaEvents, the GNOME Orca screen reader and [Orca event: …] stay.`
     )
+  })
+
+  it('rewrites earlier product names in agent docs but keeps repo names and file names', () => {
+    for (const previous of previousProductNames.filter((name) => name !== PRODUCT)) {
+      expect(brandAgentDoc(`Inside a ${previous}-managed terminal, ${previous} runs it.`)).toBe(
+        `Inside a ${PRODUCT}-managed terminal, ${PRODUCT} runs it.`
+      )
+      expect(brandAgentDoc(`Mabast1/${previous}-Intelligence and ${previous}.app`)).toBe(
+        `Mabast1/${previous}-Intelligence and ${previous}.app`
+      )
+    }
   })
 
   it("swaps upstream's site for OctoTEK's in agent docs", () => {

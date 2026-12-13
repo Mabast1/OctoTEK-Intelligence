@@ -38,7 +38,7 @@ a { color: inherit; }
 header { display: flex; align-items: center; gap: 24px; padding: 14px 28px; border-bottom: 1px solid var(--line);
   background: var(--card); position: sticky; top: 0; z-index: 1; }
 .brand { display: flex; align-items: center; gap: 10px; font-weight: 700; font-size: 17px; letter-spacing: -0.02em; text-decoration: none; }
-.brand svg { width: 18px; height: 23px; }
+.brand svg { width: 21px; height: 22px; }
 .brand span { color: var(--pink); }
 .badge { font-size: 11px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: rgba(242, 78, 110, 0.14); color: var(--pink); }
 nav { display: flex; gap: 4px; flex: 1; }
@@ -137,13 +137,13 @@ body.stage { background: #0B090D; color: #F6EDE6; }
 .stage a.btn { color: #F6EDE6; }
 `
 
-const MARK = `<svg viewBox="0 0 470 600" aria-hidden="true"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`
+const MARK = `<svg viewBox="0 0 770 811" aria-hidden="true"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`
 
 function doc(title: string, body: string, bodyClass = ''): string {
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer"><meta name="robots" content="noindex, nofollow"><title>${e(title)} · ${bodyClass === 'stage' ? 'OctoTEK' : 'OctoTEK Admin'}</title>
-<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 470 600"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`)}">
+<link rel="icon" href="data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 770 811"><path fill="#F24E6E" fill-rule="evenodd" d="${OCTOPUS_PATH}"/></svg>`)}">
 <style>${STYLE}</style></head><body${bodyClass ? ` class="${bodyClass}"` : ''}>${body}${bodyClass === 'stage' ? '' : `<script>${COPY_SCRIPT}</script>`}</body></html>`
 }
 

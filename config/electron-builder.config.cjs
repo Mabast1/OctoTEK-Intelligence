@@ -1,4 +1,6 @@
 const { hideLocalMacBuilds } = require('./scripts/octotek/hide-local-mac-builds.cjs')
+// The product name lives only in brand.json; package.json productName stays the frozen storage name.
+const brand = require('../src/shared/branding/brand.json')
 const {
   chmodSync,
   existsSync,
@@ -116,6 +118,10 @@ const {
   verifyStaticAppImagePackage
 } = require('./scripts/desktop-distribution/appimage/static-appimage-package-contract.cjs')
 const {
+  appImageServeLauncherFpmArgs,
+  writeAppImageServeLauncher
+} = require('./scripts/desktop-distribution/appimage/appimage-serve-launcher.cjs')
+const {
   appImageNodeRuntimeFpmArgs,
   placeAppImageNodeRuntime,
   verifyAppImageNodeRuntimeServesPty
@@ -144,6 +150,9 @@ const {
   thinMacFatResourceBinaries
 } = require('./scripts/desktop-distribution/macos/thin-macos-fat-binaries.cjs')
 const { generateNodeCompileCache } = require('./scripts/generate-node-compile-cache.cjs')
+
+// Accept both the current SignPath certificate and Azure Artifact Signing so every release is a valid bridge.
+const WINDOWS_RELEASE_PUBLISHER_NAMES = ['SignPath Foundation', 'Lovecast Inc. d/b/a Stably AI']
 
 // Dev channels need release bundle ID/signature/notarization so Squirrel.Mac accepts updates and macOS retains app identity.
 const isMacHourly = process.env.ORCA_MAC_HOURLY === '1'
@@ -306,30 +315,19 @@ const windowsRuntimeResources = existsSync(
 
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
 const macUsageDescriptions = {
-  NSAppleEventsUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to automate local apps when you request it.',
-  NSBluetoothAlwaysUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSBluetoothPeripheralUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSCalendarsUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your calendars when you request it.',
-  NSCalendarsFullAccessUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your calendars when you request it.',
+  NSAppleEventsUsageDescription: `${brand.productName} allows terminal-launched developer tools to automate local apps when you request it.`,
+  NSBluetoothAlwaysUsageDescription: `${brand.productName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSBluetoothPeripheralUsageDescription: `${brand.productName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSCalendarsUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your calendars when you request it.`,
+  NSCalendarsFullAccessUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your calendars when you request it.`,
   NSCameraUsageDescription: "Application requests access to the device's camera.",
-  NSContactsUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your contacts when you request it.',
-  NSLocationUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access location when you request it.',
-  NSLocalNetworkUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
+  NSContactsUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your contacts when you request it.`,
+  NSLocationUsageDescription: `${brand.productName} allows terminal-launched developer tools to access location when you request it.`,
+  NSLocalNetworkUsageDescription: `${brand.productName} allows terminal-launched developer tools to discover and connect to local development servers when you request it.`,
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
-  NSRemindersUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your reminders when you request it.',
-  NSRemindersFullAccessUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your reminders when you request it.',
-  NSAudioCaptureUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to capture desktop audio when you request it.',
+  NSRemindersUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSRemindersFullAccessUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSAudioCaptureUsageDescription: `${brand.productName} allows terminal-launched developer tools to capture desktop audio when you request it.`,
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
   ...MACOS_FOLDER_USAGE_DESCRIPTIONS
 }
@@ -339,8 +337,8 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'OctoTEK',
-  protocols: [{ name: 'OctoTEK', schemes: ['orca'] }],
+  productName: brand.productName,
+  protocols: [{ name: brand.productName, schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
   // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
@@ -376,9 +374,6 @@ module.exports = {
     '!mobile{,/**/*}',
     '!native{,/**/*}',
     '!skills{,/**/*}',
-    // Authoring guides/stubs compile into runtime artifacts; source trees only duplicate content.
-    '!skill-guides{,/**/*}',
-    '!skill-stubs{,/**/*}',
     '!tests{,/**/*}',
     // Examples have no runtime consumer and include adversarial hostile-panel; ship only resources/plugins/launch.
     '!examples{,/**/*}',
@@ -408,7 +403,7 @@ module.exports = {
     // extraResources already ships relay; duplicating it in asar added 14MB and let script-heuristic quarantine gut the whole archive (#20966/#20972).
     '!out/relay{,/**/*}',
     '!electron.vite.config.{js,ts,mjs,cjs}',
-    '!{.oxlintrc.json,.oxfmtrc.json,components.json,opencode.json,orca.yaml,pnpm-workspace.yaml,vite.web.config.ts}',
+    '!{.oxlintrc.json,.oxfmtrc.json,components.json,opencode.json,orca.yaml,pnpm-workspace.yaml}',
     '!{.eslintcache,eslint.config.mjs,.prettierignore,.prettierrc.yaml,CHANGELOG.md,README.md}',
     '!{.env,.env.*,.npmrc,pnpm-lock.yaml}',
     '!tsconfig.json',
@@ -606,6 +601,7 @@ module.exports = {
     // FpmTarget replaces this with deb/rpm while building those artifacts from the shared app tree.
     if (context.electronPlatformName === 'linux') {
       writeFileSync(join(resourcesDir, 'package-type'), 'AppImage')
+      writeAppImageServeLauncher(context)
     }
     if (context.electronPlatformName === 'darwin') {
       applyMacHelperFolderUsageDescriptions(
@@ -870,7 +866,7 @@ module.exports = {
       sign: signWindowsUninstallerViaSignPath,
       ...(isWinDevChannel || isOctoTekUnsignedWindows
         ? {}
-        : { publisherName: 'SignPath Foundation' })
+        : { publisherName: WINDOWS_RELEASE_PUBLISHER_NAMES })
     },
     ...(isWinDevChannel || isOctoTekUnsignedWindows ? { verifyUpdateCodeSignature: false } : {}),
     extraResources: [
@@ -881,11 +877,11 @@ module.exports = {
         from: 'resources/win32/bin/orca.cmd',
         to: 'bin/orca.cmd'
       },
-      // OctoTEK: `octotek` beside `orca`; it runs the same orca.exe, so the PATH entry covers both.
-      {
+      // The product command beside `orca` (plus earlier `octotek`); each runs the same orca.exe, so the PATH entry covers all.
+      ...productCliCommands().map((command) => ({
         from: 'resources/win32/bin/octotek.cmd',
-        to: 'bin/octotek.cmd'
-      },
+        to: `bin/${command}.cmd`
+      })),
       {
         from: 'native/windows-cli-launcher/.build/orca.exe',
         to: 'bin/orca.exe'
@@ -972,11 +968,11 @@ module.exports = {
         from: 'resources/darwin/bin/orca',
         to: 'bin/orca'
       },
-      // OctoTEK: the same launcher under the product's name; it finds the app by its own path, not its name.
-      {
+      // The same launcher under the product's command (plus earlier `octotek`); it finds the app by its own path, not its name.
+      ...productCliCommands().map((command) => ({
         from: 'resources/darwin/bin/orca',
-        to: 'bin/octotek'
-      },
+        to: `bin/${command}`
+      })),
       {
         from: 'node_modules/@agent-browser/cli-darwin-${arch}/bin/agent-browser',
         to: 'agent-browser-darwin-${arch}'
@@ -1076,6 +1072,10 @@ module.exports = {
         from: 'native/computer-use-linux/runtime.py',
         to: 'computer-use-linux/runtime.py'
       },
+      {
+        from: 'native/linux-launcher-badge/launcher-badge.py',
+        to: 'linux-launcher-badge/launcher-badge.py'
+      },
       featureWallResources
     ],
     // Keep local artifacts aligned with the release pipeline.
@@ -1104,7 +1104,7 @@ module.exports = {
     afterInstall: 'resources/linux/packaging/after-install.sh',
     afterRemove: 'resources/linux/packaging/after-remove.sh',
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
-    fpm: appImageNodeRuntimeFpmArgs
+    fpm: [...appImageNodeRuntimeFpmArgs, ...appImageServeLauncherFpmArgs]
   },
   rpm: {
     packageName: 'orca-ide',
@@ -1125,7 +1125,11 @@ module.exports = {
     // Why: only an AppImage's files can vanish under a running daemon (see appimage-node-runtime.cjs).
     // Why: Electron's prebuilt ELFs share build-ids with every app on the same Electron version, so
     // rpmbuild's /usr/lib/.build-id links conflict with those apps' RPMs (e.g. Slack) on install.
-    fpm: [...appImageNodeRuntimeFpmArgs, '--rpm-rpmbuild-define=_build_id_links none']
+    fpm: [
+      ...appImageNodeRuntimeFpmArgs,
+      ...appImageServeLauncherFpmArgs,
+      '--rpm-rpmbuild-define=_build_id_links none'
+    ]
   },
   beforeBuild: electronBuilderNativeRebuild,
   // Dual-arch builds need target node-pty rebuilds or Intel Macs get arm64 binaries and posix_spawnp failure.
@@ -1151,11 +1155,16 @@ function stampPackagedCliVersion(resourcesDir, version) {
   writeFileSync(packageJsonPath, `${JSON.stringify({ ...packageJson, version }, null, 2)}\n`)
 }
 
+/** `octotek` keeps shipping beside the current product command so existing links and scripts keep working. */
+function productCliCommands() {
+  return [...new Set([brand.cliCommand, 'octotek'])]
+}
+
 function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
   if (electronPlatformName === 'win32') {
     return
   }
-  for (const launcherName of ['orca', 'orca-ide', 'octotek']) {
+  for (const launcherName of ['orca', 'orca-ide', ...productCliCommands()]) {
     const launcherPath = join(resourcesDir, 'bin', launcherName)
     if (!existsSync(launcherPath)) {
       continue

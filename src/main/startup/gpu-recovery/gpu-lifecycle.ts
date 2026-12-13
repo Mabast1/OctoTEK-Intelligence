@@ -1,4 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
+import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { relaunchAppIfPossible } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
@@ -27,6 +28,8 @@ import {
 import { mainProcessState as state, gpuFallbackEnvironment } from '../main-process-state'
 import { noteGpuInfoUpdate } from '../../diagnostics/gpu-process-activity'
 import { createGpuAccelerationAboutPanelOptions } from '../../menu/gpu-acceleration-about-panel'
+import { isWindowShownAndVisible } from '../../window/visibility/main-window-visibility'
+import { isWindowReadyForRecoveredPrompt } from './gpu-fallback-recovered-launch-gate'
 
 export type LazyGpuCrashDiagnosticsRecorder = Pick<GpuCrashDiagnosticsRecorder, 'warm' | 'record'>
 
@@ -82,7 +85,8 @@ export function createGpuCrashDiagnosticsRecorder(): LazyGpuCrashDiagnosticsReco
 export function updateGpuAccelerationAboutPanel(): void {
   app.setAboutPanelOptions(
     createGpuAccelerationAboutPanelOptions({
-      appName: app.name,
+      // app.name is the frozen storage name; the About panel shows the product name.
+      appName: state.devInstanceIdentity?.name ?? PRODUCT_NAME,
       appVersion: app.getVersion(),
       platform: process.platform,
       gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
@@ -158,7 +162,12 @@ export async function presentGpuFallbackRecoveredLaunchPrompt(
   window: BrowserWindow
 ): Promise<void> {
   const marker = state.activeGpuFallbackMarker
-  if (!marker || marker.userConfirmed || window.isDestroyed() || state.isQuitting) {
+  if (
+    !marker ||
+    marker.userConfirmed ||
+    state.isQuitting ||
+    !isWindowReadyForRecoveredPrompt(window)
+  ) {
     return
   }
   // One prompt per process; failures leave the disk marker unconfirmed for next launch.
@@ -281,7 +290,7 @@ export async function handleGpuChildCrash(
       clearMarker: () => clearGpuFallbackMarker(userDataPath),
       promptForRestart: () =>
         promptForGpuFallbackRestart(
-          state.mainWindow && !state.mainWindow.isDestroyed() ? state.mainWindow : undefined
+          isWindowShownAndVisible(state.mainWindow) ? state.mainWindow : undefined
         ),
       onPromptFailed: (error) =>
         console.warn('[gpu-fallback] failed to show restart prompt:', error),

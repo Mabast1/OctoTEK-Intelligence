@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 // OctoTEK's connector service: the desktop's /v1/connector routes, GitHub's webhooks and the
 // browser steps of connecting GitHub. State lives in Durable Objects (account-object, directory-object).
 import {
@@ -155,9 +156,15 @@ class Service {
   }
 
   /** Adds or drops an installation on every account linked to this GitHub user, as GitHub tells us. */
-  async noteInstallation(githubUserId: string, installationId: string, present: boolean): Promise<void> {
+  async noteInstallation(
+    githubUserId: string,
+    installationId: string,
+    present: boolean
+  ): Promise<void> {
     for (const account of await this.directory.accountsOf(githubUserId)) {
-      const link = (await this.directory.links(account)).find((entry) => entry.userId === githubUserId)
+      const link = (await this.directory.links(account)).find(
+        (entry) => entry.userId === githubUserId
+      )
       if (!link) {
         continue
       }
@@ -309,7 +316,9 @@ async function slackRoute(
     await service.directory.forgetSlackGrant(account, decodeURIComponent(grant[1]!))
     return { status: 204 }
   }
-  const bot = /^\/v1\/connector\/bots\/([^/]+)\/(slack|slack\/apps|slack\/members|posts)$/.exec(path)
+  const bot = /^\/v1\/connector\/bots\/([^/]+)\/(slack|slack\/apps|slack\/members|posts)$/.exec(
+    path
+  )
   if (!bot) {
     return null
   }
@@ -428,7 +437,11 @@ async function gitHubCallback(service: Service, url: URL): Promise<Response> {
   const trip = state ? await service.directory.trip(state) : null
   if (!trip) {
     const setupAction = url.searchParams.get('setup_action')
-    if (setupAction === 'install' || setupAction === 'update' || url.searchParams.get('installation_id')) {
+    if (
+      setupAction === 'install' ||
+      setupAction === 'update' ||
+      url.searchParams.get('installation_id')
+    ) {
       // Installed from a plain install link (no connect trip): note it for whoever installed it.
       if (code) {
         await refreshInstaller(service, code).catch((error) =>
@@ -437,25 +450,25 @@ async function gitHubCallback(service: Service, url: URL): Promise<Response> {
       }
       return messagePage(
         'OctoTEK Bots is installed',
-        'You can close this tab and go back to OctoTEK. It picks up the new repositories in a few seconds.'
+        `You can close this tab and go back to ${PRODUCT_NAME}. It picks up the new repositories in a few seconds.`
       )
     }
     if (setupAction === 'request') {
       return messagePage(
         'Install requested',
-        'An owner of that account needs to approve OctoTEK Bots. OctoTEK picks it up once they do.'
+        `An owner of that account needs to approve OctoTEK Bots. ${PRODUCT_NAME} picks it up once they do.`
       )
     }
     return messagePage(
       'This link has expired',
-      'Start connecting GitHub again from OctoTEK. If you just installed the app, it is installed; OctoTEK will see it.'
+      `Start connecting GitHub again from ${PRODUCT_NAME}. If you just installed the app, it is installed; ${PRODUCT_NAME} will see it.`
     )
   }
   if (!code) {
     await service.directory.endTrip(state)
     return messagePage(
       'GitHub was not connected',
-      'The sign-in was cancelled. You can try again from OctoTEK.'
+      `The sign-in was cancelled. You can try again from ${PRODUCT_NAME}.`
     )
   }
   const app = await service.app()
@@ -547,18 +560,18 @@ async function appCreated(service: Service, url: URL): Promise<Response> {
   if (created.ownerLogin.toLowerCase() !== service.config.appOwner.toLowerCase()) {
     return messagePage(
       'Not saved',
-      `Only an app owned by ${service.config.appOwner} can be OctoTEK's GitHub App.`
+      `Only an app owned by ${service.config.appOwner} can be ${PRODUCT_NAME}'s GitHub App.`
     )
   }
   const saved = await service.directory.saveApp(created)
   return saved
     ? messagePage(
-        'The OctoTEK GitHub App is ready',
+        `The ${PRODUCT_NAME} GitHub App is ready`,
         `It is called ${created.slug}. You can close this tab.`
       )
     : messagePage(
         'Already set up',
-        'OctoTEK already has its GitHub App, so this one was not saved. You can delete it on GitHub.'
+        `${PRODUCT_NAME} already has its GitHub App, so this one was not saved. You can delete it on GitHub.`
       )
 }
 
@@ -630,7 +643,7 @@ async function webhook(service: Service, request: Request): Promise<Response> {
           {
             method: 'POST',
             body: {
-              body: `@${read.mention.comment.authorLogin} I couldn't find an OctoTEK colleague${named} that you can ask here. Name one after the mention (\`@${app.slug} <colleague> …\`), or turn GitHub on for a colleague in OctoTEK and connect your GitHub account there.`
+              body: `@${read.mention.comment.authorLogin} I couldn't find an ${PRODUCT_NAME} colleague${named} that you can ask here. Name one after the mention (\`@${app.slug} <colleague> …\`), or turn GitHub on for a colleague in ${PRODUCT_NAME} and connect your GitHub account there.`
             }
           }
         )
@@ -741,7 +754,7 @@ export default {
       }
       if (url.pathname === '/v1/github/app/setup' && request.method === 'GET') {
         return (await service.app())
-          ? messagePage('Already set up', 'OctoTEK already has its GitHub App.')
+          ? messagePage('Already set up', `${PRODUCT_NAME} already has its GitHub App.`)
           : appSetupPage(service.config.publicUrl, service.config.appOwner)
       }
       if (url.pathname === '/v1/github/app/created' && request.method === 'GET') {
