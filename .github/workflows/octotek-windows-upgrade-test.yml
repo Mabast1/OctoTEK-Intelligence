@@ -11,6 +11,15 @@ permissions:
   contents: read
 
 jobs:
+  feed:
+    runs-on: ubuntu-latest
+    steps:
+      - name: What the old feed address serves after the repo rename
+        run: |
+          curl -sIL https://github.com/Mabast1/OctoTEK-Intelligence/releases.atom | grep -i '^location\|^HTTP' || true
+          curl -sL https://github.com/Mabast1/OctoTEK-Intelligence/releases.atom | grep -o 'href="[^"]*releases/tag/[^"]*"' | head -3
+          curl -sIL https://github.com/Mabast1/OctoTEK-Intelligence/releases/latest/download/latest.yml | grep -i '^location\|^HTTP' || true
+
   upgrade:
     runs-on: windows-2022
     timeout-minutes: 150
