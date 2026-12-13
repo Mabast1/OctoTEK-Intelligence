@@ -74,12 +74,22 @@ jobs:
           $failures = @()
           function Check($ok, $what) { if ($ok) { Write-Host "PASS  $what" } else { Write-Host "FAIL  $what"; $script:failures += $what } }
           function Target($lnk) { if (Test-Path $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } else { '' } }
-          function InstallKey { Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Pintella*' -or $_.DisplayName -like 'OctoTEK*' } | Select-Object -First 1 }
+          function InstallKey {
+            $roots = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall'
+            $all = $roots | Where-Object { Test-Path $_ } | ForEach-Object { Get-ChildItem $_ } | Get-ItemProperty
+            $hit = $all | Where-Object { $_.DisplayName -match 'Pintella|OctoTEK|Orca' } | Select-Object -First 1
+            if (-not $hit) { $all | Select-Object PSPath, DisplayName | Format-Table -AutoSize | Out-String | Write-Host; throw 'no install registration found' }
+            $hit | Format-List PSPath, DisplayName, DisplayVersion, InstallLocation, DisplayIcon, UninstallString | Out-String | Write-Host
+            $dir = $hit.InstallLocation
+            if (-not $dir) { $dir = Split-Path (($hit.UninstallString -replace '^"([^"]+)".*$', '$1')) }
+            $hit | Add-Member -NotePropertyName Dir -NotePropertyValue $dir.TrimEnd('\') -Force
+            $hit
+          }
 
           $p = Start-Process old\orca-windows-setup.exe -ArgumentList '/S' -Wait -PassThru
           Write-Host "old installer exit $($p.ExitCode)"
           $key = InstallKey
-          $inst = $key.InstallLocation.TrimEnd('\')
+          $inst = $key.Dir
           Write-Host "install dir: $inst"
           Check (Test-Path "$inst\Orca.exe") 'old release installed Orca.exe'
 
@@ -106,7 +116,7 @@ jobs:
           Write-Host "new installer exit $($p.ExitCode)"
           Check ($p.ExitCode -eq 0) 'update installer exited 0'
           $key = InstallKey
-          $inst2 = $key.InstallLocation.TrimEnd('\')
+          $inst2 = $key.Dir
           Write-Host "install dir after update: $inst2  version $($key.DisplayVersion)"
           Check ($inst2 -eq $inst) 'install stayed in the same folder'
           Check (Test-Path "$inst\Pintella.exe") 'Pintella.exe installed'
