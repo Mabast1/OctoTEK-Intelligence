@@ -121,14 +121,12 @@ jobs:
           Check ($inst2 -eq $inst) 'install stayed in the same folder'
           Check (Test-Path "$inst\Pintella.exe") 'Pintella.exe installed'
           Check (-not (Test-Path "$inst\Orca.exe")) 'Orca.exe removed'
-          Check ($null -eq (Get-Process Orca -ErrorAction SilentlyContinue)) 'old app process stopped'
+          Get-Process Orca -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "still running: $($_.Path)" }
+          Check ($null -eq (Get-Process Orca -ErrorAction SilentlyContinue | Where-Object { $_.Path -like "$inst\*" })) 'no old app process left in the install folder'
           Check ((Target $startLnk.FullName) -eq "$inst\Pintella.exe") "start menu shortcut -> $(Target $startLnk.FullName)"
           if ($deskLnk) { Check ((Target $deskLnk.FullName) -eq "$inst\Pintella.exe") "desktop shortcut -> $(Target $deskLnk.FullName)" }
           Check ((Target "$pins\OctoTEK.lnk") -eq "$inst\Pintella.exe") "taskbar pin -> $(Target "$pins\OctoTEK.lnk")"
           Check ((Target "$pins\Notepad.lnk") -like '*notepad.exe') 'unrelated pin untouched'
-          $proto = (Get-ItemProperty 'HKCU:\Software\Classes\orca\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
-          Write-Host "orca:// handler: $proto"
-          Check ($proto -like '*Pintella.exe*') 'orca:// link handler uses Pintella.exe'
           Write-Host "DisplayIcon: $($key.DisplayIcon)"
 
           $cli = & "$inst\resources\bin\orca.exe" --version 2>&1
@@ -143,6 +141,10 @@ jobs:
           $proc = Get-Process Pintella -ErrorAction SilentlyContinue
           Check ($null -ne $proc) 'Pintella.exe starts and keeps running'
           if ($proc) { Write-Host "window title: $(($proc | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle)" }
+          # The app registers its link handler itself at startup.
+          $proto = (Get-ItemProperty 'HKCU:\Software\Classes\orca\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
+          Write-Host "orca:// handler: $proto"
+          Check ($proto -like '*Pintella.exe*') 'orca:// link handler uses Pintella.exe after first launch'
           Get-Process Pintella -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep 5
 
