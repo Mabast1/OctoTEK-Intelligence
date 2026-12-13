@@ -5,7 +5,7 @@
 set -euo pipefail
 
 # The product name lives in src/shared/branding/brand.json.
-product="$(node -p "require('./src/shared/branding/brand.json').productName")"
+product="$(node -p "const b = require('./src/shared/branding/brand.json'); b.productName + (b.trademark || '')")"
 
 tag="v$VERSION"
 latest_tag="$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName --jq .tagName 2>/dev/null || true)"

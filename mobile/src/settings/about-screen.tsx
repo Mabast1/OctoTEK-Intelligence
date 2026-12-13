@@ -10,7 +10,7 @@ import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import { useMobileColors } from '../theme/use-mobile-color-scheme'
 import { SettingsScreen, SettingsSection } from './settings-screen-frame'
 import { showsExternalLink } from '../../../src/shared/branding/upstream-links'
-import { PRODUCT_NAME } from '../../../src/shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../../src/shared/branding/product-brand'
 
 const SHOWS_UPSTREAM_LINKS = showsExternalLink('https://orca.dev')
 
@@ -57,7 +57,7 @@ export default function AboutScreen({
     <SettingsScreen title={t('settings.aboutScreen.title', 'About')} onBack={onBack}>
       <View style={styles.brand}>
         <OrcaLogo size={28} />
-        <Text style={styles.brandName}>{PRODUCT_NAME}</Text>
+        <Text style={styles.brandName}>{PRODUCT_DISPLAY_NAME}</Text>
         <Text style={styles.brandSub}>
           {t('settings.aboutScreen.tagline', 'Open-source agent IDE for 100x builders')}
         </Text>

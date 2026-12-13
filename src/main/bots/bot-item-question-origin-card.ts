@@ -11,7 +11,7 @@ import type { ConnectorChoiceRef } from '../../shared/connectors/connector-cloud
 import type { ExternalConversationLink } from '../../shared/connectors/external-conversation-link'
 import { redactLocalPaths } from '../../shared/connectors/slack-local-paths'
 import { slackPlaceOf, slackThreadUrl } from '../../shared/connectors/slack-mirror-state'
-import { PRODUCT_NAME } from '../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../shared/branding/product-brand'
 
 // Turned off by default until origin-thread matching, deduplication, title linking, and Slack
 // answering are reworked.
@@ -134,7 +134,7 @@ export function botItemQuestionCardText(item: AskedItem): string {
   const questionLine = firstQuestion
     ? `${cutChars(firstQuestion, MAX_QUESTION_LINE_CHARS)}${decisions.length > 1 ? ` (+${decisions.length - 1} more)` : ''}`
     : ''
-  const link = `[Open in ${PRODUCT_NAME}](item:${item.number})`
+  const link = `[Open in ${PRODUCT_DISPLAY_NAME}](item:${item.number})`
   return questionLine ? `${head}\n${questionLine}\n${link}` : `${head}\n${link}`
 }
 
@@ -146,7 +146,7 @@ export function botItemQuestionSettledText(
   const head = `❓ ${formatBotItemNumber(item.number)} ${singleLine(item.title)}`
   switch (resolution) {
     case 'answered':
-      return `${head} · ✓ Answered in ${PRODUCT_NAME}`
+      return `${head} · ✓ Answered in ${PRODUCT_DISPLAY_NAME}`
     case 'done':
       return `${head} · ✓ Done`
     case 'canceled':
@@ -192,4 +192,13 @@ export function botItemQuestionThread(
 
 export function botItemStatusResolution(status: string): BotItemQuestionOriginResolution {
   return status === 'done' ? 'done' : status === 'canceled' ? 'canceled' : 'moved_on'
+}
+
+/** Why an item's question did not reach its Slack thread. */
+export const BOT_ITEM_QUESTION_ORIGIN_COPY = {
+  notPosted: (number: number, reason: string) =>
+    `Item ${formatBotItemNumber(number)}'s question wasn't posted in the Slack thread: ${reason}.`,
+  cloudOff: `${PRODUCT_DISPLAY_NAME} Cloud isn't connected`,
+  refused: 'Slack refused it',
+  failed: `${PRODUCT_DISPLAY_NAME} Cloud couldn't post it`
 }

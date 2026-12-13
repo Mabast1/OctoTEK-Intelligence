@@ -1,7 +1,5 @@
-// An item's Needs you, posted once by Orca as a 2-line Slack card (with choice buttons when
-// eligible) in the Slack thread or DM its chat answers, and edited in place if settled in Orca first.
+// An item's Needs you, posted once as a 2-line Slack card (choice buttons when eligible) in the Slack thread or DM its chat answers, edited in place if settled in the app first.
 import type { Bot } from '../../shared/bot-types'
-import { formatBotItemNumber } from '../../shared/bots/bot-items'
 import { hostNotSignedIn, type OrcaSignInServer } from '../../shared/bots/host-orca-sign-in'
 import type { ConnectorActionResponse } from '../../shared/connector-action-contract'
 import {
@@ -16,6 +14,7 @@ import type { ConnectorReplyBody } from '../connector-cloud/connector-replies'
 import { slackActionArgs } from '../connector-cloud/connector-slack-text'
 import type { BotItemEventRecord, BotItemRecord } from './bot-items-schema'
 import {
+  BOT_ITEM_QUESTION_ORIGIN_COPY,
   botItemQuestionCardText,
   botItemQuestionChoices,
   botItemQuestionOriginEnabled,
@@ -29,9 +28,9 @@ import {
   type BotItemQuestionOriginResolution,
   type OriginThread
 } from './bot-item-question-origin-card'
-import { PRODUCT_NAME } from '../../shared/branding/product-brand'
 
 export {
+  BOT_ITEM_QUESTION_ORIGIN_COPY,
   botItemQuestionCardText,
   botItemQuestionChoices,
   botItemQuestionPostId,
@@ -82,14 +81,6 @@ export type BotItemQuestionOriginDeps = {
   posted: Map<string, PostedOriginAsk>
   wasPressed?: (uid: string, askEventId: number) => boolean
   now?: () => number
-}
-
-export const BOT_ITEM_QUESTION_ORIGIN_COPY = {
-  notPosted: (number: number, reason: string) =>
-    `Item ${formatBotItemNumber(number)}'s question wasn't posted in the Slack thread: ${reason}.`,
-  cloudOff: `${PRODUCT_NAME} Cloud isn't connected`,
-  refused: 'Slack refused it',
-  failed: `${PRODUCT_NAME} Cloud couldn't post it`
 }
 
 function rememberPosted(map: Map<string, PostedOriginAsk>, entry: PostedOriginAsk): boolean {

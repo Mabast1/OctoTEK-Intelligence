@@ -1,7 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import BRAND from './brand.json'
 
-const PRODUCT = BRAND.productName
+// What people read: the name with its trademark sign.
+const PRODUCT = `${BRAND.productName}${BRAND.trademark ?? ''}`
 
 // Branding is off under Vitest so upstream tests keep passing; load the module as a real run sees it.
 async function brandedModule() {
@@ -93,7 +94,7 @@ describe('agent-facing product branding', () => {
 
   it('shows the product name where our own catalog copy still says an earlier name', async () => {
     const { renamePreviousProductName, PREVIOUS_PRODUCT_NAMES } = await brandedModule()
-    for (const previous of PREVIOUS_PRODUCT_NAMES.filter((name) => name !== PRODUCT)) {
+    for (const previous of PREVIOUS_PRODUCT_NAMES.filter((name) => name !== BRAND.productName)) {
       expect(renamePreviousProductName(`${previous} Website`)).toBe(`${PRODUCT} Website`)
       expect(renamePreviousProductName(`github.com/Mabast1/${previous}-Intelligence`)).toBe(
         `github.com/Mabast1/${previous}-Intelligence`

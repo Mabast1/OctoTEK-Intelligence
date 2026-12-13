@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from './product-name'
+import { PRODUCT_NAME, PRODUCT_PLAIN_NAME } from './product-name'
 // Slack's Web API as the connector uses it: config tokens make each colleague's own Slack app from a
 // manifest, its bot token posts and reads, and its signing secret checks the events Slack sends.
 
@@ -128,7 +128,7 @@ export function slackManifest(input: {
     _metadata: { major_version: 1, minor_version: 1 },
     display_information: {
       name,
-      description: `An ${PRODUCT_NAME} colleague. Mention it or message it to ask for help.`,
+      description: `A ${PRODUCT_NAME} colleague. Mention it or message it to ask for help.`,
       background_color: '#2A2530'
     },
     features: {
@@ -157,7 +157,8 @@ export function slackManifest(input: {
 }
 
 function cleanName(name: string): string {
-  const cleaned = name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || `${PRODUCT_NAME} colleague`
+  const cleaned =
+    name.replace(/[^\p{L}\p{N} ._-]/gu, '').trim() || `${PRODUCT_PLAIN_NAME} colleague`
   return cleaned.slice(0, MAX_NAME)
 }
 

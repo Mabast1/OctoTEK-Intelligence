@@ -2,7 +2,9 @@ const { readdirSync, writeFileSync } = require('node:fs')
 const { join } = require('node:path')
 const { execFileSync } = require('node:child_process')
 
-const { productName } = require('../../../../src/shared/branding/brand.json')
+const { productName: plainName, trademark = '' } = require('../../../../src/shared/branding/brand.json')
+// Permission prompts show the name with its trademark sign.
+const productName = `${plainName}${trademark}`
 
 const MACOS_FOLDER_USAGE_DESCRIPTIONS = {
   NSDesktopFolderUsageDescription: `${productName} allows terminal tools to access the user's Desktop folder when requested.`,

@@ -26,6 +26,11 @@ const brand = JSON.parse(
   fs.readFileSync(path.join(repoRoot, 'src', 'shared', 'branding', 'brand.json'), 'utf8')
 )
 const PRODUCT_NAME = brand.productName
+// What people read: the name plus its trademark sign (Pintella™).
+const PRODUCT_DISPLAY_NAME = `${brand.productName}${brand.trademark ?? ''}`
+const BARE_PRODUCT_NAME = brand.trademark
+  ? new RegExp(`\\b${PRODUCT_NAME}\\b(?!${brand.trademark})`, 'g')
+  : null
 const RENAMED_FROM = brand.previousProductNames.filter((name) => name !== PRODUCT_NAME)
 const PREVIOUS_NAME =
   RENAMED_FROM.length > 0
@@ -51,9 +56,12 @@ const UPSTREAM_SITE_REWRITES = [
 export const UPSTREAM_SITE = /\b(?:on)?orca\.dev\b/g
 
 export function brandAgentDoc(text) {
-  let branded = text.replace(UPSTREAM_NAME, PRODUCT_NAME)
+  let branded = text.replace(UPSTREAM_NAME, PRODUCT_DISPLAY_NAME)
   if (PREVIOUS_NAME) {
-    branded = branded.replace(PREVIOUS_NAME, PRODUCT_NAME)
+    branded = branded.replace(PREVIOUS_NAME, PRODUCT_DISPLAY_NAME)
+  }
+  if (BARE_PRODUCT_NAME) {
+    branded = branded.replace(BARE_PRODUCT_NAME, PRODUCT_DISPLAY_NAME)
   }
   for (const [pattern, replacement] of UPSTREAM_SITE_REWRITES) {
     branded = branded.replace(pattern, replacement)

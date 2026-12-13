@@ -6,6 +6,11 @@ import BRAND from './brand.json'
 
 /** The name people see for this fork; upstream copy says "Orca" and is rewritten at display time. */
 export const PRODUCT_NAME: string = BRAND.productName
+/**
+ * What people read: the name with its trademark sign (Pintella™). Use PRODUCT_NAME, never this, in
+ * identifiers, file and bundle names, paths, folders and commands.
+ */
+export const PRODUCT_DISPLAY_NAME: string = `${BRAND.productName}${BRAND.trademark ?? ''}`
 /** The company that makes the app; stays when the product is renamed. */
 export const COMPANY_NAME: string = BRAND.company
 export const PRODUCT_DOMAIN: string = BRAND.domain
@@ -75,10 +80,10 @@ export function brandProductCopy(text: string, context: BrandCopyContext): strin
   }
   const sited = text.includes('orca.dev') ? text.replace(UPSTREAM_SHARE_ORIGIN, 'https://…/') : text
   const renamed = sited.includes('Orca')
-    ? fixProductArticle(sited.replace(UPSTREAM_NAME, PRODUCT_NAME))
+    ? fixProductArticle(sited.replace(UPSTREAM_NAME, PRODUCT_DISPLAY_NAME))
     : sited
   const branded = renamed.includes('ORCA')
-    ? renamed.replace(UPSTREAM_WORDMARK, PRODUCT_NAME)
+    ? renamed.replace(UPSTREAM_WORDMARK, PRODUCT_DISPLAY_NAME)
     : renamed
   if (!context.english || !/[Bb]ot/.test(branded) || isThirdPartyBotKey(context.key)) {
     return branded
@@ -107,7 +112,7 @@ export function brandAgentProse(text: string): string {
   }
   return fixProductArticle(
     text.replace(UPSTREAM_NAME_IN_PROSE, (match, kept: string | undefined) =>
-      kept ? match : PRODUCT_NAME
+      kept ? match : PRODUCT_DISPLAY_NAME
     )
   )
 }
@@ -128,7 +133,7 @@ export function cliProductAliasFor(commandName: string): string | null {
 
 /** One line for every agent prompt: upstream prompts say "Orca", so agents would greet people with it. */
 export const AGENT_PRODUCT_NAME_RULE = BRANDING_ENABLED
-  ? `The app you run in is called ${PRODUCT_NAME}${previousNamesNote()}. Some labels, commands and older notes still say Orca; when you talk or write to people, always call the app, its browser, terminals, CLI and settings ${PRODUCT_NAME}, never Orca. Commands, skill names, paths and labels keep their own names (the \`orca\` command, the orca-cli skill, ~/.orca, [Orca: …] notes): type them exactly as they are, but in what people read, name them in plain words with ${PRODUCT_NAME} (say "the ${PRODUCT_NAME} CLI skill", not "the orca-cli skill"). When you tell people about the CLI, even when it failed, call it "the ${PRODUCT_NAME} CLI", never "the orca CLI" or \`orca\`; show the exact \`orca …\` command only when they ask for a command to run.`
+  ? `The app you run in is called ${PRODUCT_DISPLAY_NAME}${previousNamesNote()}. Some labels, commands and older notes still say Orca; when you talk or write to people, always call the app, its browser, terminals, CLI and settings ${PRODUCT_DISPLAY_NAME}, never Orca. Commands, skill names, paths and labels keep their own names (the \`orca\` command, the orca-cli skill, ~/.orca, [Orca: …] notes): type them exactly as they are, but in what people read, name them in plain words with ${PRODUCT_DISPLAY_NAME} (say "the ${PRODUCT_DISPLAY_NAME} CLI skill", not "the orca-cli skill"). When you tell people about the CLI, even when it failed, call it "the ${PRODUCT_DISPLAY_NAME} CLI", never "the orca CLI" or \`orca\`; show the exact \`orca …\` command only when they ask for a command to run.`
   : ''
 
 function previousNamesNote(): string {
@@ -140,7 +145,7 @@ function previousNamesNote(): string {
     COMPANY_NAME && previous.includes(COMPANY_NAME)
       ? ` (${COMPANY_NAME} is still the company that makes it)`
       : ''
-  return `; it used to be called ${previous.join(' and ')}${company}, so call the app ${PRODUCT_NAME} even where older notes say ${previous.join(' or ')}`
+  return `; it used to be called ${previous.join(' and ')}${company}, so call the app ${PRODUCT_DISPLAY_NAME} even where older notes say ${previous.join(' or ')}`
 }
 
 function isThirdPartyBotKey(key: string | undefined): boolean {
@@ -176,7 +181,7 @@ export function renamePreviousProductName(text: string): string {
   if (!BRANDING_ENABLED || !PREVIOUS_NAME_IN_COPY) {
     return text
   }
-  return text.replace(PREVIOUS_NAME_IN_COPY, PRODUCT_NAME)
+  return text.replace(PREVIOUS_NAME_IN_COPY, PRODUCT_DISPLAY_NAME)
 }
 
 function brandCatalogValue(value: unknown, language: string, key: string): unknown {

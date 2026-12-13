@@ -6,7 +6,7 @@ export function createProductNameHtmlPlugin(): Plugin {
   return {
     name: 'product-name-html',
     transformIndexHtml(html) {
-      return html.replaceAll('%PRODUCT_NAME%', brand.productName)
+      return html.replaceAll('%PRODUCT_NAME%', `${brand.productName}${brand.trademark ?? ''}`)
     }
   }
 }

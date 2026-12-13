@@ -7,7 +7,10 @@ import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/
 import { ShareUsageCard, type ShareUsageCardProps } from './ShareUsageCard'
 import { formatTokens } from './usage-formatters'
 import { useTranslate } from '@/i18n/use-translate'
-import { PRODUCT_NAME, PRODUCT_REPOSITORY_LABEL } from '../../../../shared/branding/product-brand'
+import {
+  PRODUCT_DISPLAY_NAME,
+  PRODUCT_REPOSITORY_LABEL
+} from '../../../../shared/branding/product-brand'
 
 type ShareUsageButtonProps = ShareUsageCardProps
 
@@ -98,7 +101,7 @@ export function ShareUsageButton(props: ShareUsageButtonProps): React.JSX.Elemen
       cost === null ? 'n/a' : cost < 0.01 ? `$${cost.toFixed(4)}` : `$${cost.toFixed(2)}`
 
     const lines = [
-      `My ${rangeLabel} ${providerName} usage via ${PRODUCT_NAME}`,
+      `My ${rangeLabel} ${providerName} usage via ${PRODUCT_DISPLAY_NAME}`,
       '',
       `${formatTokens(totalTokens)} tokens · ${costStr} est. cost`,
       '',

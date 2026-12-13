@@ -16,7 +16,7 @@ import {
   settleRendererPreparationBeforeClose,
   setWindowCloseInFlight
 } from '../renderer-relays/native-unload-coordinator'
-import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../../shared/branding/product-brand'
 
 export function installMainWindowCloseLifecycle(args: {
   focus: MainWindowFocusLifecycle
@@ -138,7 +138,7 @@ export function installMainWindowCloseLifecycle(args: {
     if (nativeSettings && nativeSettings.getUI().trayMinimizeNoticeShown !== true) {
       try {
         new Notification({
-          title: PRODUCT_NAME,
+          title: PRODUCT_DISPLAY_NAME,
           body: translateMain(
             'tray.minimizeNotice.body',
             'Orca is still running in the system tray'

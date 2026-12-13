@@ -1,5 +1,5 @@
 import { app, type BrowserWindow } from 'electron'
-import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../../shared/branding/product-brand'
 import type { CrashReportBreadcrumbData } from '../../../shared/crash-reporting/crash-reporting'
 import { relaunchAppIfPossible } from '../quit/app-relaunch'
 import { destroySystemTray } from '../../tray/system-tray'
@@ -86,7 +86,7 @@ export function updateGpuAccelerationAboutPanel(): void {
   app.setAboutPanelOptions(
     createGpuAccelerationAboutPanelOptions({
       // app.name is the frozen storage name; the About panel shows the product name.
-      appName: state.devInstanceIdentity?.name ?? PRODUCT_NAME,
+      appName: state.devInstanceIdentity?.name ?? PRODUCT_DISPLAY_NAME,
       appVersion: app.getVersion(),
       platform: process.platform,
       gpuFallbackActive: state.gpuFallbackActiveThisLaunch,
