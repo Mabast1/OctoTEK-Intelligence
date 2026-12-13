@@ -91,6 +91,55 @@
   Pop $R0
 !macroend
 
+; Releases before the product-named executable installed Orca.exe. An update keeps the existing
+; shortcuts, whose target is then gone, so point any shortcut that still starts this install's
+; Orca.exe (directly, or the copy the old uninstaller moved to old-install) at $appExe. Shortcuts
+; that start anything else, including another Orca install, are left alone.
+!define ORCA_LEGACY_EXECUTABLE_FILENAME "Orca.exe"
+
+!macro ORCA_REPAIR_LEGACY_EXE_SHORTCUT LINK
+  Push $R0
+  Push $R1
+  Push $R2
+  Push $R3
+  Push $R4
+  Push $R5
+  StrCpy $R5 "${LINK}"
+  ${if} ${FileExists} $R5
+    !insertmacro ORCA_READ_SHORTCUT_TARGET $R5 $R4
+    StrCpy $R1 "\old-install\${ORCA_LEGACY_EXECUTABLE_FILENAME}"
+    StrLen $R2 $R1
+    IntOp $R2 0 - $R2
+    StrCpy $R0 $R4 "" $R2
+    ${if} $R4 == "$INSTDIR\${ORCA_LEGACY_EXECUTABLE_FILENAME}"
+    ${orIf} $R0 == $R1
+      !insertmacro ORCA_REWRITE_SHORTCUT $R5
+    ${endIf}
+  ${endIf}
+  Pop $R5
+  Pop $R4
+  Pop $R3
+  Pop $R2
+  Pop $R1
+  Pop $R0
+!macroend
+
+; Taskbar pins keep the name they were pinned under (an earlier product name included).
+!macro ORCA_REPAIR_LEGACY_EXE_TASKBAR_PINS
+  Push $R6
+  Push $R7
+  ClearErrors
+  FindFirst $R6 $R7 "$QUICKLAUNCH\User Pinned\TaskBar\*.lnk"
+  ${DoUntil} ${Errors}
+    !insertmacro ORCA_REPAIR_LEGACY_EXE_SHORTCUT "$QUICKLAUNCH\User Pinned\TaskBar\$R7"
+    ClearErrors
+    FindNext $R6 $R7
+  ${Loop}
+  FindClose $R6
+  Pop $R7
+  Pop $R6
+!macroend
+
 !macro customInstall
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${MARKDOWN_PROGID}" "Markdown Document"
   !insertmacro ORCA_REGISTER_DOCUMENT_PROGID "${TABULAR_PROGID}" "Tabular Document"
@@ -102,6 +151,9 @@
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newStartMenuLink"
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$newDesktopLink"
   !insertmacro ORCA_REPAIR_MOVED_SHORTCUT "$QUICKLAUNCH\User Pinned\TaskBar\${SHORTCUT_NAME}.lnk"
+  !insertmacro ORCA_REPAIR_LEGACY_EXE_SHORTCUT "$newStartMenuLink"
+  !insertmacro ORCA_REPAIR_LEGACY_EXE_SHORTCUT "$newDesktopLink"
+  !insertmacro ORCA_REPAIR_LEGACY_EXE_TASKBAR_PINS
   ; Why: Explorer caches the association list until told otherwise.
   System::Call "shell32::SHChangeNotify(i,i,i,i) (0x08000000, 0x1000, 0, 0)"
   !insertmacro ORCA_REMOVE_INSTALL_LOCK

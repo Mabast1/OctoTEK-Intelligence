@@ -886,7 +886,9 @@ module.exports = {
     })
   },
   win: {
-    executableName: 'Orca',
+    // Pintella.exe. Installs from releases that shipped Orca.exe are handled in config/nsis
+    // (shortcut repair, other-install check) and by the CLI launcher's fallback.
+    executableName: brand.productName,
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
