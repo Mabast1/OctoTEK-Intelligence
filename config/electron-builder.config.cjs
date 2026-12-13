@@ -316,6 +316,24 @@ const windowsRuntimeResources = existsSync(
   : []
 
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
+// Dock, Finder and the app switcher show the name with its trademark sign. Only the display name
+// changes: the .app folder, executable, CFBundleName, bundle id and storage name stay plain.
+const macDisplayNameInfo = {
+  CFBundleDisplayName: productDisplayName,
+  LSHasLocalizedDisplayName: true
+}
+
+/** Every .lproj needs the localized display name, or macOS falls back to the plain bundle name. */
+function writeMacLocalizedDisplayName(appPath) {
+  const resources = join(appPath, 'Contents', 'Resources')
+  const strings = `"CFBundleDisplayName" = ${JSON.stringify(productDisplayName)};\n`
+  for (const entry of readdirSync(resources)) {
+    if (entry.endsWith('.lproj')) {
+      writeFileSync(join(resources, entry, 'InfoPlist.strings'), strings, 'utf8')
+    }
+  }
+}
+
 const macUsageDescriptions = {
   NSAppleEventsUsageDescription: `${productDisplayName} allows terminal-launched developer tools to automate local apps when you request it.`,
   NSBluetoothAlwaysUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
@@ -606,6 +624,10 @@ module.exports = {
       writeAppImageServeLauncher(context)
     }
     if (context.electronPlatformName === 'darwin') {
+      // Before signing, so the signature seals the localized names.
+      writeMacLocalizedDisplayName(
+        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+      )
       applyMacHelperFolderUsageDescriptions(
         join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
         context.packager.appInfo.productFilename
@@ -957,7 +979,7 @@ module.exports = {
       '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
       ...macTerminalHostSignIgnore
     ],
-    extendInfo: macUsageDescriptions,
+    extendInfo: { ...macUsageDescriptions, ...macDisplayNameInfo },
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
     hardenedRuntime: isMacRelease,
     // Dev notarization preserves TCC identifier/team identity across cdhash changes; unticketed hourly updates otherwise lose folder grants with EPERM and no prompt.
