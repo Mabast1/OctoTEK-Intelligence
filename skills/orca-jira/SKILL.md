@@ -20,7 +20,7 @@ Choose the executable once and reuse it for every later command:
   in sessions it starts when it knows their executable, such as WSL terminals and agent
   chats.
 - Otherwise, in a dev checkout whose session exposes `ORCA_DEV_REPO_ROOT`, use `orca-dev`.
-- Otherwise, on Linux outside an Pintella-managed terminal, use `orca-ide`. Never run bare
+- Otherwise, on Linux outside a Pintella-managed terminal, use `orca-ide`. Never run bare
   `orca` there — outside Pintella's terminals it normally resolves to the
   GNOME Orca screen reader (`/usr/bin/orca`) and starts speech on the user's machine.
 - Otherwise, use `orca`.

@@ -4,7 +4,7 @@ description: >-
   Build, debug, test, and publish Pintella plugins end to end: app, terminal, and icon themes,
   syntaxes, language packs, custom editors, HTML or TSX components sidebar panels, palette
   commands and shortcuts, and Node worker commands that react to workspace and agent events.
-  Use when the user asks to make, change, fix, or ship an Pintella plugin, to add a panel,
+  Use when the user asks to make, change, fix, or ship a Pintella plugin, to add a panel,
   command, theme, editor, or language to Pintella, or works in a folder with an orca-plugin.json.
   Use `orca-cli` only to list, enable, or disable plugins that are already installed.
 ---
@@ -21,7 +21,7 @@ Choose the executable once and reuse it for every later command:
   in sessions it starts when it knows their executable, such as WSL terminals and agent
   chats.
 - Otherwise, in a dev checkout whose session exposes `ORCA_DEV_REPO_ROOT`, use `orca-dev`.
-- Otherwise, on Linux outside an Pintella-managed terminal, use `orca-ide`. Never run bare
+- Otherwise, on Linux outside a Pintella-managed terminal, use `orca-ide`. Never run bare
   `orca` there — outside Pintella's terminals it normally resolves to the
   GNOME Orca screen reader (`/usr/bin/orca`) and starts speech on the user's machine.
 - Otherwise, use `orca`.

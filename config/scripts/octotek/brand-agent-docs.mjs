@@ -13,6 +13,9 @@ export const AGENT_DOC_ROOTS = [
   'skills',
   'skill-guides',
   'skill-stubs',
+  // Upstream moved the guide sources here (2026-12).
+  'src/cli/skills/guides',
+  'src/cli/skills/stubs',
   'resources/native-chat-visuals'
 ]
 
@@ -54,6 +57,10 @@ export function brandAgentDoc(text) {
   }
   for (const [pattern, replacement] of UPSTREAM_SITE_REWRITES) {
     branded = branded.replace(pattern, replacement)
+  }
+  // "an Orca" must not become "an Pintella".
+  if (!/^[AEIOU]/i.test(PRODUCT_NAME)) {
+    branded = branded.replace(new RegExp(`\\b([Aa])n (${PRODUCT_NAME})\\b`, 'g'), '$1 $2')
   }
   return branded
 }

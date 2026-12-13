@@ -6,7 +6,7 @@ description: Show a chart, diagram, table, report or mockup inline in this Pinte
 user-invocable: false
 ---
 
-# Inline visuals in an Pintella chat
+# Inline visuals in a Pintella chat
 
 Pintella can show an HTML page inside your reply. Use one whenever a visual would make the answer
 clearer.

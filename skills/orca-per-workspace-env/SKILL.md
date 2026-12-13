@@ -1,7 +1,7 @@
 ---
 name: orca-per-workspace-env
 description: >-
-  Set up, review, debug, or validate an Pintella per-workspace environment recipe: the
+  Set up, review, debug, or validate a Pintella per-workspace environment recipe: the
   on-demand, disposable runtime (cloud sandbox, VM, SSH host, or local container)
   Pintella creates fresh for each workspace. Use to stand up a new recipe end to end,
   fix an `environmentRecipes` entry in `orca.yaml`, scaffold provider lifecycle
@@ -21,7 +21,7 @@ Choose the executable once and reuse it for every later command:
   in sessions it starts when it knows their executable, such as WSL terminals and agent
   chats.
 - Otherwise, in a dev checkout whose session exposes `ORCA_DEV_REPO_ROOT`, use `orca-dev`.
-- Otherwise, on Linux outside an Pintella-managed terminal, use `orca-ide`. Never run bare
+- Otherwise, on Linux outside a Pintella-managed terminal, use `orca-ide`. Never run bare
   `orca` there — outside Pintella's terminals it normally resolves to the
   GNOME Orca screen reader (`/usr/bin/orca`) and starts speech on the user's machine.
 - Otherwise, use `orca`.

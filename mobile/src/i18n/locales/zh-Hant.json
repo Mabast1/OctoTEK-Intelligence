@@ -231,7 +231,7 @@
       "offline": "離線",
       "fontAndSize": "字型與大小",
       "keyRow": "按鍵列",
-      "leaveAppFooter": "「保持手機尺寸」可避免 CLI 工具重新繪製畫面。",
+      "leaveAppFooter": "計時結束後恢復桌面尺寸。",
       "noComputers": "尚未配對任何電腦。",
       "pinchFooter": "在終端機中用雙指縮放即可變更大小。",
       "reorderKeys": "調整按鍵順序",
@@ -247,7 +247,7 @@
       "predictiveEchoStyleDim": "淡化",
       "predictiveEchoStyleNone": "無",
       "typingHeading": "輸入",
-      "predictiveEchoFooter": "預測性本機回顯會在慢速連線上立即顯示輸入的字元。密碼與隱藏游標畫面會維持隱藏。",
+      "predictiveEchoFooter": "在主機回應前顯示輸入內容。",
       "predictiveEcho": "預測性本機回顯",
       "predictiveEchoStyle": "預測文字樣式"
     },
@@ -380,7 +380,14 @@
       "openLinkAnonymous": "瀏覽器中的網頁想在此裝置上開啟另一個應用程式。",
       "openLink": "開啟連結",
       "username": "使用者名稱",
-      "password": "密碼"
+      "password": "密碼",
+      "cookieImportTitleSingle": "代理程式請求使用你的 {{site}} 登入狀態",
+      "cookieImportTitleMany": "代理程式請求使用 {{count}} 個網站的登入狀態",
+      "cookieImportDescription": "從 {{source}} 匯入 {{sites}} 的 Cookie 至此設定檔。不會影響其他網站。",
+      "cookieRefreshDescription": "從 {{source}} 重新整理此設定檔中 {{sites}} 的 Cookie。不會影響其他網站。",
+      "dontAllow": "不允許",
+      "import": "匯入",
+      "refresh": "重新整理"
     },
     "interactions": {
       "rightClick": "右鍵點一下"
@@ -1428,12 +1435,12 @@
     "pairedServerAsk": {
       "title": "{{from}} 想傳訊息給這台電腦上的 {{to}}",
       "once": "允許一次",
+      "alwaysAllow": "一律允許",
       "always": "一律允許 {{server}}",
       "deny": "拒絕",
       "thisServer": "此伺服器",
       "onThisServer": "此伺服器",
       "serverAccess": "允許 {{server}} 上的代理程式傳送訊息給這裡的機器人嗎？",
-      "allow": "允許",
       "notNow": "稍後再說"
     },
     "tidyUpOff": {
@@ -2081,6 +2088,23 @@
       "viewedFile": "{{path}} 已檢視"
     },
     "native-chat": {
+      "botFold": {
+        "count": "{{count}} 則更新",
+        "memoryUpdated": "記憶已更新",
+        "toolAdded": "已新增工具",
+        "importDone": "匯入完成",
+        "ran": "已執行",
+        "automationCreated": "已建立自動化",
+        "automationUpdated": "已更新自動化",
+        "waitOver": "等待結束"
+      },
+      "botRequest": {
+        "asked": "已詢問",
+        "handedTo": "已交給"
+      },
+      "clientAsk": {
+        "pairedComputer": "已配對的電腦"
+      },
       "turnDiff": {
         "changed_one": "{{count}} 個已變更的檔案",
         "changed_other": "{{count}} 個已變更的檔案",
@@ -2422,6 +2446,7 @@
     "setup": {
       "alreadyActive": "電腦或另一支手機正在使用聽寫功能。請更新電腦上的 Orca，以便在多台裝置上同時聽寫。",
       "cloudModelNeedsKey": "需要 OpenAI 金鑰",
+      "openAiCompatibleLabel": "OpenAI 相容",
       "inUseNeedsUpdate": "另一台裝置已在使用聽寫功能。若要在兩台裝置上都能聽寫，{{update}}。",
       "deleteFailed": "無法刪除模型",
       "desktopUpdateRequired": "請更新已配對電腦上的 Orca 桌面版，以使用行動版語音設定。",
@@ -3984,6 +4009,7 @@
       "showMoreHint": "顯示完整訊息"
     },
     "queuedMessageCardRow": {
+      "automation": "自動化",
       "images_one": "{{count}} 張圖片",
       "images_other": "{{count}} 張圖片",
       "moreActions": "更多操作",
@@ -4668,7 +4694,6 @@
       "voice": "語音"
     },
     "nativeChatSettingsScreen": {
-      "defaultViewFooter": "長按單一工作階段，即可從選單切換。",
       "openInChat": "在聊天中開啟代理程式工作階段"
     },
     "menuScreen": {
@@ -4677,7 +4702,7 @@
     },
     "nativeChatText": {
       "heading": "文字",
-      "footer": "在聊天中用雙指縮放即可調整，設定會儲存在這裡。",
+      "footer": "在聊天中用雙指縮放文字。",
       "size": "文字大小",
       "sizeDefault": "預設",
       "sizePoints": "{{size}} pt",
@@ -4692,10 +4717,7 @@
       "spacingCompact": "緊密",
       "spacingDefault": "預設",
       "spacingRelaxed": "寬鬆",
-      "reset": "重設文字設定",
-      "previewQuestion": "為什麼恢復測試不穩定？",
-      "previewTools": "讀取了 3 個檔案 · 執行了 pnpm test",
-      "previewAnswer": "串流還在將緩衝資料寫出時，測試就開始等待 `setTimeout(0)`，因此只有資料先寫完，測試才會通過。"
+      "reset": "重設文字設定"
     },
     "nativeNotificationDeliverySettings": {
       "loadFailed": "無法載入通知傳送設定。請重新開啟此畫面再試一次。",
@@ -5391,7 +5413,10 @@
     "reviewErrors": {
       "failedToLoadJobLog": "無法載入工作記錄",
       "requestFailed": "要求失敗",
-      "unableToLoadPrDetails": "無法載入 PR 詳細資訊。"
+      "unableToLoadPrDetails": "無法載入 PR 詳細資訊。",
+      "connectionChanged": "Orca 伺服器連線已變更。請重試。",
+      "targetCheckTimedOut": "確認執行中的 Orca 伺服器時逾時。",
+      "desktopUpdateRequired": "請更新電腦版 Orca，才能編輯此項目或載入其存放庫選項。"
     }
   },
   "tasks": {
@@ -6026,6 +6051,39 @@
       "loadSparsePresetsFailed": "載入稀疏預設失敗。",
       "saveSparsePresetFailed": "儲存稀疏預設失敗。",
       "searchBranchesFailed": "搜尋分支失敗。"
+    },
+    "hostedReview": {
+      "priorityUrgent": "緊急",
+      "noReviewers": "無審查人",
+      "unknownHead": "未知來源分支",
+      "base": "基底分支",
+      "closePullRequestTitle": "關閉 PR",
+      "closePrConfirm": "要關閉 PR #{{number}} 嗎？",
+      "closePrLabel": "關閉 PR",
+      "reopenPullRequestTitle": "重新開啟 PR",
+      "reopenPrConfirm": "要重新開啟 PR #{{number}} 嗎？",
+      "reopenPrLabel": "重新開啟 PR",
+      "closeMergeRequestTitle": "關閉合併請求",
+      "closeMrConfirm": "要關閉合併請求 #{{number}} 嗎？",
+      "closeMrLabel": "關閉合併請求",
+      "reopenMergeRequestTitle": "重新開啟合併請求",
+      "reopenMrConfirm": "要重新開啟合併請求 #{{number}} 嗎？",
+      "reopenMrLabel": "重新開啟合併請求",
+      "closeIssueTitle": "關閉議題",
+      "closeIssueConfirm": "要關閉議題 #{{number}} 嗎？",
+      "reopenIssueTitle": "重新開啟議題",
+      "reopenIssueConfirm": "要重新開啟議題 #{{number}} 嗎？"
+    },
+    "jiraFilters": {
+      "reported": "已回報"
+    },
+    "repositories": {
+      "count_one": "{{count}} 個存放庫",
+      "count_other": "{{count}} 個存放庫",
+      "partialLoadFailed_one": "共 {{count}} 個存放庫，其中 {{failed}} 個載入失敗。",
+      "partialLoadFailed_other": "共 {{count}} 個存放庫，其中 {{failed}} 個載入失敗。",
+      "localHooks": "本機鉤子",
+      "repositoryHooks": "存放庫鉤子"
     }
   },
   "terminal": {
@@ -6398,6 +6456,7 @@
       "botFolderMissing": "機器人的資料夾已無法使用。",
       "botPaused": "{{bot}} 已暫停，因此 Orca 略過了這次執行。",
       "earlierRunQueued": "先前的排程執行仍在等待啟動，因此 Orca 略過了這次執行。",
+      "sessionBusy": "工作階段忙碌中",
       "precheckDidNotExit": "預檢未在 {{seconds}} 秒內結束。",
       "newWorkspaceDidNotStart": "新工作區及其代理程式未在 {{seconds}} 秒內啟動。",
       "chatDidNotTakeRun": "代理程式的聊天未在 {{seconds}} 秒內接收此執行。",
@@ -6525,7 +6584,7 @@
         "bar": {
           "tooltip": {
             "claudeNoUsageFromHost": "沒有來自 {{server}} 的用量資料",
-            "remoteOwnerNotConfigured": "{{server}} 上尚未設定",
+            "remoteOwnerNotConfigured": "未設定",
             "claudeUnknownOnHost": "無法從 {{server}} 取得 Claude 用量。可能尚未在該主機登入，或使用 API 金鑰計費。",
             "remoteOwnerSignInSavedHere": "登入資訊僅儲存在這台電腦上。",
             "f8b8dbed85": "用量不可用",
@@ -6842,8 +6901,6 @@
       "folder": "資料夾",
       "copyPath": "複製路徑",
       "pathCopied": "已複製路徑",
-      "tidyNightLine": "每晚凌晨 3 點後",
-      "tidyWeekLine": "每週一次，凌晨 3 點後",
       "withAccess": "{{service}}：{{people}} 有存取權限",
       "requests_one": "{{count}} 個請求",
       "requests_other": "{{count}} 個請求",
@@ -6972,7 +7029,12 @@
         "workingCount_other": "{{count}} 個執行中",
         "filterBot": "機器人",
         "needsYouCount": "{{count}} 個需要你",
-        "workingCount": "{{count}} 個執行中"
+        "workingCount": "{{count}} 個執行中",
+        "filterShow": "顯示來自以下位置的項目",
+        "filterEverywhere": "所有位置",
+        "allClearInGroup": "{{group}} 中暫無需要你的項目",
+        "showEverywhere": "顯示所有位置",
+        "sourceBotSettings": "機器人設定"
       },
       "closeThread": "關閉討論串",
       "closedThreads": "已關閉的討論串",
@@ -7454,12 +7516,8 @@
       "nowFailed": "無法開始整理。請再試一次。",
       "undoSuperseded": "記憶在這次整理之後已有變更，因此維持現狀。",
       "undoFailed": "無法復原整理。",
-      "everyNight": "每晚",
-      "everyWeek": "每週一次",
       "title": "記憶維護",
-      "on": "夜間整理記憶",
       "turnedOff": "連續 10 次整理失敗後已關閉。",
-      "every": "頻率",
       "lastTidied": "上次整理",
       "never": "尚未",
       "tidying": "整理中…",
@@ -7477,7 +7535,6 @@
       "summaryTitle": "上次整理",
       "undoStale": "之後又執行了較新的整理。復原前請先檢視。",
       "backToTidyUp": "返回記憶維護",
-      "footerShort": "只會更改記憶檔案。會消耗你的代理程式方案額度。",
       "undoNoteShort": "將 MEMORY.md 恢復到這次整理之前的狀態。",
       "merged_one": "已合併 {{count}} 行重複內容",
       "filed_one": "已將 {{count}} 行歸入 memory/{{topic}}.md",
@@ -8898,7 +8955,9 @@
         "off": "關閉",
         "suggested": "建議 · {{when}}",
         "memoryIndex": "它的記憶索引，包含分享的筆記",
-        "flagIn": "{{where}} 中：{{flag}}"
+        "flagIn": "{{where}} 中：{{flag}}",
+        "files_one": "{{count}} 個檔案",
+        "files_other": "{{count}} 個檔案"
       },
       "lines": "{{count}} 行",
       "backToSharing": "返回分享",

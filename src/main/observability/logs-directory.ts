@@ -14,7 +14,7 @@ function getUserDataDir(): string {
     return join(home, 'Library', 'Application Support', USER_DATA_FOLDER_NAME)
   }
   if (platform() === 'win32') {
-    return join(process.env.APPDATA ?? home, USER_DATA_FOLDER_NAME)
+    return join(process.env.APPDATA?.trim() || home, USER_DATA_FOLDER_NAME)
   }
   return join(home, '.config', USER_DATA_FOLDER_NAME)
 }

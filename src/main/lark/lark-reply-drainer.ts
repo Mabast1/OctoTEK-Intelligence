@@ -2,16 +2,22 @@
 import type { JournalConnectorReplyRow } from '../../shared/agent-session/journal/journal-connector-reply'
 import { outcomeSentence } from '../connector-cloud/connector-reply-outcome-sentence'
 import type { ConnectorReplyJournal } from '../connector-cloud/connector-reply-outbox'
-import { deliverLarkAnswer, type LarkDeliveryTarget } from './lark-bridge-delivery'
-import { parseLarkConversationExternalId } from './lark-message-text'
+import {
+  deliverLarkAnswer,
+  deliverLarkMessage,
+  type LarkDeliveryTarget
+} from './lark-bridge-delivery'
+import { buildNoteCard } from './lark-cards'
+import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
+import { PRODUCT_NAME } from '../../shared/branding/product-brand'
+
+export { larkReplyAccount } from './lark-message-text'
 
 const OUTBOX_PAGE_SIZE = 50
 const OUTBOX_RETRY_BASE_MS = 1_000
 const OUTBOX_RETRY_MAX_MS = 30_000
-
-export const larkReplyAccount = (appId: string): string => `lark:${appId}`
 
 type FilledRow = JournalConnectorReplyRow & { fill: NonNullable<JournalConnectorReplyRow['fill']> }
 
@@ -27,6 +33,12 @@ export type LarkReplyDrainerDeps = {
     client: LarkRestClient,
     externalId: string,
     deliveryIds: readonly string[]
+  ) => Promise<void>
+  /** Closes pre-restart persisted status cards whose deliveries are no longer in the reply journal. */
+  sweepOrphanStatusCards?: (
+    journal: ConnectorReplyJournal,
+    client: LarkRestClient,
+    appId: string
   ) => Promise<void>
   retryBaseMs?: number
 }
@@ -144,6 +156,14 @@ export class LarkReplyDrainer {
         break
       }
     }
+    if (this.drainTokens.get(appId) === token && this.deps.sweepOrphanStatusCards) {
+      try {
+        await this.deps.sweepOrphanStatusCards(journal, client, appId)
+      } catch (error) {
+        hadFailure = true
+        console.warn('[lark-bridge] orphan status card sweep failed; will retry', { appId, error })
+      }
+    }
     if (hadFailure) {
       this.scheduleRetry(appId)
       return
@@ -167,8 +187,21 @@ export class LarkReplyDrainer {
     if (!target) {
       return
     }
+    if (outcome === 'no_answer') {
+      await deliverLarkMessage(
+        client,
+        target,
+        'interactive',
+        buildNoteCard(outcomeSentence(outcome, PRODUCT_NAME, toolsRan)),
+        {
+          replyInThreadDisabled: this.deps.replyInThreadDisabled,
+          uuid: answerDeliveryId
+        }
+      )
+      return
+    }
     const markdown =
-      outcome === 'answered' && prose ? prose : outcomeSentence(outcome, 'Orca', toolsRan)
+      outcome === 'answered' && prose ? prose : outcomeSentence(outcome, PRODUCT_NAME, toolsRan)
     const footerText =
       outcome === 'answered' && tookMs !== undefined
         ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`

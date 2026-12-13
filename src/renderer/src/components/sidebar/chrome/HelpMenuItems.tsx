@@ -30,6 +30,7 @@ import {
   RELEASE_REPOSITORY_URL
 } from '../../../../../shared/branding/product-brand'
 import { showsExternalLink } from '../../../../../shared/branding/upstream-links'
+import { appStoreActions } from '@/store/actions'
 
 const DOCS_URL = 'https://orca.dev/docs'
 const CHANGELOG_URL = 'https://orca.dev/changelog'
@@ -123,8 +124,8 @@ export function HelpMenuItems({
   lastShowOnboardingAtRef: React.RefObject<number>
 }): React.JSX.Element {
   const t = useTranslate()
-  const openSettingsPage = useAppStore((s) => s.openSettingsPage)
-  const openSettingsTarget = useAppStore((s) => s.openSettingsTarget)
+  const openSettingsPage = appStoreActions.openSettingsPage
+  const openSettingsTarget = appStoreActions.openSettingsTarget
   const updateStatus = useAppStore((s) => s.updateStatus)
   const updateCheckModifiersRef = React.useRef(NO_UPDATE_CHECK_MODIFIERS)
   const updateCheckHint = getUpdateCheckHint()

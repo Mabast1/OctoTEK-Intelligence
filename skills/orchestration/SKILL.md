@@ -7,7 +7,7 @@ description: >-
   parallelize or fan out code changes across agents, worktrees or branches;
   use Pintella workers for those. Also use when the work needs a different agent
   (such as Codex from Claude) or its own Pintella workspace: "Have Codex (or
-  Claude) review this and report back" means an Pintella worker of that agent.
+  Claude) review this and report back" means a Pintella worker of that agent.
   Also use when you are a dispatched worker (a prompt with Task and Dispatch
   IDs: ask, worker_done). Unless the user asks for Pintella workers or a named
   agent, searches, reads and research in your workspace stay with your own
@@ -31,7 +31,7 @@ Choose the executable once and reuse it for every later command:
   in sessions it starts when it knows their executable, such as WSL terminals and agent
   chats.
 - Otherwise, in a dev checkout whose session exposes `ORCA_DEV_REPO_ROOT`, use `orca-dev`.
-- Otherwise, on Linux outside an Pintella-managed terminal, use `orca-ide`. Never run bare
+- Otherwise, on Linux outside a Pintella-managed terminal, use `orca-ide`. Never run bare
   `orca` there — outside Pintella's terminals it normally resolves to the
   GNOME Orca screen reader (`/usr/bin/orca`) and starts speech on the user's machine.
 - Otherwise, use `orca`.

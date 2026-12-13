@@ -60,12 +60,23 @@ export const HOME_FOLDER_NAME = BRANDING_ENABLED ? PRODUCT_NAME : 'orca'
 export const UPSTREAM_HOME_FOLDER_NAME = 'orca'
 
 /** Rewrites upstream naming in display copy; leaves `orca` commands, paths and schemes alone. */
+// "an Orca" reads wrong once the name starts with a consonant ("an Pintella").
+const STARTS_WITH_VOWEL = /^[AEIOU]/i.test(PRODUCT_NAME)
+const AN_PRODUCT = new RegExp(`\\b([Aa])n (${PRODUCT_NAME})\\b`, 'g')
+export function fixProductArticle(text: string): string {
+  return STARTS_WITH_VOWEL || !text.includes(PRODUCT_NAME)
+    ? text
+    : text.replace(AN_PRODUCT, '$1 $2')
+}
+
 export function brandProductCopy(text: string, context: BrandCopyContext): string {
   if (!BRANDING_ENABLED) {
     return text
   }
   const sited = text.includes('orca.dev') ? text.replace(UPSTREAM_SHARE_ORIGIN, 'https://…/') : text
-  const renamed = sited.includes('Orca') ? sited.replace(UPSTREAM_NAME, PRODUCT_NAME) : sited
+  const renamed = sited.includes('Orca')
+    ? fixProductArticle(sited.replace(UPSTREAM_NAME, PRODUCT_NAME))
+    : sited
   const branded = renamed.includes('ORCA')
     ? renamed.replace(UPSTREAM_WORDMARK, PRODUCT_NAME)
     : renamed
@@ -94,8 +105,10 @@ export function brandAgentProse(text: string): string {
   if (!BRANDING_ENABLED || !text.includes('Orca')) {
     return text
   }
-  return text.replace(UPSTREAM_NAME_IN_PROSE, (match, kept: string | undefined) =>
-    kept ? match : PRODUCT_NAME
+  return fixProductArticle(
+    text.replace(UPSTREAM_NAME_IN_PROSE, (match, kept: string | undefined) =>
+      kept ? match : PRODUCT_NAME
+    )
   )
 }
 
