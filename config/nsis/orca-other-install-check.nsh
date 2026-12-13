@@ -22,8 +22,11 @@
         StrCpy ${OUT} "unknown"
       ${elseIf} $R5 != $INSTDIR
       ${andIf} $R5 != "$INSTDIR\"
-      ${andIf} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
-        StrCpy ${OUT} "other"
+        ; An install from before the product-named executable still has Orca.exe.
+        ${if} ${FileExists} "$R5\${APP_EXECUTABLE_FILENAME}"
+        ${orIf} ${FileExists} "$R5\Orca.exe"
+          StrCpy ${OUT} "other"
+        ${endIf}
       ${endIf}
     ${elseIf} $R7 != ${ORCA_ERROR_FILE_NOT_FOUND}
       StrCpy ${OUT} "unknown"

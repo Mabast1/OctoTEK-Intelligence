@@ -624,9 +624,19 @@
       "reason": "Neden: ",
       "denyAndSend": "Reddet ve gönder",
       "sendAndKeepPlanning": "Gönder ve planlamaya devam et",
-      "declineWords": "Veya {{agent}} ajanına bunun yerine ne yapacağını söyleyin…",
+      "declineWords": "Bunun yerine {{agent}} ajanına söyle…",
       "declineWordsPlan": "Veya {{agent}} ajanına neyi değiştireceğini söyleyin…",
-      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir"
+      "declineWordsHint": "Notunuz {{option}} ile birlikte gönderilir",
+      "runCommandTitle": "Bu komut çalıştırılsın mı?",
+      "allowForSession": "Oturum boyunca izin ver",
+      "denyAndStop": "Reddet ve durdur",
+      "showAll": "Tümünü göster",
+      "showMore": "Daha fazla",
+      "showLess": "Daha az",
+      "showMoreReason": "Tam nedeni göster",
+      "showLessReason": "Nedenin daha azını göster",
+      "declineWordsLabel": "Reddet ve {{agent}} ajanına bunun yerine ne yapacağını söyle",
+      "declineWordsPlanLabel": "Planlamaya devam et ve {{agent}} ajanına neyi değiştireceğini söyle"
     },
     "promptCard": {
       "queueLabel": "Bekleyen {{total}} öğe arasında {{position}}. sırada",
@@ -2905,6 +2915,7 @@
       "failedPolicy": "Güncelleme politikanız bu güncellemeye izin vermiyor.",
       "failedServerPolicy": "Bu sunucunun yönetici ilkesi bu güncellemeye izin vermiyor.",
       "failedVersionMismatch": "İndirilen güncelleme, yüklenmeden önce değişti. Yeniden denemeden önce tekrar kontrol edin.",
+      "failedRuntimeChanged": "Orca son kontrolden bu yana yeniden başlatıldı. Yeniden denemeden önce tekrar kontrol edin.",
       "failedGone": "Bilgisayar artık bu güncellemeyi sunmuyor.",
       "failedDownload": "İndirme kesintiye uğradı.",
       "failedTimeout": "Bilgisayar güncellemeyle ilgili yanıt vermeyi bıraktı.",
@@ -4697,8 +4708,12 @@
       "chat": "Sohbet",
       "updateAvailable": "Güncelleme mevcut"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Ajan oturumlarını sohbette aç"
+    "defaultAgentView": {
+      "title": "Varsayılan ajan görünümü",
+      "chat": "Sohbet",
+      "tui": "TUI",
+      "chatDescription": "Biçimli mesajları ve kodu okuyun.",
+      "tuiDescription": "Ajanı terminalden yönetin."
     },
     "menuScreen": {
       "privacyPolicy": "Gizlilik politikası",
@@ -7456,7 +7471,9 @@
       "memoryFiles_other": "{{count}} dosya",
       "none": "Yok",
       "readFailed": "Yüklenemedi",
-      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor."
+      "usingChatDefault": "Sohbet varsayılanınız kullanılıyor.",
+      "tidyEveryDayLine": "Her gün {{time}} sonrası",
+      "tidyEveryWeekLine": "Her 7 günde bir {{time}} sonrası"
     },
     "newHomeChat": {
       "action": "Yeni Ana sohbet",
@@ -8039,7 +8056,16 @@
       "undone": "Geri alındı",
       "undoAll": "Bu hafıza temizliğini geri al",
       "summaryTitle": "Son hafıza temizliği",
-      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin."
+      "undoStale": "Arada daha yeni bir temizlik yapıldı. Geri almadan önce onu inceleyin.",
+      "everyDay": "Her gün",
+      "everySevenDays": "Her 7 günde bir",
+      "everyDayAfter": "Her gün {{time}} sonrası",
+      "everySevenDaysAfter": "Her 7 günde bir {{time}} sonrası",
+      "usesComputerClock": "Bilgisayar saatini kullanır.",
+      "onLabel": "Belleği düzenle",
+      "schedule": "Zamanlama",
+      "repeat": "Yinele",
+      "runAfter": "Şu saatten sonra çalıştır"
     },
     "search": {
       "pausedMatches_one": "{{count}} duraklatılmış eşleşme",

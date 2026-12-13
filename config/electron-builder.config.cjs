@@ -3,6 +3,10 @@ const { hideLocalMacBuilds } = require('./scripts/octotek/hide-local-mac-builds.
 const brand = require('../src/shared/branding/brand.json')
 // Permission prompts show the name with its trademark sign; bundle and file names stay plain.
 const productDisplayName = `${brand.productName}${brand.trademark ?? ''}`
+// Download file names follow the brand (plain name, no trademark sign). Updaters read the
+// file name from latest*.yml, so renaming them does not break updates from older installs.
+const brandArtifactPrefix = (upstreamName) =>
+  upstreamName.replace(/^orca-/, `${brand.productName}-`)
 const {
   chmodSync,
   existsSync,
@@ -316,6 +320,24 @@ const windowsRuntimeResources = existsSync(
   : []
 
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
+// Dock, Finder and the app switcher show the name with its trademark sign. Only the display name
+// changes: the .app folder, executable, CFBundleName, bundle id and storage name stay plain.
+const macDisplayNameInfo = {
+  CFBundleDisplayName: productDisplayName,
+  LSHasLocalizedDisplayName: true
+}
+
+/** Every .lproj needs the localized display name, or macOS falls back to the plain bundle name. */
+function writeMacLocalizedDisplayName(appPath) {
+  const resources = join(appPath, 'Contents', 'Resources')
+  const strings = `"CFBundleDisplayName" = ${JSON.stringify(productDisplayName)};\n`
+  for (const entry of readdirSync(resources)) {
+    if (entry.endsWith('.lproj')) {
+      writeFileSync(join(resources, entry, 'InfoPlist.strings'), strings, 'utf8')
+    }
+  }
+}
+
 const macUsageDescriptions = {
   NSAppleEventsUsageDescription: `${productDisplayName} allows terminal-launched developer tools to automate local apps when you request it.`,
   NSBluetoothAlwaysUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
@@ -474,6 +496,7 @@ module.exports = {
     'out/main/wsl-transcript-fs-process-entry.js',
     'out/main/foreign-sqlite-reader-entry.js',
     'out/main/agent-identity-worker-entry.js',
+    'out/main/imessage-worker-entry.js',
     'out/main/bots-db-worker-entry.js',
     'out/main/orchestration-reader-entry.js',
     'out/main/session-search-worker-entry.js',
@@ -606,6 +629,10 @@ module.exports = {
       writeAppImageServeLauncher(context)
     }
     if (context.electronPlatformName === 'darwin') {
+      // Before signing, so the signature seals the localized names.
+      writeMacLocalizedDisplayName(
+        join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`)
+      )
       applyMacHelperFolderUsageDescriptions(
         join(context.appOutDir, `${context.packager.appInfo.productFilename}.app`),
         context.packager.appInfo.productFilename
@@ -860,7 +887,9 @@ module.exports = {
     })
   },
   win: {
-    executableName: 'Orca',
+    // Pintella.exe. Installs from releases that shipped Orca.exe are handled in config/nsis
+    // (shortcut repair, other-install check) and by the CLI launcher's fallback.
+    executableName: brand.productName,
     // SignPath signs Windows installers after packaging, so set release publisherName explicitly.
     // Unsigned dev channels omit it or updater signature checks reject dev updates and return to stable.
     // Sign hook signs nothing: it relays transient NSIS uninstaller files to CI SignPath; unset relay env leaves local/dev builds inert.
@@ -910,7 +939,7 @@ module.exports = {
     ]
   },
   nsis: {
-    artifactName: getWindowsInstallerArtifactName(),
+    artifactName: brandArtifactPrefix(getWindowsInstallerArtifactName()),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
     createDesktopShortcut: 'always',
@@ -957,7 +986,7 @@ module.exports = {
       '/Contents/MacOS/orca-(notification-status|keyboard-layout|process-footprint|socket-owner|provider-exec)$',
       ...macTerminalHostSignIgnore
     ],
-    extendInfo: macUsageDescriptions,
+    extendInfo: { ...macUsageDescriptions, ...macDisplayNameInfo },
     // Local macOS builds need no release credentials; hardening/notarization stay on explicit release paths.
     hardenedRuntime: isMacRelease,
     // Dev notarization preserves TCC identifier/team identity across cdhash changes; unticketed hourly updates otherwise lose folder grants with EPERM and no prompt.
@@ -1028,7 +1057,7 @@ module.exports = {
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
   forceCodeSigning: isMacRelease,
   dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}',
+    artifactName: brandArtifactPrefix('orca-macos-${arch}.${ext}'),
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
     format: 'ULFO'
   },
@@ -1140,7 +1169,7 @@ module.exports = {
   publish: {
     provider: 'github',
     owner: 'Mabast1',
-    repo: devChannelRepo ?? 'OctoTEK-Intelligence',
+    repo: devChannelRepo ?? 'Pintella',
     // Keep main-repo releases draft until release-cut verifies all assets; early --publish always would expose missing Windows installers.
     releaseType: devChannelRepo ? 'prerelease' : 'draft',
     ...getWindowsUpdateChannelPublishOptions()

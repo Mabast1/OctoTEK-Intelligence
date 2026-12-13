@@ -1,4 +1,5 @@
 import { translateMain } from '../i18n/main-i18n'
+import { COMPANY_NAME } from '../../shared/branding/product-brand'
 export type GpuAccelerationAboutPanelOptions = {
   appName: string
   appVersion: string
@@ -44,9 +45,15 @@ export function createGpuAccelerationAboutPanelOptions({
   const status = translateMain('native.about.gpu.summary', 'GPU acceleration: {{status}}', {
     status: describeGpuAcceleration(gpuFeatureStatus, gpuFallbackActive)
   })
+  // "Pintella™ by OctoTEK", as on the website.
+  const byCompany = COMPANY_NAME
+    ? translateMain('native.about.byCompany', 'by {{company}}', { company: COMPANY_NAME })
+    : ''
   return {
     applicationName: appName,
     applicationVersion: appVersion,
-    ...(platform === 'linux' ? { copyright: status } : { credits: status })
+    ...(platform === 'linux'
+      ? { copyright: byCompany ? `${byCompany}\n${status}` : status }
+      : { credits: status, ...(byCompany ? { copyright: byCompany } : {}) })
   }
 }

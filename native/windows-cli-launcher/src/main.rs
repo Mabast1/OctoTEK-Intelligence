@@ -20,6 +20,16 @@ use std::process::{exit, Command};
 
 const SERVER_CONFIG_FILENAME: &str = "orca-launcher.cfg";
 
+// The packaged app executable follows the product name (set at build time from brand.json);
+// Orca.exe is what earlier builds shipped, kept so a launcher never strands an older layout.
+const APP_EXECUTABLES: [&str; 2] = [
+    match option_env!("ORCA_APP_EXECUTABLE") {
+        Some(name) => name,
+        None => "Orca.exe",
+    },
+    "Orca.exe",
+];
+
 #[cfg(windows)]
 mod administrator_status;
 
@@ -40,24 +50,27 @@ fn main() {
 
     let Some(resources_directory) = launcher.parent().and_then(Path::parent) else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate the app executable next to \"{}\"",
             launcher.display()
         ))
     };
     let Some(app_directory) = resources_directory.parent() else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate the app executable next to \"{}\"",
             resources_directory.display()
         ))
     };
 
-    let electron_path = app_directory.join("Orca.exe");
-    if !electron_path.is_file() {
+    let Some(electron_path) = APP_EXECUTABLES
+        .iter()
+        .map(|name| app_directory.join(name))
+        .find(|path| path.is_file())
+    else {
         fail(&format!(
-            "Unable to locate Orca.exe next to \"{}\"",
+            "Unable to locate the app executable next to \"{}\"",
             resources_directory.display()
-        ));
-    }
+        ))
+    };
 
     let cli_path: PathBuf = resources_directory
         .join("app.asar.unpacked")
