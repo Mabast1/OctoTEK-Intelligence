@@ -3,9 +3,14 @@ import { chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync
 import path from 'node:path'
 import { MACOS_DEPLOYMENT_TARGET } from '../posix/build-provider-exec.mjs'
 
+const brand = JSON.parse(
+  readFileSync(new URL('../../../../src/shared/branding/brand.json', import.meta.url), 'utf8')
+)
+
 const repoRoot = path.resolve(import.meta.dirname, '../../../..')
 const packagePath = path.join(repoRoot, 'native', 'computer-use-macos')
 const binaryPath = path.join(packagePath, '.build', 'release', 'orca-computer-use-macos')
+// Frozen file name: the app and its launcher find the helper by this path. Its visible name follows brand.json.
 const appPath = path.join(packagePath, '.build', 'release', 'OctoTEK Computer Use.app')
 const appExecutablePath = path.join(appPath, 'Contents', 'MacOS', 'orca-computer-use-macos')
 const appIconPath = path.join(appPath, 'Contents', 'Resources', 'AppIcon.icns')
@@ -16,7 +21,7 @@ const entitlementsPath = path.join(
   'entitlements.computer-use.mac.plist'
 )
 const bundleId = process.env.ORCA_COMPUTER_MACOS_BUNDLE_ID ?? 'io.octotek.app.computer-use'
-const displayName = 'OctoTEK Computer Use'
+const displayName = `${brand.productName} Computer Use`
 const signingIdentity = resolveSigningIdentity()
 const universalTriples = ['arm64-apple-macosx', 'x86_64-apple-macosx']
 
@@ -152,9 +157,11 @@ function infoPlist() {
   <key>LSUIElement</key>
   <true/>
   <key>NSAccessibilityUsageDescription</key>
-  <string>OctoTEK Computer Use needs Accessibility permission to read and interact with app interfaces when you ask OctoTEK to use apps.</string>
+  <string>${escapePlist(displayName)} needs Accessibility permission to read and interact with app interfaces when you ask ${escapePlist(brand.productName)} to use apps.</string>
   <key>NSScreenCaptureUsageDescription</key>
-  <string>OctoTEK Computer Use needs Screen Recording permission to capture app windows when you ask OctoTEK to inspect your screen.</string>
+  <string>${escapePlist(displayName)} needs Screen Recording permission to capture app windows when you ask ${escapePlist(brand.productName)} to inspect your screen.</string>
+  <key>OrcaProductName</key>
+  <string>${escapePlist(brand.productName)}</string>
 </dict>
 </plist>
 `

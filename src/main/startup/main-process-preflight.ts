@@ -1,4 +1,5 @@
 import { installElectronNativeServices } from '../host/electron-native-services'
+import { APP_STORAGE_NAME } from '../../shared/branding/product-brand'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
 import { app } from 'electron'
 import os from 'node:os'
@@ -216,6 +217,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   // Electron fixes the Keychain service name before ready; dev userData is already pinned so renaming cannot shift it.
   if (state.devInstanceIdentity && shouldApplyPreReadyAppName(state.devInstanceIdentity)) {
     app.setName(state.devInstanceIdentity.appName)
+  } else if (app.isPackaged && app.getName() !== APP_STORAGE_NAME) {
+    // The bundle carries the product name; the Keychain key and settings folder keep the frozen storage name.
+    app.setName(APP_STORAGE_NAME)
   }
   state.startupDiagnosticsEnabled = isStartupDiagnosticsEnabled()
   if (state.startupDiagnosticsEnabled) {

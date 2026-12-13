@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 // Slack's routes: the desktop's config grants and per-colleague apps, the install return, and the
 // events Slack sends each colleague's app.
 import {
@@ -46,7 +47,12 @@ const eventsUrl = (service: SlackService, appId: string) =>
 
 function slackRefused(error: unknown): Answer {
   if (error instanceof SlackError) {
-    console.warn('[connector] slack refused', error.method, error.code, JSON.stringify(error.detail))
+    console.warn(
+      '[connector] slack refused',
+      error.method,
+      error.code,
+      JSON.stringify(error.detail)
+    )
     if (error.code === 'invalid_auth' || error.code === 'token_expired') {
       return { status: 409, body: { error: 'grant_expired' } }
     }
@@ -383,13 +389,16 @@ export async function oauthReturn(service: SlackService, url: URL): Promise<Resp
   if (!appId) {
     return messagePage(
       'This link has expired',
-      'Start setting up Slack for this colleague again from OctoTEK.'
+      `Start setting up Slack for this colleague again from ${PRODUCT_NAME}.`
     )
   }
   const app = await service.directory.slackApp(appId)
   const code = url.searchParams.get('code')
   if (!app || !code) {
-    return messagePage('Slack was not connected', 'The install was cancelled. You can try again from OctoTEK.')
+    return messagePage(
+      'Slack was not connected',
+      `The install was cancelled. You can try again from ${PRODUCT_NAME}.`
+    )
   }
   const access = await slackCall<{
     access_token: string
@@ -406,7 +415,7 @@ export async function oauthReturn(service: SlackService, url: URL): Promise<Resp
     await service.directory.updateSlackApp(appId, { oauthFailure: 'other_user' })
     return messagePage(
       'Installed by someone else',
-      'Only the Slack user who connected this workspace in OctoTEK can install its colleagues. Ask them to finish the install.'
+      `Only the Slack user who connected this workspace in ${PRODUCT_NAME} can install its colleagues. Ask them to finish the install.`
     )
   }
   const installer = await slackCall<{ user: SlackUser }>(
@@ -428,7 +437,7 @@ export async function oauthReturn(service: SlackService, url: URL): Promise<Resp
   })
   return messagePage(
     `${app.botName} is in Slack`,
-    'You can close this tab and go back to OctoTEK. Mention it in a channel or send it a direct message.'
+    `You can close this tab and go back to ${PRODUCT_NAME}. Mention it in a channel or send it a direct message.`
   )
 }
 
@@ -592,7 +601,7 @@ async function handleEvent(service: SlackService, app: SlackApp, event: SlackEve
         channel: event.channel,
         user: event.user,
         thread_ts: threadTs,
-        text: `Only people ${install.installerName ?? 'its owner'} added can ask ${app.botName}. Ask them to add you to its Who can ask list in OctoTEK.`
+        text: `Only people ${install.installerName ?? 'its owner'} added can ask ${app.botName}. Ask them to add you to its Who can ask list in ${PRODUCT_NAME}.`
       },
       token
     ).catch(() => undefined)
@@ -603,7 +612,7 @@ async function handleEvent(service: SlackService, app: SlackApp, event: SlackEve
         channel: event.channel,
         user: event.user,
         thread_ts: threadTs,
-        text: `${app.botName} isn't online right now: the computer that runs it is off or signed out of OctoTEK.`
+        text: `${app.botName} isn't online right now: the computer that runs it is off or signed out of ${PRODUCT_NAME}.`
       },
       token
     ).catch(() => undefined)

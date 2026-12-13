@@ -18,7 +18,7 @@ import { openServeBundlePark } from '../../../shared/remote-runtime/serve-superv
 import { ORCAD_BROWSER_PARK_LABEL } from '../../../shared/remote-runtime/serve-supervisor/serve-bundle-coordination'
 import { errorMessage } from '../../../shared/errors/error-message'
 import { ORCA_SERVE_APPIMAGE_ENV } from '../../../shared/remote-runtime/serve-supervisor/orcad-server-launch-env'
-import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
+import { PREVIOUS_PRODUCT_NAMES, PRODUCT_NAME } from '../../../shared/branding/product-brand'
 
 export type OrcadBrowserProvider = {
   kind: 'electron' | 'chromium'
@@ -83,10 +83,22 @@ export function installedElectronCandidates(
 ): string[] {
   const joinPath = platform === 'win32' ? win32.join : posix.join
   if (platform === 'darwin') {
-    const bundle = `${PRODUCT_NAME}.app`
+    // An auto-updated install keeps its earlier bundle folder name but runs the current executable.
+    const names = [...new Set([PRODUCT_NAME, ...PREVIOUS_PRODUCT_NAMES])]
     return [
-      joinPath('/Applications', bundle, 'Contents', 'MacOS', PRODUCT_NAME),
-      joinPath(homePath, 'Applications', bundle, 'Contents', 'MacOS', PRODUCT_NAME),
+      ...names.flatMap((bundleName) =>
+        names.flatMap((executableName) => [
+          joinPath('/Applications', `${bundleName}.app`, 'Contents', 'MacOS', executableName),
+          joinPath(
+            homePath,
+            'Applications',
+            `${bundleName}.app`,
+            'Contents',
+            'MacOS',
+            executableName
+          )
+        ])
+      ),
       '/Applications/Orca.app/Contents/MacOS/Orca',
       joinPath(homePath, 'Applications', 'Orca.app', 'Contents', 'MacOS', 'Orca')
     ]

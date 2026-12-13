@@ -33,13 +33,13 @@ public struct PermissionWindowCopy: Equatable, Sendable {
     }
 
     private static let english = PermissionWindowCopy(
-        windowTitle: "Enable OctoTEK Computer Use",
+        windowTitle: "Enable \(ProductBrand.helperName)",
         checkingTitle: "Checking Computer Use",
         readyTitle: "Computer Use is Ready",
-        enableTitle: "Enable OctoTEK Computer Use",
+        enableTitle: "Enable \(ProductBrand.helperName)",
         checkingSubtitle: "Checking Accessibility and Screenshots.",
-        readySubtitle: "OctoTEK can use local apps when you ask.",
-        permissionSubtitle: "Grant permissions so OctoTEK can use apps when you ask.",
+        readySubtitle: "\(ProductBrand.name) can use local apps when you ask.",
+        permissionSubtitle: "Grant permissions so \(ProductBrand.name) can use apps when you ask.",
         accessibilityTitle: "Accessibility",
         accessibilityDetail: "Read and control app interfaces",
         screenshotsTitle: "Screenshots",
@@ -47,20 +47,20 @@ public struct PermissionWindowCopy: Equatable, Sendable {
         screenRecordingDescription: "Screen Recording",
         allowButton: "Allow",
         doneButton: "Done",
-        dragWindowTitle: "Drag OctoTEK Computer Use",
-        dragAccessibilityInstruction: "Drag OctoTEK Computer Use into the list above to allow Accessibility.",
-        dragScreenshotsInstruction: "Drag OctoTEK Computer Use into the list above to allow Screenshots.",
+        dragWindowTitle: "Drag \(ProductBrand.helperName)",
+        dragAccessibilityInstruction: "Drag \(ProductBrand.helperName) into the list above to allow Accessibility.",
+        dragScreenshotsInstruction: "Drag \(ProductBrand.helperName) into the list above to allow Screenshots.",
         closeButtonDescription: "Close"
     )
 
     private static let chinese = PermissionWindowCopy(
-        windowTitle: "启用 OctoTEK 计算机使用功能",
+        windowTitle: "启用 \(ProductBrand.name) 计算机使用功能",
         checkingTitle: "正在检查计算机使用权限",
         readyTitle: "计算机使用功能已就绪",
-        enableTitle: "启用 OctoTEK 计算机使用功能",
+        enableTitle: "启用 \(ProductBrand.name) 计算机使用功能",
         checkingSubtitle: "正在检查辅助功能和屏幕截图权限",
-        readySubtitle: "当你提出要求时，OctoTEK 可以使用本地应用",
-        permissionSubtitle: "授予权限，以便 OctoTEK 在你提出要求时使用应用",
+        readySubtitle: "当你提出要求时，\(ProductBrand.name) 可以使用本地应用",
+        permissionSubtitle: "授予权限，以便 \(ProductBrand.name) 在你提出要求时使用应用",
         accessibilityTitle: "辅助功能",
         accessibilityDetail: "读取并控制应用界面",
         screenshotsTitle: "屏幕截图",
@@ -68,9 +68,9 @@ public struct PermissionWindowCopy: Equatable, Sendable {
         screenRecordingDescription: "屏幕录制",
         allowButton: "允许",
         doneButton: "完成",
-        dragWindowTitle: "拖入 OctoTEK Computer Use",
-        dragAccessibilityInstruction: "将 OctoTEK Computer Use 拖入上方列表以允许辅助功能",
-        dragScreenshotsInstruction: "将 OctoTEK Computer Use 拖入上方列表以允许屏幕截图",
+        dragWindowTitle: "拖入 \(ProductBrand.helperName)",
+        dragAccessibilityInstruction: "将 \(ProductBrand.helperName) 拖入上方列表以允许辅助功能",
+        dragScreenshotsInstruction: "将 \(ProductBrand.helperName) 拖入上方列表以允许屏幕截图",
         closeButtonDescription: "关闭"
     )
 

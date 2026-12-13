@@ -1,3 +1,4 @@
+import { COMPUTER_USE_HELPER_NAME } from '../../shared/branding/product-brand'
 import type {
   ComputerActionResult,
   ComputerLaunchAppResult,
@@ -74,7 +75,7 @@ export const COMPUTER_HANDLERS: Record<string, CommandHandler> = {
           ? `Next: ${value.nextStep}`
           : 'Computer Use permissions are already granted.',
         value.launchedHelper
-          ? 'Use the Allow buttons or drag "OctoTEK Computer Use" into the macOS permission list.'
+          ? `Use the Allow buttons or drag "${COMPUTER_USE_HELPER_NAME}" into the macOS permission list.`
           : null
       ]
         .filter((line) => line !== null)
@@ -294,9 +295,9 @@ function permissionSetupHeadline(result: {
   launchQueued?: boolean
 }): string {
   if (result.launchQueued) {
-    return 'Queued OctoTEK Computer Use permission setup; a newer request or a reset may replace it.'
+    return `Queued ${COMPUTER_USE_HELPER_NAME} permission setup; a newer request or a reset may replace it.`
   }
   return result.launchedHelper
-    ? 'Opened OctoTEK Computer Use permission setup.'
+    ? `Opened ${COMPUTER_USE_HELPER_NAME} permission setup.`
     : 'Computer Use permissions checked.'
 }

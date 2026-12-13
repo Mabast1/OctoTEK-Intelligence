@@ -1,4 +1,6 @@
 const { hideLocalMacBuilds } = require('./scripts/octotek/hide-local-mac-builds.cjs')
+// The product name lives only in brand.json; package.json productName stays the frozen storage name.
+const brand = require('../src/shared/branding/brand.json')
 const {
   chmodSync,
   existsSync,
@@ -306,30 +308,19 @@ const windowsRuntimeResources = existsSync(
 
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
 const macUsageDescriptions = {
-  NSAppleEventsUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to automate local apps when you request it.',
-  NSBluetoothAlwaysUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSBluetoothPeripheralUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access Bluetooth devices when you request it.',
-  NSCalendarsUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your calendars when you request it.',
-  NSCalendarsFullAccessUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your calendars when you request it.',
+  NSAppleEventsUsageDescription: `${brand.productName} allows terminal-launched developer tools to automate local apps when you request it.`,
+  NSBluetoothAlwaysUsageDescription: `${brand.productName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSBluetoothPeripheralUsageDescription: `${brand.productName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSCalendarsUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your calendars when you request it.`,
+  NSCalendarsFullAccessUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your calendars when you request it.`,
   NSCameraUsageDescription: "Application requests access to the device's camera.",
-  NSContactsUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your contacts when you request it.',
-  NSLocationUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access location when you request it.',
-  NSLocalNetworkUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to discover and connect to local development servers when you request it.',
+  NSContactsUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your contacts when you request it.`,
+  NSLocationUsageDescription: `${brand.productName} allows terminal-launched developer tools to access location when you request it.`,
+  NSLocalNetworkUsageDescription: `${brand.productName} allows terminal-launched developer tools to discover and connect to local development servers when you request it.`,
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
-  NSRemindersUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your reminders when you request it.',
-  NSRemindersFullAccessUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to access your reminders when you request it.',
-  NSAudioCaptureUsageDescription:
-    'OctoTEK allows terminal-launched developer tools to capture desktop audio when you request it.',
+  NSRemindersUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSRemindersFullAccessUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSAudioCaptureUsageDescription: `${brand.productName} allows terminal-launched developer tools to capture desktop audio when you request it.`,
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
   ...MACOS_FOLDER_USAGE_DESCRIPTIONS
 }
@@ -339,8 +330,8 @@ const ORCA_MAC_TEAM_ID = '6CX3WHS9HZ'
 /** @type {import('electron-builder').Configuration} */
 module.exports = {
   appId,
-  productName: 'OctoTEK',
-  protocols: [{ name: 'OctoTEK', schemes: ['orca'] }],
+  productName: brand.productName,
+  protocols: [{ name: brand.productName, schemes: ['orca'] }],
   releaseInfo: createUpdateManifestReleaseInfo(),
   toolsets: { appimage: '1.0.3' },
   // Temporary while on SignPath quota: omit the INTEGRITY/ELECTRONASAR resource from Orca.exe
@@ -881,11 +872,11 @@ module.exports = {
         from: 'resources/win32/bin/orca.cmd',
         to: 'bin/orca.cmd'
       },
-      // OctoTEK: `octotek` beside `orca`; it runs the same orca.exe, so the PATH entry covers both.
-      {
+      // The product command beside `orca` (plus earlier `octotek`); each runs the same orca.exe, so the PATH entry covers all.
+      ...productCliCommands().map((command) => ({
         from: 'resources/win32/bin/octotek.cmd',
-        to: 'bin/octotek.cmd'
-      },
+        to: `bin/${command}.cmd`
+      })),
       {
         from: 'native/windows-cli-launcher/.build/orca.exe',
         to: 'bin/orca.exe'
@@ -972,11 +963,11 @@ module.exports = {
         from: 'resources/darwin/bin/orca',
         to: 'bin/orca'
       },
-      // OctoTEK: the same launcher under the product's name; it finds the app by its own path, not its name.
-      {
+      // The same launcher under the product's command (plus earlier `octotek`); it finds the app by its own path, not its name.
+      ...productCliCommands().map((command) => ({
         from: 'resources/darwin/bin/orca',
-        to: 'bin/octotek'
-      },
+        to: `bin/${command}`
+      })),
       {
         from: 'node_modules/@agent-browser/cli-darwin-${arch}/bin/agent-browser',
         to: 'agent-browser-darwin-${arch}'
@@ -1151,11 +1142,16 @@ function stampPackagedCliVersion(resourcesDir, version) {
   writeFileSync(packageJsonPath, `${JSON.stringify({ ...packageJson, version }, null, 2)}\n`)
 }
 
+/** `octotek` keeps shipping beside the current product command so existing links and scripts keep working. */
+function productCliCommands() {
+  return [...new Set([brand.cliCommand, 'octotek'])]
+}
+
 function chmodUnixCliLaunchers(resourcesDir, electronPlatformName) {
   if (electronPlatformName === 'win32') {
     return
   }
-  for (const launcherName of ['orca', 'orca-ide', 'octotek']) {
+  for (const launcherName of ['orca', 'orca-ide', ...productCliCommands()]) {
     const launcherPath = join(resourcesDir, 'bin', launcherName)
     if (!existsSync(launcherPath)) {
       continue

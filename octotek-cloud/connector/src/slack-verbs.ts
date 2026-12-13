@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 // The shared verbs a colleague takes on Slack (POST /v1/connector/actions), as its own Slack app.
 import {
   formatConnectorRef,
@@ -14,7 +15,10 @@ const refuse = (refusal: string, message: string): Answer => ({
   status: 200,
   body: { ok: false, refusal, message }
 })
-const ok = (result: Record<string, unknown>): Answer => ({ status: 200, body: { ok: true, result } })
+const ok = (result: Record<string, unknown>): Answer => ({
+  status: 200,
+  body: { ok: true, result }
+})
 
 type SlackMessage = {
   ts: string
@@ -29,7 +33,11 @@ type Target = { app: SlackApp; channelId: string; threadTs?: string; messageTs?:
 
 export function slackCapabilities(installed: boolean) {
   const yes = { status: installed ? ('yes' as const) : ('no' as const), actor: 'bot' as const }
-  const no = { status: 'no' as const, actor: 'bot' as const, reason: 'Not on Slack in OctoTEK yet.' }
+  const no = {
+    status: 'no' as const,
+    actor: 'bot' as const,
+    reason: `Not on Slack in ${PRODUCT_NAME} yet.`
+  }
   return {
     source: 'slack' as const,
     verbs: {
@@ -99,11 +107,17 @@ export class SlackVerbs {
 
   async act(request: ConnectorActionRequest): Promise<Answer> {
     if (this.apps.length === 0) {
-      return refuse('not_installed', 'This colleague is not on Slack yet: set it up in OctoTEK.')
+      return refuse(
+        'not_installed',
+        `This colleague is not on Slack yet: set it up in ${PRODUCT_NAME}.`
+      )
     }
     const target = request.ref ? this.resolve(request.ref) : null
     if (request.ref && !target) {
-      return refuse('not_found', 'No Slack channel or thread by that name that this colleague can reach.')
+      return refuse(
+        'not_found',
+        'No Slack channel or thread by that name that this colleague can reach.'
+      )
     }
     try {
       return await this.verb(request, target)
@@ -170,7 +184,10 @@ export class SlackVerbs {
       case 'edit':
       case 'delete': {
         if (!target?.messageTs || (request.verb === 'edit' && !args.text)) {
-          return refuse('ref_required', 'Name the message (its link or ref). Only its own can change.')
+          return refuse(
+            'ref_required',
+            'Name the message (its link or ref). Only its own can change.'
+          )
         }
         await slackCall(
           request.verb === 'edit' ? 'chat.update' : 'chat.delete',
@@ -223,7 +240,9 @@ export class SlackVerbs {
     const wanted = words?.replace(/^#/, '').toLowerCase()
     const matches = []
     for (const app of this.apps) {
-      const answer = await slackCall<{ channels: { id: string; name: string; is_member?: boolean }[] }>(
+      const answer = await slackCall<{
+        channels: { id: string; name: string; is_member?: boolean }[]
+      }>(
         'conversations.list',
         { types: 'public_channel,private_channel', exclude_archived: true, limit: 200 },
         app.install!.botToken
@@ -233,7 +252,11 @@ export class SlackVerbs {
           continue
         }
         matches.push({
-          ref: formatConnectorRef({ source: 'slack', workspaceId: app.teamId, containerId: channel.id }),
+          ref: formatConnectorRef({
+            source: 'slack',
+            workspaceId: app.teamId,
+            containerId: channel.id
+          }),
           label: `#${channel.name}${channel.is_member ? '' : ' (not a member: invite it first)'}`,
           ...(wanted && channel.name.toLowerCase() === wanted ? { exact: true as const } : {})
         })

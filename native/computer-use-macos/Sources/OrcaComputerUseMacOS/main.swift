@@ -1018,7 +1018,7 @@ final class Provider {
             // Why: agents retry failed observations. Only the explicit setup flow
             // should open macOS privacy prompts/settings; runtime calls stay quiet.
             throw ProviderError.accessibilityUntrusted(
-                "Accessibility permission is required for OctoTEK Computer Use. Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to OctoTEK Computer Use, then retry."
+                "Accessibility permission is required for \(ProductBrand.helperName). Run `orca computer permissions` or open Settings > Computer Use, grant Accessibility to \(ProductBrand.helperName), then retry."
             )
         }
         let appElement = AXUIElementCreateApplication(app.pid)
@@ -1094,7 +1094,7 @@ final class Provider {
         let screenshotStatus: ScreenshotStatus = if screenshot != nil {
             .captured
         } else if includeScreenshot && !canCaptureScreenshot {
-            .failed("Screen Recording permission is required for OctoTEK Computer Use; grant permission or pass --no-screenshot to inspect accessibility state only.")
+            .failed("Screen Recording permission is required for \(ProductBrand.helperName); grant permission or pass --no-screenshot to inspect accessibility state only.")
         } else if includeScreenshot && visibility != .onScreen {
             .failed("the window \(visibility.reason), so it has no pixels to capture; the accessibility tree is still current. Pass --no-screenshot to skip the capture.")
         } else if includeScreenshot {
@@ -2019,7 +2019,7 @@ private func focusedWindow(appElement: AXUIElement, app: AppDescriptor, inventor
         }
         var windows: CFTypeRef?
         if AXUIElementCopyAttributeValue(appElement, kAXWindowsAttribute as CFString, &windows) == .apiDisabled {
-            throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need OctoTEK Computer Use toggled off and on again in System Settings.")
+            throw ProviderError.coded("permission_denied", "app '\(app.name)' has visible windows but macOS refuses accessibility reads (AX reads stayed blocked for \(outcome.waitedMs)ms after retries). macOS Accessibility may need \(ProductBrand.helperName) toggled off and on again in System Settings.")
         }
     }
     let offScreen = observable.filter { $0.element != nil }
@@ -3926,7 +3926,7 @@ private enum Input {
                 let cover = if case let .focused(other) = topmost {
                     "pid \(other.ownerPID) window \(other.windowID) covers the click point"
                 } else {
-                    "OctoTEK can't tell which window is at the click point"
+                    "\(ProductBrand.name) can't tell which window is at the click point"
                 }
                 throw ProviderError.coded(
                     "window_not_focused",
@@ -5205,7 +5205,7 @@ private final class DraggableAppTile: NSView, NSDraggingSource {
         icon.imageScaling = .scaleProportionallyUpOrDown
         icon.translatesAutoresizingMaskIntoConstraints = false
 
-        let title = NSTextField(labelWithString: "OctoTEK Computer Use")
+        let title = NSTextField(labelWithString: ProductBrand.helperName)
         title.font = NSFont.systemFont(ofSize: 15, weight: .semibold)
         title.textColor = PermissionPalette.primaryText
         title.translatesAutoresizingMaskIntoConstraints = false
@@ -5735,7 +5735,7 @@ private func becomeSelfResponsible(required: Bool) {
 }
 
 private func runStdio() {
-    fputs("OctoTEK Computer Use provider must be launched by OctoTEK in app-agent mode.\n", stderr)
+    fputs("\(ProductBrand.helperName) provider must be launched by \(ProductBrand.name) in app-agent mode.\n", stderr)
     exit(13)
 }
 

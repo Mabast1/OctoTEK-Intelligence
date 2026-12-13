@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 // One OctoTEK account's side of the connector: its machines' hellos, each machine's delivery queue,
 // the GitHub threads its bots answer, and what comes back from the machines.
 import {
@@ -456,7 +457,9 @@ export class Account {
       if (!this.deps.slack) {
         return { status: 409, body: { error: 'not_this_hosts_thread' } }
       }
-      const text = reply.review ? `${reply.text}\n\n${reviewNotes(reply.review.comments)}` : reply.text
+      const text = reply.review
+        ? `${reply.text}\n\n${reviewNotes(reply.review.comments)}`
+        : reply.text
       const posted = await this.deps.slack.post(conversation.slack, text)
       await this.kv.put(`r:${reply.replyId}`, posted.id)
       return { status: 200, body: { status: 'posted', messageId: posted.id } }
@@ -505,7 +508,9 @@ export class Account {
       await this.tell(conversation, body)
     }
     if (conversation.slack && conversation.askedTs) {
-      await this.deps.slack?.finished?.(conversation.slack, conversation.askedTs).catch(() => undefined)
+      await this.deps.slack
+        ?.finished?.(conversation.slack, conversation.askedTs)
+        .catch(() => undefined)
     }
   }
 
@@ -838,7 +843,9 @@ export class Account {
     const words = bare ? BARE_MENTION_TEXT : input.text.trim()
     const asker: ConnectorAsker = {
       userId: input.userId,
-      ...(input.userName ? { name: input.userName.slice(0, CONNECTOR_LIMITS.maxDisplayTextLength) } : {}),
+      ...(input.userName
+        ? { name: input.userName.slice(0, CONNECTOR_LIMITS.maxDisplayTextLength) }
+        : {}),
       role,
       place: { kind: SLACK_PLACE_KINDS[input.channelType], id: input.channelId },
       text: words,
@@ -1018,6 +1025,6 @@ function failureLine(category: string, agentName: string | undefined): string {
     case 'folder_missing':
       return `This colleague isn't fully set up on the owner's computer, so it couldn't finish.`
     default:
-      return `This colleague ran into a problem and couldn't finish. Its owner can see what happened in OctoTEK.`
+      return `This colleague ran into a problem and couldn't finish. Its owner can see what happened in ${PRODUCT_NAME}.`
   }
 }

@@ -104,7 +104,7 @@ jobs:
           # Upstream's patch times 1000 keeps every fork build above the upstream version it carries.
           version="$major.$minor.$((patch * 1000 + GITHUB_RUN_NUMBER % 1000))"
           echo "version=$version" >>"$GITHUB_OUTPUT"
-          echo "Building OctoTEK $version"
+          echo "Building $(node -p "require('./src/shared/branding/brand.json').productName") $version"
 
       # One draft up front, or the Mac and Windows uploads race and each create their own release.
       - name: Create the draft release
@@ -116,7 +116,7 @@ jobs:
           set -euo pipefail
           gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --draft --title "OctoTEK $VERSION" --notes "Building"
+              --draft --title "$(node -p "require('./src/shared/branding/brand.json').productName") $VERSION" --notes "Building"
 
   mac:
     needs: prepare
@@ -219,7 +219,7 @@ jobs:
           export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --mac zip dmg --arm64 --publish never
-          codesign --verify --deep --strict dist/mac-arm64/OctoTEK.app
+          codesign --verify --deep --strict "dist/mac-arm64/$(node -p "require('./src/shared/branding/brand.json').productName").app"
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           # gh, not electron-builder, uploads: electron-builder skips a release the other platform already published.
           gh release upload "v$VERSION" dist/*-arm64-mac.zip dist/*-arm64-mac.zip.blockmap \
@@ -346,7 +346,7 @@ jobs:
           export ORCA_BUILD_COMMIT="$(git rev-parse --short=12 HEAD)"
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --mac zip dmg --arm64 --publish never
-          codesign --verify --deep --strict dist/mac-arm64/OctoTEK.app
+          codesign --verify --deep --strict "dist/mac-arm64/$(node -p "require('./src/shared/branding/brand.json').productName").app"
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           # gh, not electron-builder, uploads: electron-builder skips a release the other platform already published.
           gh release upload "v$VERSION" dist/*-arm64-mac.zip dist/*-arm64-mac.zip.blockmap \

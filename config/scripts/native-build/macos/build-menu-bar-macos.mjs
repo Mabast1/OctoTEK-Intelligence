@@ -15,6 +15,12 @@ export function menuBarBuildIdentity(repoRoot) {
   return hash.digest('hex')
 }
 
+// The bundle file name stays 'OctoTEK Menu Bar.app' (the app finds it by path); the visible name follows brand.json.
+function menuBarDisplayName() {
+  const brandPath = path.resolve(import.meta.dirname, '../../../../src/shared/branding/brand.json')
+  return `${JSON.parse(readFileSync(brandPath, 'utf8')).productName} Menu Bar`
+}
+
 export function menuBarAppFiles(appPath) {
   return ['MacOS/orca-menu-bar', 'Info.plist'].map((file) => path.join(appPath, 'Contents', file))
 }
@@ -60,8 +66,8 @@ export function buildMenuBarApp({
 <plist version="1.0"><dict>
 <key>CFBundleExecutable</key><string>orca-menu-bar</string>
 <key>CFBundleIdentifier</key><string>${escape(bundleId)}</string>
-<key>CFBundleName</key><string>OctoTEK Menu Bar</string>
-<key>CFBundleDisplayName</key><string>OctoTEK Menu Bar</string>
+<key>CFBundleName</key><string>${escape(menuBarDisplayName())}</string>
+<key>CFBundleDisplayName</key><string>${escape(menuBarDisplayName())}</string>
 <key>CFBundlePackageType</key><string>APPL</string>
 <key>CFBundleVersion</key><string>${escape(version)}</string>
 <key>CFBundleShortVersionString</key><string>${escape(version)}</string>

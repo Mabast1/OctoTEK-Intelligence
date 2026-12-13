@@ -1,9 +1,12 @@
 import { createHash } from 'node:crypto'
 import path from 'node:path'
 import type { AppIdentity } from '../../../shared/app-lifecycle/identity/app-identity'
-import { PRODUCT_NAME } from '../../../shared/branding/product-brand'
+import { APP_STORAGE_NAME, PRODUCT_NAME } from '../../../shared/branding/product-brand'
 
-const BASE_APP_NAME = PRODUCT_NAME
+// Shown in windows and menus; follows the product name.
+const BASE_DISPLAY_NAME = PRODUCT_NAME
+// app.name: names the Keychain key and settings folder, so it never follows a rename.
+const BASE_APP_NAME = APP_STORAGE_NAME
 const BASE_APP_USER_MODEL_ID = 'io.octotek.app'
 const MAX_LABEL_LENGTH = 80
 
@@ -57,7 +60,7 @@ export function getDevInstanceIdentity(
 ): DevInstanceIdentity {
   if (!isDev) {
     return {
-      name: BASE_APP_NAME,
+      name: BASE_DISPLAY_NAME,
       appName: BASE_APP_NAME,
       isDev: false,
       devLabel: null,
@@ -76,7 +79,7 @@ export function getDevInstanceIdentity(
     cleanEnvValue(path.basename(repoRoot ?? process.cwd()))
   const devLabel = cleanEnvValue(env.ORCA_DEV_INSTANCE_LABEL) ?? formatLabel(branch, worktreeName)
   const dockTitle =
-    cleanEnvValue(env.ORCA_DEV_DOCK_TITLE) ?? `${BASE_APP_NAME}: ${branch ?? devLabel ?? 'dev'}`
+    cleanEnvValue(env.ORCA_DEV_DOCK_TITLE) ?? `${BASE_DISPLAY_NAME}: ${branch ?? devLabel ?? 'dev'}`
 
   return {
     name: dockTitle,

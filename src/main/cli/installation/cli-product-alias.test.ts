@@ -3,8 +3,12 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { removeTreeSync } from '../../../shared/file-write/windows-transient-lock-removal'
+import BRAND from '../../../shared/branding/brand.json'
 
-// Branding is off under Vitest; load the installer as a real OctoTEK run sees it.
+// The product command comes from brand.json, so a rename needs no test edit.
+const COMMAND = BRAND.cliCommand
+
+// Branding is off under Vitest; load the installer as a real branded run sees it.
 async function brandedInstaller() {
   vi.stubEnv('VITEST', '')
   vi.resetModules()
@@ -42,41 +46,41 @@ function macFixture() {
   return { root, binDir, launcherPath, options }
 }
 
-describe('octotek command beside orca', () => {
-  it('adds and removes octotek with orca, and never touches a user-owned octotek', async () => {
+describe('product command beside orca', () => {
+  it('adds and removes the product command with orca, and never touches a user-owned one', async () => {
     const CliInstaller = await brandedInstaller()
     const { root, binDir, launcherPath, options } = macFixture()
     try {
       const installer = new CliInstaller(options)
       expect((await installer.install()).state).toBe('installed')
       expect(readlinkSync(join(binDir, 'orca'))).toBe(launcherPath)
-      expect(readlinkSync(join(binDir, 'octotek'))).toBe(launcherPath)
+      expect(readlinkSync(join(binDir, COMMAND))).toBe(launcherPath)
 
       await installer.remove()
       expect(existsSync(join(binDir, 'orca'))).toBe(false)
-      expect(existsSync(join(binDir, 'octotek'))).toBe(false)
+      expect(existsSync(join(binDir, COMMAND))).toBe(false)
 
-      writeFileSync(join(binDir, 'octotek'), 'mine\n')
+      writeFileSync(join(binDir, COMMAND), 'mine\n')
       expect((await installer.install()).state).toBe('installed')
       await installer.remove()
-      expect(lstatSync(join(binDir, 'octotek')).isFile()).toBe(true)
+      expect(lstatSync(join(binDir, COMMAND)).isFile()).toBe(true)
     } finally {
       removeTreeSync(root)
     }
   })
 
-  it('offers octotek for an orca registered before it, without changing the orca state', async () => {
+  it('offers the product command for an orca registered before it, without changing the orca state', async () => {
     const CliInstaller = await brandedInstaller()
     const { root, binDir, options } = macFixture()
     try {
       const installer = new CliInstaller(options)
       await installer.install()
-      removeTreeSync(join(binDir, 'octotek'))
+      removeTreeSync(join(binDir, COMMAND))
 
       const before = await installer.getStatus()
       expect(before).toMatchObject({
         state: 'installed',
-        missingAliasPath: join(binDir, 'octotek')
+        missingAliasPath: join(binDir, COMMAND)
       })
 
       const after = await installer.install()

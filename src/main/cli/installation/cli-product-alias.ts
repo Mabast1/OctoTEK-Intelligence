@@ -113,7 +113,7 @@ export abstract class CliProductAlias extends CliPathRegistration {
 
 function warnAlias(aliasPath: string, error: unknown): void {
   console.warn(
-    `[cli] Could not update the ${CLI_PRODUCT_ALIAS ?? 'octotek'} command at ${aliasPath}:`,
+    `[cli] Could not update the ${CLI_PRODUCT_ALIAS ?? 'product'} command at ${aliasPath}:`,
     error instanceof Error ? error.message : String(error)
   )
 }

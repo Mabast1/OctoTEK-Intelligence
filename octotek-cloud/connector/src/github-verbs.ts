@@ -1,3 +1,4 @@
+import { PRODUCT_NAME } from './product-name'
 // The shared verbs a bot takes on GitHub (POST /v1/connector/actions), as the OctoTEK app.
 import {
   ConnectorActionRequestSchema,
@@ -183,7 +184,7 @@ export class GitHubVerbs {
     if (installations.length === 0) {
       return refuse(
         'not_installed',
-        'This colleague is not on GitHub yet: turn GitHub on for it in OctoTEK.'
+        `This colleague is not on GitHub yet: turn GitHub on for it in ${PRODUCT_NAME}.`
       )
     }
     if (
@@ -191,7 +192,7 @@ export class GitHubVerbs {
       parseConnectorRef(request.ref) &&
       parseConnectorRef(request.ref)?.source !== 'github'
     ) {
-      return refuse('unsupported', 'OctoTEK connects only GitHub so far.')
+      return refuse('unsupported', `${PRODUCT_NAME} connects only GitHub so far.`)
     }
     try {
       return await this.verb(request, installations)
@@ -208,7 +209,7 @@ export class GitHubVerbs {
     if (request.ref && !target) {
       return refuse(
         'not_found',
-        'No GitHub issue or pull request by that name that OctoTEK can reach.'
+        `No GitHub issue or pull request by that name that ${PRODUCT_NAME} can reach.`
       )
     }
     const { args } = request

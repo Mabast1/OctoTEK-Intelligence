@@ -1,7 +1,8 @@
+import { COMPUTER_USE_HELPER_NAME } from '../../shared/branding/product-brand'
 export function computerProviderUnavailableMessage(platform: NodeJS.Platform): string {
   if (platform === 'darwin') {
     return [
-      'computer-use has no native provider for darwin because OctoTEK Computer Use.app was not found or this macOS version is unsupported.',
+      `computer-use has no native provider for darwin because the ${COMPUTER_USE_HELPER_NAME} helper app was not found or this macOS version is unsupported.`,
       'For local development, run pnpm build:computer-macos and restart Orca from this worktree.'
     ].join(' ')
   }

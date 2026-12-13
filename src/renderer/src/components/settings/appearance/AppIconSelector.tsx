@@ -19,6 +19,10 @@ import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { APP_ICON_URLS } from './app-icon-urls'
 import { isWebClientLocation } from '@/app-shell/platform/web-client-location'
 
+// OctoTEK: importing a custom icon is held back for a future paid plan. The button shows disabled and the
+// import code stays in place; flip this to offer it again.
+const CUSTOM_APP_ICON_IMPORT_ENABLED = false
+
 const BUILT_IN_APP_ICON_IDS: readonly AppIconId[] = APP_ICON_OPTIONS.map((option) => option.id)
 
 type AppIconSelectorProps = {
@@ -182,7 +186,12 @@ export function AppIconSelector({ value, onChange }: AppIconSelectorProps): Reac
       </div>
       {canUseCustomIcon ? (
         <div className="flex items-center gap-2">
-          <Button variant="outline" size="sm" onClick={() => void importCustomIcon()}>
+          <Button
+            variant="outline"
+            size="sm"
+            disabled={!CUSTOM_APP_ICON_IMPORT_ENABLED}
+            onClick={() => void importCustomIcon()}
+          >
             {customPreviewUrl
               ? t('settings.appearance.appIcon.replaceCustom', 'Replace custom icon…')
               : t('settings.appearance.appIcon.importCustom', 'Custom…')}

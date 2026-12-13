@@ -1,3 +1,4 @@
+import { COMPUTER_USE_HELPER_NAME } from '../../../shared/branding/product-brand'
 import { spawn } from 'node:child_process'
 import { runProcess } from '@orca/process-host'
 import { assertTeamAllowsComputerUse } from '../computer-team-policy'
@@ -180,7 +181,10 @@ async function openComputerUsePermissionsAsync(
 
   const helperAppPath = resolveMacOSComputerUseAppPath()
   if (!helperAppPath) {
-    throw new RuntimeClientError('accessibility_error', 'OctoTEK Computer Use.app was not found')
+    throw new RuntimeClientError(
+      'accessibility_error',
+      `${COMPUTER_USE_HELPER_NAME} helper app was not found`
+    )
   }
   // Wait out a reset before reading status, so this Open never sees pre-reset grants.
   while (resetInProgress) {
@@ -279,7 +283,10 @@ async function resetComputerUsePermissionsAsync(): Promise<ComputerUsePermission
 
   const helperAppPath = resolveMacOSComputerUseAppPath()
   if (!helperAppPath) {
-    throw new RuntimeClientError('accessibility_error', 'OctoTEK Computer Use.app was not found')
+    throw new RuntimeClientError(
+      'accessibility_error',
+      `${COMPUTER_USE_HELPER_NAME} helper app was not found`
+    )
   }
 
   const unavailableReason = resolveComputerUseHelperUnavailableReason()
@@ -339,5 +346,5 @@ function nextPermissionStep(
   if (!missing) {
     return null
   }
-  return `Grant ${missing.id === 'accessibility' ? 'Accessibility' : 'Screen Recording'} to OctoTEK Computer Use, then retry get-app-state.`
+  return `Grant ${missing.id === 'accessibility' ? 'Accessibility' : 'Screen Recording'} to ${COMPUTER_USE_HELPER_NAME}, then retry get-app-state.`
 }

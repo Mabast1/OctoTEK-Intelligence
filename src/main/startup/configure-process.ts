@@ -1,4 +1,5 @@
 import { app } from 'electron'
+import { USER_DATA_FOLDER_NAME } from '../../shared/branding/product-brand'
 import { installBestEffortSocketTypeOfService } from '../network/best-effort-socket-type-of-service'
 import { guardExternalOpensInE2E } from './testing/e2e-external-open-guard'
 import { quitProcess } from './quit/process-quit-request'
@@ -221,6 +222,7 @@ export function configureDevUserDataPath(isDev: boolean): void {
   }
 
   if (!isDev) {
+    pinPackagedUserDataPath()
     return
   }
   const overrideUserDataPath = process.env.ORCA_DEV_USER_DATA_PATH
@@ -231,6 +233,17 @@ export function configureDevUserDataPath(isDev: boolean): void {
   }
   // Why: launches that bypass the dev runner still need a dev-only path, or they overwrite the packaged app's runtime pointer under userData and break the orca CLI.
   app.setPath('userData', join(app.getPath('appData'), 'orca-dev'))
+}
+
+// The bundle is named after the product, but settings stay in the frozen storage folder across renames.
+function pinPackagedUserDataPath(): void {
+  if (app.commandLine.hasSwitch('user-data-dir')) {
+    return
+  }
+  const storagePath = join(app.getPath('appData'), USER_DATA_FOLDER_NAME)
+  if (app.getPath('userData') !== storagePath) {
+    app.setPath('userData', storagePath)
+  }
 }
 
 function areSameE2EHomePath(left: string, right: string): boolean {

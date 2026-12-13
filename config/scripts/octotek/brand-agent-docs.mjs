@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// OctoTEK: rewrites "Orca" to "OctoTEK" in the Markdown agents read (bundled skills, skill guides, stubs, chat visuals).
+// OctoTEK: rewrites "Orca" (and earlier product names from brand.json) to the product name in the Markdown agents read (bundled skills, skill guides, stubs, chat visuals).
 // Re-run after merging upstream: `node config/scripts/octotek/brand-agent-docs.mjs --write`, then regenerate
 // the skill bundles. `--check` (used by the visible-Orca audit) fails when any file still needs rewriting.
 // Kept as-is: the `orca` command, ORCA placeholders and ORCA_* names, identifiers such as OrcaEvents,
@@ -18,6 +18,20 @@ export const AGENT_DOC_ROOTS = [
 
 const UPSTREAM_NAME = /(?<!GNOME )(?<!\[)\bOrca\b/g
 
+// The product name lives in brand.json; docs that still say an earlier name (repo names and paths aside) follow it.
+const brand = JSON.parse(
+  fs.readFileSync(path.join(repoRoot, 'src', 'shared', 'branding', 'brand.json'), 'utf8')
+)
+const PRODUCT_NAME = brand.productName
+const RENAMED_FROM = brand.previousProductNames.filter((name) => name !== PRODUCT_NAME)
+const PREVIOUS_NAME =
+  RENAMED_FROM.length > 0
+    ? new RegExp(
+        `\\b(?:${RENAMED_FROM.map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b(?![./]\\w|-[A-Z])`,
+        'g'
+      )
+    : null
+
 // Upstream's website (onorca.dev / orca.dev) must not reach people through an agent either. Keep in step with
 // PRODUCT_SITE in src/shared/branding/product-brand.ts.
 const UPSTREAM_SITE_REWRITES = [
@@ -34,7 +48,10 @@ const UPSTREAM_SITE_REWRITES = [
 export const UPSTREAM_SITE = /\b(?:on)?orca\.dev\b/g
 
 export function brandAgentDoc(text) {
-  let branded = text.replace(UPSTREAM_NAME, 'OctoTEK')
+  let branded = text.replace(UPSTREAM_NAME, PRODUCT_NAME)
+  if (PREVIOUS_NAME) {
+    branded = branded.replace(PREVIOUS_NAME, PRODUCT_NAME)
+  }
   for (const [pattern, replacement] of UPSTREAM_SITE_REWRITES) {
     branded = branded.replace(pattern, replacement)
   }

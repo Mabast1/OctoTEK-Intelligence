@@ -5,7 +5,7 @@ This discovery stub uses the legacy name `linear-tickets` for `orca-linear`; bot
 
 <!-- shared: resolver -->
 
-## Load the version-matched guide before running OctoTEK commands
+## Load the version-matched guide before running Pintella commands
 
 ```text
 ORCA skills get linear-tickets

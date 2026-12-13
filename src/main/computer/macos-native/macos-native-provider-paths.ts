@@ -1,3 +1,4 @@
+import { COMPUTER_USE_HELPER_BUNDLE } from '../../../shared/branding/product-brand'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
 import {
@@ -13,12 +14,12 @@ export function resolveMacOSComputerUseAppPath(): string | null {
 
   const layout = currentWorkerEntryLayout(__dirname)
   const packaged = layout.resourcesPath
-    ? [join(layout.resourcesPath, 'OctoTEK Computer Use.app')]
+    ? [join(layout.resourcesPath, COMPUTER_USE_HELPER_BUNDLE)]
     : []
   // Resolve dev builds from the bundle dir (never process.cwd()), and omit them in packaged builds.
   const checkoutRoot = resolveDevCheckoutRoot(layout)
   const dev = checkoutRoot
-    ? [join(checkoutRoot, 'native/computer-use-macos/.build/release/OctoTEK Computer Use.app')]
+    ? [join(checkoutRoot, 'native/computer-use-macos/.build/release', COMPUTER_USE_HELPER_BUNDLE)]
     : []
   const candidates = [...packaged, ...dev]
 
