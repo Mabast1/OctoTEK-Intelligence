@@ -630,9 +630,19 @@
       "reason": "理由: ",
       "denyAndSend": "拒否して送信",
       "sendAndKeepPlanning": "送信してプランを続行",
-      "declineWords": "または {{agent}} に別の指示を入力…",
+      "declineWords": "代わりに {{agent}} へ指示…",
       "declineWordsPlan": "または {{agent}} に変更内容を入力…",
-      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます"
+      "declineWordsHint": "メモは「{{option}}」と一緒に送信されます",
+      "runCommandTitle": "このコマンドを実行しますか？",
+      "allowForSession": "このセッションで許可",
+      "denyAndStop": "拒否して停止",
+      "showAll": "すべて表示",
+      "showMore": "もっと見る",
+      "showLess": "折りたたむ",
+      "showMoreReason": "理由の全文を表示",
+      "showLessReason": "理由を折りたたむ",
+      "declineWordsLabel": "拒否して {{agent}} に別の指示を送る",
+      "declineWordsPlanLabel": "計画を続けて {{agent}} に変更内容を伝える"
     },
     "promptCard": {
       "queueLabel": "待機中の {{total}} 件のうち {{position}} 番目",
@@ -2901,6 +2911,7 @@
       "failedPolicy": "この更新は更新ポリシーで許可されていません。",
       "failedServerPolicy": "このサーバーの管理者が設定したポリシーにより、この更新は許可されていません。",
       "failedVersionMismatch": "ダウンロードした更新がインストール前に変更されました。再試行する前にもう一度確認してください。",
+      "failedRuntimeChanged": "確認後に Orca が再起動しました。再試行する前にもう一度確認してください。",
       "failedGone": "コンピュータはこのアップデートを提供しなくなりました。",
       "failedDownload": "ダウンロードが中断されました。",
       "failedTimeout": "更新について、コンピュータからの応答がなくなりました。",
@@ -4693,8 +4704,12 @@
       "troubleshooting": "トラブルシューティング",
       "voice": "音声"
     },
-    "nativeChatSettingsScreen": {
-      "openInChat": "Agent セッションをチャットで開く"
+    "defaultAgentView": {
+      "title": "Agent の既定の表示",
+      "chat": "チャット UI",
+      "tui": "TUI",
+      "chatDescription": "整形されたメッセージやコードを読む。",
+      "tuiDescription": "ターミナルで Agent を操作する。"
     },
     "menuScreen": {
       "privacyPolicy": "プライバシーポリシー",
@@ -6928,7 +6943,9 @@
       "deleteDetailNoPath": "ソウルとメモリーを含むフォルダーは {{host}} に残ります。",
       "backToAgent": "Agent とモデルに戻る",
       "useChatDefaults": "チャットのデフォルトを使用",
-      "memoryFiles_one": "{{count}} 個のファイル"
+      "memoryFiles_one": "{{count}} 個のファイル",
+      "tidyEveryDayLine": "毎日 {{time}} 以降",
+      "tidyEveryWeekLine": "7 日ごと {{time}} 以降"
     },
     "newHomeChat": {
       "action": "新規ホームチャット",
@@ -7527,7 +7544,16 @@
       "merged_one": "重複する {{count}} 行を統合しました",
       "filed_one": "{{count}} 行を memory/{{topic}}.md に整理しました",
       "moved_one": "古い {{count}} 行をアーカイブに移動しました",
-      "readChats_one": "{{count}} 件のチャットを読み取りました"
+      "readChats_one": "{{count}} 件のチャットを読み取りました",
+      "everyDay": "毎日",
+      "everySevenDays": "7 日ごと",
+      "everyDayAfter": "毎日 {{time}} 以降",
+      "everySevenDaysAfter": "7 日ごと {{time}} 以降",
+      "usesComputerClock": "コンピュータの時計を使用します。",
+      "onLabel": "メモリーを整理",
+      "schedule": "スケジュール",
+      "repeat": "繰り返し",
+      "runAfter": "実行時刻"
     },
     "items": {
       "chat": {

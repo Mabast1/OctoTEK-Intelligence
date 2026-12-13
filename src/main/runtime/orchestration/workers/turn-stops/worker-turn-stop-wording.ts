@@ -1,7 +1,9 @@
+/* eslint-disable max-lines -- Why: OctoTEK wraps describeStop with brandAgentProse here, which pushes the upstream file just past the limit; keeping it in place avoids rewiring upstream importers. */
 import { redactString } from '../../../../../shared/observability/redactor'
 import { sliceTailAtCodeUnitLimit } from '../../../../../shared/text/surrogate-safe-text-slice'
 import { replaceWrappedDispatchCapabilities } from '../../terminal-authority/views/worker-terminal-redaction'
 import { ORCA_SESSION_ADDRESS_PREFIX } from '../../../../../shared/agent-session/identity/orca-session-address-prefix'
+import { modelUnavailableCliWarningLines, stopWarningLines } from './chat-worker-error-words'
 import { describeCoordinatorAnswer, describeHelperHold } from './worker-approval-text'
 import type { WorkerTurnStop, WorkerTurnStopReason } from './worker-turn-stop-report'
 import type { UsageLimitFacts } from './chat-worker-usage-limit-read'
@@ -127,7 +129,6 @@ function describeUsageLimitNextStep(
 
 function describeStopUpstream(stop: WorkerTurnStop, context: StopContext): string {
   if (stop.requestError) {
-    const { text, detail, kind } = stop.requestError
     const stalled = stop.requestError.usageLimit?.stalledSince !== undefined
     // A settled Dispatch no longer holds the chat: the next step is a retry, whatever ran it.
     const chat = stop.from.startsWith(ORCA_SESSION_ADDRESS_PREFIX) && !stop.settled
@@ -135,10 +136,11 @@ function describeStopUpstream(stop: WorkerTurnStop, context: StopContext): strin
       stalled
         ? `Worker ${stop.from} is still stopped on its usage limit, on task ${context.task}.`
         : `Worker ${stop.from} hit an error while running task ${context.task}.`,
-      `${stalled ? 'Its last error' : 'Error'}: ${text}`,
-      ...(detail ? [`Details from the agent: ${detail}`] : []),
+      `${stalled ? 'Its last error' : 'Error'}: ${stop.requestError.text}`,
+      ...(stop.requestError.detail ? [`Details from the agent: ${stop.requestError.detail}`] : []),
+      ...modelUnavailableCliWarningLines(stop.requestError),
       ...(chat ? ['The task is still assigned to this chat, which keeps its history.'] : []),
-      ...(kind === 'usageLimitReached'
+      ...(stop.requestError.kind === 'usageLimitReached'
         ? describeUsageLimitNextStep(stop.requestError.usageLimit, context)
         : stop.requestError.autoContinued
           ? [AUTO_CONTINUED_NOTE]
@@ -190,6 +192,7 @@ function describeStopUpstream(stop: WorkerTurnStop, context: StopContext): strin
   const output = redact(stop.lastOutput)?.trim()
   return [
     what,
+    ...stopWarningLines(stop.warning && redactFailure(stop.warning)),
     ...(stop.reason === 'start-unconfirmed' ? (stop.startEvidence?.lines ?? []) : []),
     ...describeNextStep(stop, context),
     ...(leftover ? [`Left behind: ${leftover}.`] : []),
