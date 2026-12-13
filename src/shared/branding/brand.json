@@ -4,6 +4,7 @@
   "cliCommand": "pintella",
   "domain": "pintella.ai",
   "website": "https://pintella.ai",
+  "downloadPage": "https://pintella.ai/download",
   "tagline": "Parallel intelligence",
   "company": "OctoTEK",
   "previousProductNames": ["OctoTEK"]
