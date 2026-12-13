@@ -1,0 +1,147 @@
+name: Windows upgrade test (temporary)
+# Builds the Windows installer from this branch and upgrades a real install of the current release
+# (which ships Orca.exe) to it, the way the in-app updater does. Publishes nothing.
+
+on:
+  push:
+    branches: [claude/project-thread-v5uhvp]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  upgrade:
+    runs-on: windows-2022
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: bash
+    env:
+      NODE_OPTIONS: --max-old-space-size=4096
+      OLD_TAG: v1.4.214041
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - uses: pnpm/setup@703c52620218391530e48b9e8870d5c0082e1b9b # v2
+        with:
+          install: false
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: package.json
+          check-latest: true
+          cache: pnpm
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            mobile/pnpm-lock.yaml
+
+      - name: Install dependencies
+        run: |
+          set -euo pipefail
+          for attempt in 1 2 3; do
+            pnpm install --frozen-lockfile && pnpm -C mobile install --frozen-lockfile && exit 0
+            sleep 30
+          done
+          exit 1
+
+      - name: Build app
+        run: pnpm build:release
+
+      - name: Package installer
+        env:
+          ORCA_LOCAL_BUILD_VERSION: 1.4.214099
+          ORCA_REUSE_PREPARED_NATIVE_RUNTIME: '1'
+        run: |
+          set -euo pipefail
+          node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
+          pnpm exec electron-builder --config config/electron-builder.config.cjs \
+            --win nsis --x64 --publish never
+          ls -la dist
+          grep -n "path\|url" dist/latest.yml
+
+      - name: Download the current release installer
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release download "$OLD_TAG" --repo "$GITHUB_REPOSITORY" --pattern 'orca-windows-setup.exe' --dir old
+
+      - name: Upgrade test
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $failures = @()
+          function Check($ok, $what) { if ($ok) { Write-Host "PASS  $what" } else { Write-Host "FAIL  $what"; $script:failures += $what } }
+          function Target($lnk) { if (Test-Path $lnk) { (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath } else { '' } }
+          function InstallKey { Get-ChildItem 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' | Get-ItemProperty | Where-Object { $_.DisplayName -like 'Pintella*' -or $_.DisplayName -like 'OctoTEK*' } | Select-Object -First 1 }
+
+          $p = Start-Process old\orca-windows-setup.exe -ArgumentList '/S' -Wait -PassThru
+          Write-Host "old installer exit $($p.ExitCode)"
+          $key = InstallKey
+          $inst = $key.InstallLocation.TrimEnd('\')
+          Write-Host "install dir: $inst"
+          Check (Test-Path "$inst\Orca.exe") 'old release installed Orca.exe'
+
+          $startLnk = Get-ChildItem "$env:APPDATA\Microsoft\Windows\Start Menu\Programs" -Filter *.lnk -Recurse | Where-Object { (Target $_.FullName) -like "$inst\*" } | Select-Object -First 1
+          $deskLnk = Get-ChildItem ([Environment]::GetFolderPath('Desktop')) -Filter *.lnk | Where-Object { (Target $_.FullName) -like "$inst\*" } | Select-Object -First 1
+          Write-Host "start menu: $($startLnk.FullName) -> $(Target $startLnk.FullName)"
+          Write-Host "desktop: $($deskLnk.FullName) -> $(Target $deskLnk.FullName)"
+
+          # A taskbar pin made under the earlier product name.
+          $pins = "$env:APPDATA\Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar"
+          New-Item -ItemType Directory -Force $pins | Out-Null
+          $pin = (New-Object -ComObject WScript.Shell).CreateShortcut("$pins\OctoTEK.lnk")
+          $pin.TargetPath = "$inst\Orca.exe"; $pin.Save()
+          # An unrelated pin that must stay untouched.
+          $other = (New-Object -ComObject WScript.Shell).CreateShortcut("$pins\Notepad.lnk")
+          $other.TargetPath = "$env:WINDIR\System32\notepad.exe"; $other.Save()
+
+          # The old app is running when the update starts.
+          Start-Process "$inst\Orca.exe"
+          Start-Sleep 25
+          Check ($null -ne (Get-Process Orca -ErrorAction SilentlyContinue)) 'old app was running before the update'
+
+          $p = Start-Process dist\Pintella-windows-setup.exe -ArgumentList '--updated','/S' -Wait -PassThru
+          Write-Host "new installer exit $($p.ExitCode)"
+          Check ($p.ExitCode -eq 0) 'update installer exited 0'
+          $key = InstallKey
+          $inst2 = $key.InstallLocation.TrimEnd('\')
+          Write-Host "install dir after update: $inst2  version $($key.DisplayVersion)"
+          Check ($inst2 -eq $inst) 'install stayed in the same folder'
+          Check (Test-Path "$inst\Pintella.exe") 'Pintella.exe installed'
+          Check (-not (Test-Path "$inst\Orca.exe")) 'Orca.exe removed'
+          Check ($null -eq (Get-Process Orca -ErrorAction SilentlyContinue)) 'old app process stopped'
+          Check ((Target $startLnk.FullName) -eq "$inst\Pintella.exe") "start menu shortcut -> $(Target $startLnk.FullName)"
+          if ($deskLnk) { Check ((Target $deskLnk.FullName) -eq "$inst\Pintella.exe") "desktop shortcut -> $(Target $deskLnk.FullName)" }
+          Check ((Target "$pins\OctoTEK.lnk") -eq "$inst\Pintella.exe") "taskbar pin -> $(Target "$pins\OctoTEK.lnk")"
+          Check ((Target "$pins\Notepad.lnk") -like '*notepad.exe') 'unrelated pin untouched'
+          $proto = (Get-ItemProperty 'HKCU:\Software\Classes\orca\shell\open\command' -ErrorAction SilentlyContinue).'(default)'
+          Write-Host "orca:// handler: $proto"
+          Check ($proto -like '*Pintella.exe*') 'orca:// link handler uses Pintella.exe'
+          Write-Host "DisplayIcon: $($key.DisplayIcon)"
+
+          $cli = & "$inst\resources\bin\orca.exe" --version 2>&1
+          Write-Host "CLI --version: $cli (exit $LASTEXITCODE)"
+          Check ($LASTEXITCODE -eq 0) 'orca CLI launcher finds the app'
+          $cli2 = & "$inst\resources\bin\pintella.cmd" --version 2>&1
+          Write-Host "pintella.cmd --version: $cli2 (exit $LASTEXITCODE)"
+          Check ($LASTEXITCODE -eq 0) 'pintella command works'
+
+          Start-Process "$inst\Pintella.exe"
+          Start-Sleep 30
+          $proc = Get-Process Pintella -ErrorAction SilentlyContinue
+          Check ($null -ne $proc) 'Pintella.exe starts and keeps running'
+          if ($proc) { Write-Host "window title: $(($proc | Where-Object MainWindowTitle | Select-Object -First 1).MainWindowTitle)" }
+          Get-Process Pintella -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep 5
+
+          $un = $key.QuietUninstallString
+          if (-not $un) { $un = "$($key.UninstallString) /S" }
+          Write-Host "uninstall: $un"
+          cmd /c $un
+          Start-Sleep 20
+          Check (-not (Test-Path "$inst\Pintella.exe")) 'uninstall removed the app'
+
+          if ($failures.Count) { Write-Host "`n$($failures.Count) check(s) failed"; exit 1 }
+          Write-Host "`nAll upgrade checks passed"
