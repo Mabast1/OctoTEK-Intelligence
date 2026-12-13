@@ -11,9 +11,9 @@ type Props = {
 export function OrcaLogo({ size = 24, color: colorProp }: Props) {
   const colors = useMobileColors()
   const color = colorProp ?? colors.textPrimary
-  const width = (size * 470) / 600
+  const width = (size * 770) / 811
   return (
-    <Svg width={width} height={size} viewBox="0 0 470 600">
+    <Svg width={width} height={size} viewBox="0 0 770 811">
       <Path fill={color} fillRule="evenodd" d={OCTOTEK_LOGO_PATH} />
     </Svg>
   )
