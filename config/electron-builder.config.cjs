@@ -1,6 +1,8 @@
 const { hideLocalMacBuilds } = require('./scripts/octotek/hide-local-mac-builds.cjs')
 // The product name lives only in brand.json; package.json productName stays the frozen storage name.
 const brand = require('../src/shared/branding/brand.json')
+// Permission prompts show the name with its trademark sign; bundle and file names stay plain.
+const productDisplayName = `${brand.productName}${brand.trademark ?? ''}`
 const {
   chmodSync,
   existsSync,
@@ -315,19 +317,19 @@ const windowsRuntimeResources = existsSync(
 
 // Shared with the terminal host helper so its purpose strings cannot drift from the app's.
 const macUsageDescriptions = {
-  NSAppleEventsUsageDescription: `${brand.productName} allows terminal-launched developer tools to automate local apps when you request it.`,
-  NSBluetoothAlwaysUsageDescription: `${brand.productName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
-  NSBluetoothPeripheralUsageDescription: `${brand.productName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
-  NSCalendarsUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your calendars when you request it.`,
-  NSCalendarsFullAccessUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your calendars when you request it.`,
+  NSAppleEventsUsageDescription: `${productDisplayName} allows terminal-launched developer tools to automate local apps when you request it.`,
+  NSBluetoothAlwaysUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSBluetoothPeripheralUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access Bluetooth devices when you request it.`,
+  NSCalendarsUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access your calendars when you request it.`,
+  NSCalendarsFullAccessUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access your calendars when you request it.`,
   NSCameraUsageDescription: "Application requests access to the device's camera.",
-  NSContactsUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your contacts when you request it.`,
-  NSLocationUsageDescription: `${brand.productName} allows terminal-launched developer tools to access location when you request it.`,
-  NSLocalNetworkUsageDescription: `${brand.productName} allows terminal-launched developer tools to discover and connect to local development servers when you request it.`,
+  NSContactsUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access your contacts when you request it.`,
+  NSLocationUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access location when you request it.`,
+  NSLocalNetworkUsageDescription: `${productDisplayName} allows terminal-launched developer tools to discover and connect to local development servers when you request it.`,
   NSMicrophoneUsageDescription: "Application requests access to the device's microphone.",
-  NSRemindersUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your reminders when you request it.`,
-  NSRemindersFullAccessUsageDescription: `${brand.productName} allows terminal-launched developer tools to access your reminders when you request it.`,
-  NSAudioCaptureUsageDescription: `${brand.productName} allows terminal-launched developer tools to capture desktop audio when you request it.`,
+  NSRemindersUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSRemindersFullAccessUsageDescription: `${productDisplayName} allows terminal-launched developer tools to access your reminders when you request it.`,
+  NSAudioCaptureUsageDescription: `${productDisplayName} allows terminal-launched developer tools to capture desktop audio when you request it.`,
   NSBonjourServices: ['_http._tcp', '_https._tcp'],
   ...MACOS_FOLDER_USAGE_DESCRIPTIONS
 }

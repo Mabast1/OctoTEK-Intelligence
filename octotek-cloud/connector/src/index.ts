@@ -643,7 +643,7 @@ async function webhook(service: Service, request: Request): Promise<Response> {
           {
             method: 'POST',
             body: {
-              body: `@${read.mention.comment.authorLogin} I couldn't find an ${PRODUCT_NAME} colleague${named} that you can ask here. Name one after the mention (\`@${app.slug} <colleague> …\`), or turn GitHub on for a colleague in ${PRODUCT_NAME} and connect your GitHub account there.`
+              body: `@${read.mention.comment.authorLogin} I couldn't find a ${PRODUCT_NAME} colleague${named} that you can ask here. Name one after the mention (\`@${app.slug} <colleague> …\`), or turn GitHub on for a colleague in ${PRODUCT_NAME} and connect your GitHub account there.`
             }
           }
         )

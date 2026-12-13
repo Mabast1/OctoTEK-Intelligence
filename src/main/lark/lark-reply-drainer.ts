@@ -11,7 +11,7 @@ import { buildNoteCard } from './lark-cards'
 import { larkReplyAccount, parseLarkConversationExternalId } from './lark-message-text'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkStateStore } from './lark-state-store'
-import { PRODUCT_NAME } from '../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../shared/branding/product-brand'
 
 export { larkReplyAccount } from './lark-message-text'
 
@@ -192,7 +192,7 @@ export class LarkReplyDrainer {
         client,
         target,
         'interactive',
-        buildNoteCard(outcomeSentence(outcome, PRODUCT_NAME, toolsRan)),
+        buildNoteCard(outcomeSentence(outcome, PRODUCT_DISPLAY_NAME, toolsRan)),
         {
           replyInThreadDisabled: this.deps.replyInThreadDisabled,
           uuid: answerDeliveryId
@@ -201,7 +201,9 @@ export class LarkReplyDrainer {
       return
     }
     const markdown =
-      outcome === 'answered' && prose ? prose : outcomeSentence(outcome, PRODUCT_NAME, toolsRan)
+      outcome === 'answered' && prose
+        ? prose
+        : outcomeSentence(outcome, PRODUCT_DISPLAY_NAME, toolsRan)
     const footerText =
       outcome === 'answered' && tookMs !== undefined
         ? `${target.botName} · Took ${Math.max(1, Math.round(tookMs / 1_000))}s`

@@ -1,4 +1,4 @@
-import { PRODUCT_NAME } from '../../../../../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../../../../../shared/branding/product-brand'
 import { Copy, Sparkles } from 'lucide-react'
 import { toast } from 'sonner'
 import { Button } from '../../../ui/button'
@@ -7,9 +7,9 @@ import { translate } from '@/i18n/i18n'
 import { useTranslate } from '@/i18n/use-translate'
 
 const EXAMPLE_PROMPTS: string[] = [
-  `Using the ${PRODUCT_NAME} CLI (orca), open https://github.com/notifications and click the first unread pull request.`,
-  `Take a screenshot of my open Linear board with the ${PRODUCT_NAME} CLI (orca) and tell me what's blocked.`,
-  `With the ${PRODUCT_NAME} CLI (orca), go to our staging app, log in (my cookies are imported), and verify the checkout flow works.`
+  `Using the ${PRODUCT_DISPLAY_NAME} CLI (orca), open https://github.com/notifications and click the first unread pull request.`,
+  `Take a screenshot of my open Linear board with the ${PRODUCT_DISPLAY_NAME} CLI (orca) and tell me what's blocked.`,
+  `With the ${PRODUCT_DISPLAY_NAME} CLI (orca), go to our staging app, log in (my cookies are imported), and verify the checkout flow works.`
 ]
 
 async function handleCopyText(text: string, label: string): Promise<void> {

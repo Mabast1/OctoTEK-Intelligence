@@ -60,7 +60,7 @@ import { recordAgentSessionRuntimeEnd } from '../runtime/agent-session/records/a
 import { installNativeUnloadCoordinator } from './renderer-relays/native-unload-coordinator'
 import { WEB_CONTENTS_MAX_LISTENERS_PER_EVENT } from './web-contents-listener-budget'
 import { setUnreadDockBadgeCount } from '../dock/unread-badge'
-import { PRODUCT_NAME } from '../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../shared/branding/product-brand'
 
 export function loadMainWindow(mainWindow: BrowserWindow, observer?: MainWindowLoadObserver): void {
   installRendererHangStackPolicy(
@@ -145,7 +145,7 @@ export function createMainWindow(
     ...(savedBounds ? { x: savedBounds.x, y: savedBounds.y } : {}),
     minWidth: MIN_WIDTH,
     minHeight: MIN_HEIGHT,
-    title: opts?.title ?? PRODUCT_NAME,
+    title: opts?.title ?? PRODUCT_DISPLAY_NAME,
     show: false,
     // Deliver the app-activating click on macOS instead of requiring a second click.
     acceptFirstMouse: true,

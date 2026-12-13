@@ -8,19 +8,27 @@ const APS_ENVIRONMENT =
 // Ids differ from Orca's so both apps can sit on one phone. Push stays off until OctoTEK has its own
 // Firebase project and push gateway (Orca's google-services.json only matches Orca's package).
 // The product name lives in src/shared/branding/brand.json. Ids and the Expo slug are frozen.
-const { productName: PRODUCT_NAME } = require('../src/shared/branding/brand.json')
+const BRAND = require('../src/shared/branding/brand.json')
+// Home-screen label: plain name. Text people read inside the app: with the trademark sign.
+const PRODUCT_NAME = BRAND.productName
+const PRODUCT_DISPLAY_NAME = `${BRAND.productName}${BRAND.trademark ?? ''}`
 const OCTOTEK_APP_ID = 'io.octotek.mobile'
 const OCTOTEK_ASSETS = './assets/octotek'
 const octotekCopy = (value) =>
-  typeof value === 'string' ? value.replace(/\bOrca\b/g, PRODUCT_NAME) : value
+  typeof value === 'string' ? value.replace(/\bOrca\b/g, PRODUCT_DISPLAY_NAME) : value
 const octotekStrings = (strings) =>
   Object.fromEntries(Object.entries(strings ?? {}).map(([key, value]) => [key, octotekCopy(value)]))
 const octotekPlugin = (plugin) => {
-  if (!Array.isArray(plugin)) return plugin
+  if (!Array.isArray(plugin)) {
+    return plugin
+  }
   const [name, options] = plugin
-  if (name === 'expo-splash-screen')
+  if (name === 'expo-splash-screen') {
     return [name, { ...options, image: `${OCTOTEK_ASSETS}/splash-icon.png` }]
-  if (options && typeof options === 'object') return [name, octotekStrings(options)]
+  }
+  if (options && typeof options === 'object') {
+    return [name, octotekStrings(options)]
+  }
   return plugin
 }
 const octotekBrand = (config) => {

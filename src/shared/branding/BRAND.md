@@ -2,7 +2,8 @@
 
 `brand.json` in this folder is the only place the product name lives. To rename the app:
 
-1. Edit `productName` (and `cliCommand`) in `brand.json`. Add the old name to `previousProductNames`.
+1. Edit `productName` (and `cliCommand`) in `brand.json`. `trademark` ("™") follows the name in everything people read (PRODUCT_DISPLAY_NAME); it never goes into ids, file or bundle names, paths, folders or commands.
+   Add the old name to `previousProductNames`.
 2. Run `pnpm brand:agent-docs` so skill guides agents read use the new name, then regenerate skill bundles.
 3. Run `pnpm verify:octotek-visible-orca` and the unit tests.
 

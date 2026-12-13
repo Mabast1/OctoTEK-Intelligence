@@ -453,11 +453,11 @@ describe('Lark mid-turn restart recovery (fake WS/REST + real SQLite reply journ
   })
 
   it.each([
-    ['stopped', 'cancellation' as const, 'Stopped on Pintella.'],
+    ['stopped', 'cancellation' as const, 'Stopped on Pintella™.'],
     [
       'failed',
       'failure' as const,
-      'The agent on Pintella stopped before it answered. Send again to retry.'
+      'The agent on Pintella™ stopped before it answered. Send again to retry.'
     ]
   ])(
     'closes the card once and posts one notice when a resumed turn is %s',

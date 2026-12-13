@@ -32,7 +32,7 @@ import {
 import type { BotItemOwnerActor } from './bot-items-input'
 import type { BotItemsRemote } from './bot-items-ops'
 import type { BotItemRecord } from './bot-items-schema'
-import { PRODUCT_NAME } from '../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../shared/branding/product-brand'
 
 export { parseBotItemAskChoice, type ParsedBotItemAskChoice }
 
@@ -71,7 +71,7 @@ export function botItemAskStalePostId(deliveryId: string): string {
 }
 
 export function botItemAskStaleText(number: number): string {
-  return `${formatBotItemNumber(number)} already moved on; that choice wasn't recorded. [Open in ${PRODUCT_NAME}](item:${number})`
+  return `${formatBotItemNumber(number)} already moved on; that choice wasn't recorded. [Open in ${PRODUCT_DISPLAY_NAME}](item:${number})`
 }
 
 /** Resolves an authorized presser (bot owner, usable account share, or Slack Who can ask member) to

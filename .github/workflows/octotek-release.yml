@@ -116,7 +116,7 @@ jobs:
           set -euo pipefail
           gh release view "v$VERSION" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1 ||
             gh release create "v$VERSION" --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
-              --draft --title "$(node -p "require('./src/shared/branding/brand.json').productName") $VERSION" --notes "Building"
+              --draft --title "$(node -p "const b = require('./src/shared/branding/brand.json'); b.productName + (b.trademark || '')") $VERSION" --notes "Building"
 
   mac:
     needs: prepare

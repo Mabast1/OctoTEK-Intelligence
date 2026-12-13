@@ -9,9 +9,12 @@ import {
   unbrandedGeneratedBundles
 } from './visible-orca-audit.mjs'
 
-const { productName: PRODUCT, previousProductNames } = JSON.parse(
+const BRAND = JSON.parse(
   readFileSync(new URL('../../../src/shared/branding/brand.json', import.meta.url), 'utf8')
 )
+const { previousProductNames } = BRAND
+// What people read: the name with its trademark sign.
+const PRODUCT = `${BRAND.productName}${BRAND.trademark ?? ''}`
 
 describe('OctoTEK visible "Orca" audit', () => {
   it('rewrites the app name in agent docs but keeps commands, placeholders and labels', () => {
@@ -25,7 +28,7 @@ describe('OctoTEK visible "Orca" audit', () => {
   })
 
   it('rewrites earlier product names in agent docs but keeps repo names and file names', () => {
-    for (const previous of previousProductNames.filter((name) => name !== PRODUCT)) {
+    for (const previous of previousProductNames.filter((name) => name !== BRAND.productName)) {
       expect(brandAgentDoc(`Inside a ${previous}-managed terminal, ${previous} runs it.`)).toBe(
         `Inside a ${PRODUCT}-managed terminal, ${PRODUCT} runs it.`
       )

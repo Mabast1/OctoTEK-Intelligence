@@ -4,7 +4,7 @@ import { buildPromptCard, buildResolvedPromptCard } from './lark-cards'
 import { deliverLarkMessage, type ActiveLarkTurnUi } from './lark-bridge-delivery'
 import type { LarkRestClient } from './lark-rest-client'
 import type { LarkPendingPrompt } from './lark-router'
-import { PRODUCT_NAME } from '../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME } from '../../shared/branding/product-brand'
 
 export async function postLarkPromptCard(
   client: LarkRestClient,
@@ -46,8 +46,8 @@ export async function postLarkPromptCard(
     })
     const fallbackText =
       prompt.kind === 'approval'
-        ? `${title}: please approve or deny in ${PRODUCT_NAME}.`
-        : `${title}: please answer in ${PRODUCT_NAME}.`
+        ? `${title}: please approve or deny in ${PRODUCT_DISPLAY_NAME}.`
+        : `${title}: please answer in ${PRODUCT_DISPLAY_NAME}.`
     await deliverLarkMessage(
       client,
       turn,
