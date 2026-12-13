@@ -3,6 +3,10 @@ const { hideLocalMacBuilds } = require('./scripts/octotek/hide-local-mac-builds.
 const brand = require('../src/shared/branding/brand.json')
 // Permission prompts show the name with its trademark sign; bundle and file names stay plain.
 const productDisplayName = `${brand.productName}${brand.trademark ?? ''}`
+// Download file names follow the brand (plain name, no trademark sign). Updaters read the
+// file name from latest*.yml, so renaming them does not break updates from older installs.
+const brandArtifactPrefix = (upstreamName) =>
+  upstreamName.replace(/^orca-/, `${brand.productName}-`)
 const {
   chmodSync,
   existsSync,
@@ -932,7 +936,7 @@ module.exports = {
     ]
   },
   nsis: {
-    artifactName: getWindowsInstallerArtifactName(),
+    artifactName: brandArtifactPrefix(getWindowsInstallerArtifactName()),
     shortcutName: '${productName}',
     uninstallDisplayName: '${productName}',
     createDesktopShortcut: 'always',
@@ -1050,7 +1054,7 @@ module.exports = {
   // silently downgrading to ad-hoc artifacts that look shippable in CI logs.
   forceCodeSigning: isMacRelease,
   dmg: {
-    artifactName: 'orca-macos-${arch}.${ext}',
+    artifactName: brandArtifactPrefix('orca-macos-${arch}.${ext}'),
     // LZFSE (macOS 10.11+, app requires 13.4+) is smaller and faster to mount than UDZO.
     format: 'ULFO'
   },

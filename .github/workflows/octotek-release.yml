@@ -223,7 +223,7 @@ jobs:
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           # gh, not electron-builder, uploads: electron-builder skips a release the other platform already published.
           gh release upload "v$VERSION" dist/*-arm64-mac.zip dist/*-arm64-mac.zip.blockmap \
-            dist/orca-macos-arm64.dmg dist/orca-macos-arm64.dmg.blockmap dist/*-mac.yml \
+            dist/*-macos-arm64.dmg dist/*-macos-arm64.dmg.blockmap dist/*-mac.yml \
             --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Publish the release
@@ -350,7 +350,7 @@ jobs:
           node config/scripts/desktop-distribution/macos/gate-mac-update-manifests.mjs dist
           # gh, not electron-builder, uploads: electron-builder skips a release the other platform already published.
           gh release upload "v$VERSION" dist/*-arm64-mac.zip dist/*-arm64-mac.zip.blockmap \
-            dist/orca-macos-arm64.dmg dist/orca-macos-arm64.dmg.blockmap dist/*-mac.yml \
+            dist/*-macos-arm64.dmg dist/*-macos-arm64.dmg.blockmap dist/*-mac.yml \
             --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Publish the release
@@ -438,13 +438,14 @@ jobs:
           node config/scripts/native-build/node-addons/ensure-native-runtime.mjs --runtime=electron
           pnpm exec electron-builder --config config/electron-builder.config.cjs \
             --win nsis --x64 --publish never
-          for required in orca-windows-setup.exe orca-windows-setup.exe.blockmap latest.yml; do
+          installer="$(node -p "require('./src/shared/branding/brand.json').productName")-windows-setup.exe"
+          for required in "$installer" "$installer.blockmap" latest.yml; do
             if [ ! -s "dist/$required" ]; then
               echo "::error::Missing or empty Windows artifact: $required"
               exit 1
             fi
           done
-          gh release upload "v$VERSION" dist/orca-windows-setup.exe dist/orca-windows-setup.exe.blockmap \
+          gh release upload "v$VERSION" "dist/$installer" "dist/$installer.blockmap" \
             dist/latest.yml --repo "$GITHUB_REPOSITORY" --clobber
 
       - name: Publish the release
