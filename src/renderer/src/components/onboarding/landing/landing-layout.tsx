@@ -2,6 +2,7 @@ import { ShortcutKeyCombo } from '../../ui/ShortcutKeyCombo'
 import type { ShortcutKeyComboDetails } from '@/lib/keyboard/useShortcutLabel'
 import logo from '../../../../../../resources/logo.svg'
 import { useTranslate } from '@/i18n/use-translate'
+import { ProductLockup } from '@/branding/ProductLockup'
 
 export type LandingShortcutItem = {
   id: string
@@ -27,8 +28,8 @@ export function LandingBrand(): React.JSX.Element {
           className="size-12"
         />
       </div>
-      <h1 data-octotek-wordmark="" className="text-4xl font-bold text-foreground tracking-tight">
-        {t('auto.components.Landing.6ca6ff404e', 'ORCA')}
+      <h1 className="m-0">
+        <ProductLockup size="hero" />
       </h1>
     </>
   )
