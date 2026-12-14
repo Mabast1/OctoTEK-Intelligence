@@ -1,7 +1,11 @@
 export const APP_ICON_OPTIONS = [
   { id: 'classic', label: 'Classic' },
   { id: 'watercolor', label: 'Pink' },
-  { id: 'blue', label: 'Ivory' }
+  { id: 'blue', label: 'Ivory' },
+  // The earlier OctoTEK octopus icons, after the Pintella ones; Classic (Pintella) stays the default.
+  { id: 'octotekClassic', label: 'OctoTEK' },
+  { id: 'octotekPink', label: 'OctoTEK Pink' },
+  { id: 'octotekIvory', label: 'OctoTEK Ivory' }
 ] as const
 
 export type BuiltInAppIconId = (typeof APP_ICON_OPTIONS)[number]['id']

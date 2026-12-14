@@ -11,6 +11,16 @@ import classicWinIcon from '../../../../resources/icon-win.png?asset'
 import watercolorWinIcon from '../../../../resources/app-icons/orca-watercolor-win.png?asset'
 import blueWinIcon from '../../../../resources/app-icons/orca-blue-win.png?asset'
 import blueMacDockIcon from '../../../../resources/app-icons/orca-blue.png?asset&asarUnpack'
+import octotekClassicIcon from '../../../../resources/app-icons/octotek-classic.png?asset'
+import octotekClassicWinIcon from '../../../../resources/app-icons/octotek-classic-win.png?asset'
+import octotekClassicMacDockIcon from '../../../../resources/app-icons/octotek-classic.png?asset&asarUnpack'
+import octotekPinkIcon from '../../../../resources/app-icons/octotek-pink.png?asset'
+import octotekPinkMacIcon from '../../../../resources/app-icons/octotek-pink-mac.png?asset'
+import octotekPinkWinIcon from '../../../../resources/app-icons/octotek-pink-win.png?asset'
+import octotekPinkMacDockIcon from '../../../../resources/app-icons/octotek-pink-mac.png?asset&asarUnpack'
+import octotekIvoryIcon from '../../../../resources/app-icons/octotek-ivory.png?asset'
+import octotekIvoryWinIcon from '../../../../resources/app-icons/octotek-ivory-win.png?asset'
+import octotekIvoryMacDockIcon from '../../../../resources/app-icons/octotek-ivory.png?asset&asarUnpack'
 
 const isMac = process.platform === 'darwin'
 
@@ -26,10 +36,16 @@ export const APP_ICON_PATHS = {
       ? classicDevMacIcon
       : classicDevIcon,
   watercolor: isMac ? watercolorMacIcon : isWindows ? watercolorWinIcon : watercolorIcon,
-  blue: isWindows ? blueWinIcon : blueIcon
+  blue: isWindows ? blueWinIcon : blueIcon,
+  octotekClassic: isWindows ? octotekClassicWinIcon : octotekClassicIcon,
+  octotekPink: isMac ? octotekPinkMacIcon : isWindows ? octotekPinkWinIcon : octotekPinkIcon,
+  octotekIvory: isWindows ? octotekIvoryWinIcon : octotekIvoryIcon
 } satisfies Record<BuiltInAppIconId, string>
 
 export const MAC_DOCK_ICON_PATHS = {
   watercolor: watercolorMacDockIcon,
-  blue: blueMacDockIcon
+  blue: blueMacDockIcon,
+  octotekClassic: octotekClassicMacDockIcon,
+  octotekPink: octotekPinkMacDockIcon,
+  octotekIvory: octotekIvoryMacDockIcon
 } satisfies Record<Exclude<BuiltInAppIconId, 'classic'>, string>
