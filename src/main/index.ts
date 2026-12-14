@@ -1,5 +1,4 @@
 import { app, clipboard, dialog, ipcMain, type BrowserWindow } from 'electron'
-import { installNativeDialogBranding } from './branding/native-dialog-branding'
 import { isRoutedOrcaDeepLink } from './startup/open-routing/orca-deep-link-url'
 import { createMacAppActivationHandler } from './window/activation/macos-app-activation'
 import {
@@ -86,7 +85,6 @@ installFatalSignalListenerGuard()
 installStdioWriteErrorSink()
 installWorkerThreadDiagnostics()
 installNativeSha256Digest()
-installNativeDialogBranding()
 // Each subsystem registers its own will-quit cleanup, more than Node's default cap of 10.
 app.setMaxListeners(ELECTRON_EMITTER_MAX_LISTENERS_PER_EVENT)
 if (process.platform === 'linux') {
