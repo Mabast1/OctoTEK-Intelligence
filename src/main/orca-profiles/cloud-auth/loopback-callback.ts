@@ -13,11 +13,18 @@ export type LoopbackCallbackHit<T> =
   /** Not ours (a probe, a stale tab): answered, and the flow keeps waiting. */
   | { kind: 'stray'; message: string }
 
+/** A sentence, or a maker for an error that carries more than its message (a HostCopyError). */
+export type LoopbackCallbackError = string | (() => Error)
+
 export type LoopbackCallbackErrors = {
-  timeout: string
-  cancelled: string
-  unavailable: string
-  failed: string
+  timeout: LoopbackCallbackError
+  cancelled: LoopbackCallbackError
+  unavailable: LoopbackCallbackError
+  failed: LoopbackCallbackError
+}
+
+function loopbackError(error: LoopbackCallbackError): Error {
+  return typeof error === 'string' ? new Error(error) : error()
 }
 
 /**
@@ -148,7 +155,7 @@ export function serveLoopbackCallback<T>(
   const { errors, successPage } = options
   return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
-      reject(new Error(errors.cancelled))
+      reject(loopbackError(errors.cancelled))
       return
     }
     let settled = false
@@ -270,7 +277,7 @@ export function serveLoopbackCallback<T>(
           resolveFlow(hit.value)
         })
       } catch (error) {
-        rejectFlow(error instanceof Error ? error : new Error(errors.failed))
+        rejectFlow(error instanceof Error ? error : loopbackError(errors.failed))
       }
     }
 
@@ -289,8 +296,8 @@ export function serveLoopbackCallback<T>(
     servers.push(primary)
     attachConnectionDeadline(primary)
 
-    const timeout = setTimeout(() => rejectFlow(new Error(errors.timeout)), options.timeoutMs)
-    const cancel = (): void => rejectFlow(new Error(errors.cancelled))
+    const timeout = setTimeout(() => rejectFlow(loopbackError(errors.timeout)), options.timeoutMs)
+    const cancel = (): void => rejectFlow(loopbackError(errors.cancelled))
     options.signal?.addEventListener('abort', cancel, { once: true })
     cleanupListeners = () => {
       clearTimeout(timeout)
@@ -307,7 +314,7 @@ export function serveLoopbackCallback<T>(
       primary.on('error', rejectFlow)
       const address = primary.address()
       if (!address || typeof address === 'string') {
-        rejectFlow(new Error(errors.unavailable))
+        rejectFlow(loopbackError(errors.unavailable))
         return
       }
       const allowed = new Set([`127.0.0.1:${address.port}`, `localhost:${address.port}`])
@@ -341,7 +348,7 @@ export function serveLoopbackCallback<T>(
     }
 
     start().catch((error: unknown) =>
-      rejectFlow(error instanceof Error ? error : new Error(errors.failed))
+      rejectFlow(error instanceof Error ? error : loopbackError(errors.failed))
     )
   })
 }
