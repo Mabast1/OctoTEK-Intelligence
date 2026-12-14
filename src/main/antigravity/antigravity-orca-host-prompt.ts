@@ -1,6 +1,7 @@
 import { antigravityTakesSystemPrompt } from '../acp/launch/acp-instructions'
 import type { InitializeResponse } from '../acp/generated/acp-protocol.generated'
 import { BOT_ITEMS_UI_READY } from '../../shared/bot-items-ui'
+import { brandAgentProse } from '../../shared/branding/product-brand'
 
 // agy acp unconditionally injects <cli_overrides> claiming no desktop UI or side panel exists.
 export const ANTIGRAVITY_ORCA_HOST_PROMPT = [
@@ -19,6 +20,6 @@ export function antigravityOrcaHostSessionMeta(
   initialized: InitializeResponse
 ): Readonly<Record<string, unknown>> | undefined {
   return antigravityTakesSystemPrompt(initialized)
-    ? { antigravity: { systemPrompt: { append: ANTIGRAVITY_ORCA_HOST_PROMPT } } }
+    ? { antigravity: { systemPrompt: { append: brandAgentProse(ANTIGRAVITY_ORCA_HOST_PROMPT) } } }
     : undefined
 }

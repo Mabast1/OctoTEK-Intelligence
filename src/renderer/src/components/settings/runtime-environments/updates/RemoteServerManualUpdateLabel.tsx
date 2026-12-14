@@ -11,9 +11,12 @@ import {
   getRemoteServerUpdatePhaseLabel,
   isOldOrcadManualUpdate
 } from './RemoteServerUpdateStatus'
+import { showsExternalLink } from '../../../../../../shared/branding/upstream-links'
 
 const MANUAL_UPDATE_STEPS_URL =
   'https://orca.dev/docs/remote-servers#install-only-the-server-on-linux'
+// OctoTEK: Orca's docs site is never linked; the help text stands on its own.
+const SHOWS_MANUAL_UPDATE_STEPS = showsExternalLink(MANUAL_UPDATE_STEPS_URL)
 // Lets the pointer cross the gap from the icon into the help without closing it.
 const HOVER_CLOSE_DELAY_MS = 150
 
@@ -152,7 +155,7 @@ export function RemoteServerManualUpdateLabel({
         >
           <div className="px-3 py-2 text-xs leading-5 whitespace-normal text-pretty">
             <p>{help}</p>
-            {linkSteps ? (
+            {linkSteps && SHOWS_MANUAL_UPDATE_STEPS ? (
               <p>
                 <Button asChild variant="link-underlined" size="inlineInherit">
                   <a

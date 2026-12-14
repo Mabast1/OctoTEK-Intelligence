@@ -26,7 +26,9 @@ import { registerBackgroundWorkerPausedIpcBridge } from './hooks/ipc-events/nati
 
 const disposeBodyOverlayAttributes = installBodyOverlayAttributes()
 import.meta.hot?.dispose(disposeBodyOverlayAttributes)
-import.meta.hot?.dispose(installVisibleTextBranding())
+// Installed outside the optional chain: `hot?.dispose(x())` skips x() when hot is undefined (production).
+const disposeVisibleTextBranding = installVisibleTextBranding()
+import.meta.hot?.dispose(disposeVisibleTextBranding)
 // Why before settings arrive: the window otherwise paints without a light or dark mode.
 applyDocumentTheme('system', { disableTransitions: false })
 
