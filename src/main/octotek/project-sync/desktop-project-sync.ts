@@ -11,7 +11,7 @@ import {
   notifyReposChanged,
   onReposChangedInMain
 } from '../../ipc/repos/repos-changed-notification'
-import { mainProcessState as state } from '../../startup/main-process-state'
+import { mainWindow } from '../../window/app-window-registry'
 import { OctotekProjectSync } from './project-sync-host'
 
 export function createDesktopProjectSync(store: Store, statePath: string): OctotekProjectSync {
@@ -45,7 +45,7 @@ export function createDesktopProjectSync(store: Store, statePath: string): Octot
       if ('error' in result) {
         return false
       }
-      notifyReposChanged(state.mainWindow)
+      notifyReposChanged(mainWindow())
       return true
     },
     log: (message, error) => console.warn(`[octotek-project-sync] ${message}`, error ?? '')

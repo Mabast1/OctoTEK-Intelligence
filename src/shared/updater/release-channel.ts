@@ -1,5 +1,5 @@
 import { compareAppVersions, isValidAppVersion } from '../app-lifecycle/identity/app-version'
-import { RELEASE_REPOSITORY } from '../branding/product-brand'
+import { PRODUCT_DOWNLOAD_URL, RELEASE_REPOSITORY } from '../branding/product-brand'
 
 export type ReleaseChannel = 'stable' | 'rc' | 'hourly' | 'adhoc'
 
@@ -170,6 +170,11 @@ export function getReleaseNotesUrlForVersion(version: string | null): string {
   return version
     ? `https://github.com/${repo}/releases/tag/v${normalizeTagToVersion(version)}`
     : `https://github.com/${repo}/releases`
+}
+
+/** Manual-download buttons open the product's download page; without one, the release page. */
+export function getManualDownloadUrl(version: string | null): string {
+  return PRODUCT_DOWNLOAD_URL || getReleaseNotesUrlForVersion(version)
 }
 
 /** Require each platform’s updater manifest: missing/in-progress platform legs must not offer picker entries whose downloads 404. */

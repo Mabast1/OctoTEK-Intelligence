@@ -1,3 +1,5 @@
+// OctoTEK: brands native dialogs at startup; imported here so src/main/index.ts stays at upstream's line budget.
+import '../branding/install-native-dialog-branding'
 import { createHash } from 'node:crypto'
 import { setSha256Digest } from '../../shared/hashing/sha256'
 

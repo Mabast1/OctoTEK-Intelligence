@@ -204,6 +204,8 @@ export const RELEASE_REPOSITORY = 'Mabast1/Pintella'
 export const RELEASE_REPOSITORY_URL = `https://github.com/${RELEASE_REPOSITORY}`
 /** Repository shown as plain text, e.g. on usage share cards. */
 export const PRODUCT_REPOSITORY_LABEL = `github.com/${RELEASE_REPOSITORY}`
+/** Where manual-download buttons send people when an update can't install itself (brand.json). */
+export const PRODUCT_DOWNLOAD_URL: string = BRANDING_ENABLED ? BRAND.downloadPage : ''
 /** The product website, linked from the Help menu; hidden while empty. Set it to brand.json's website once that site is live. */
 export const PRODUCT_WEBSITE_URL: string = ''
 /** The company's own site, used where upstream filled in onorca.dev (e.g. a personal Google app's Branding page). */

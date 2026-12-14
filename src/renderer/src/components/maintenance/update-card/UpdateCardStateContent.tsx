@@ -4,7 +4,10 @@ import type {
   LinuxPackageInstallRecovery,
   UpdateStatus
 } from '../../../../../shared/updater/update-status-types'
-import { getReleaseNotesUrlForVersion } from '../../../../../shared/updater/release-channel'
+import {
+  getManualDownloadUrl,
+  getReleaseNotesUrlForVersion
+} from '../../../../../shared/updater/release-channel'
 import { UpdateErrorCardContent, type UpdateErrorCardModel } from './UpdateErrorCardContent'
 import { LinuxPackageInstallRecoveryCard } from './LinuxPackageInstallRecoveryCard'
 import { useTranslate } from '@/i18n/use-translate'
@@ -85,9 +88,7 @@ export function UpdateCardStateContent({
         recovery={linuxPackageRecovery.recovery}
         diagnostic={linuxPackageRecovery.diagnostic}
         releaseUrl={
-          isLocalBuild
-            ? undefined
-            : getReleaseNotesUrlForVersion(linuxPackageRecovery.recovery.version)
+          isLocalBuild ? undefined : getManualDownloadUrl(linuxPackageRecovery.recovery.version)
         }
         onClose={onCollapse}
       />

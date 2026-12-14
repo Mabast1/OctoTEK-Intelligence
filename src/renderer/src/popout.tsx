@@ -29,7 +29,9 @@ import.meta.hot?.dispose(disposeBodyOverlayAttributes)
 // Each popout has a separate React root/DOM/JS context; run full renderer bootstrap despite sharing preload/window.api.
 recordRendererCrashBreadcrumb('popout_bootstrap_started', { dev: import.meta.env.DEV })
 installRendererCrashDiagnostics('dashboard-popout')
-import.meta.hot?.dispose(installVisibleTextBranding())
+// Installed outside the optional chain: `hot?.dispose(x())` skips x() when hot is undefined (production).
+const disposeVisibleTextBranding = installVisibleTextBranding()
+import.meta.hot?.dispose(disposeVisibleTextBranding)
 setReactCommitCascadeRendererSurface('dashboard-popout')
 
 function applyPopoutFonts(settings: GlobalSettings | null): void {

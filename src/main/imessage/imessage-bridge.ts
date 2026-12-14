@@ -59,6 +59,10 @@ function choice(prompt: ConnectorPrompt) {
   return { code, text, prompt, expires: 0 }
 }
 
+function isStop(text: string) {
+  return /^stop$/i.test(text.trim())
+}
+
 export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
   const { generation, botId, dedicated } = binding
   const owner = canonicalPeer(binding.owner)
@@ -104,10 +108,11 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
     if (!current() || !seam.linkedChat(key, botId)) {
       return
     }
-    const text = clip(dedicated ? body : `${signature()} ${body}`)
+    const clean = body.replace(/(?!\t|\r|\n)\p{Cc}/gu, '')
+    const text = clean.trim() ? clip(dedicated ? clean : `${signature()} ${clean}`) : ''
     return (await call({ kind: 'reply', generation, reply: { request, id, text } })).outcome
   }
-  async function deliver(row: SelfRow) {
+  async function deliver(row: SelfRow, blocked: string[]): Promise<'retry' | void> {
     const bot = current()
     if (!bot) {
       return
@@ -131,10 +136,20 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
         p.expires > now() &&
         row.created >= p.expires - 300_000
       ) {
-        pending = null
-        await seam.answer(host, key, p.prompt.promptId, p.prompt.options[Number(control[1]) - 1].id)
+        const result = await seam.answer(
+          host,
+          key,
+          p.prompt.promptId,
+          p.prompt.options[Number(control[1]) - 1].id
+        )
+        if (result.outcome === 'refused') {
+          return 'retry'
+        }
+        if (pending === p) {
+          pending = null
+        }
       }
-    } else if (/^stop$/i.test(text.trim())) {
+    } else if (isStop(text)) {
       if (seam.linkedChat(key, botId)) {
         await seam.cancel(host, key, row.key)
       }
@@ -160,7 +175,8 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
     }
     if (active) {
-      await call({ kind: 'ack', generation, key: row.key })
+      await call({ kind: 'ack', generation, keys: [...blocked, row.key] })
+      blocked.length = 0
     }
   }
   async function drain() {
@@ -196,7 +212,7 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       }
       const id = row.fill.answerDeliveryId
       const result = await post(id, `answer:${id}`, text)
-      return result === 'submitted' || result === 'already-attempted' || result === 'invalid'
+      return result === 'submitted' || result === 'already-attempted'
     })
   }
   function stop() {
@@ -218,8 +234,12 @@ export function createIMessageBridge(binding: Binding, deps: BridgeDeps) {
       if (!rows) {
         return
       }
+      const blocked: string[] = []
       for (const row of rows) {
-        await deliver(row)
+        // Stop acknowledges the blocked prefix together with the cancellation.
+        if ((blocked.length && !isStop(row.text)) || (await deliver(row, blocked)) === 'retry') {
+          blocked.push(row.key)
+        }
       }
       await drain()
     }
