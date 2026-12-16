@@ -7,6 +7,7 @@ import {
   shouldShowSkillsButton
 } from '@/components/sidebar/chrome/SidebarNav'
 import { navigateFromRail } from './app-rail-navigation'
+import { getWorkModePolicy } from '../../../../shared/work-mode/work-mode-policy'
 import { shouldShowPluginsRailPage } from './plugins-rail-page-visibility'
 import { APP_RAIL_DESTINATION_IDS, type AppRailDestinationId } from './app-rail-layout'
 
@@ -17,7 +18,8 @@ const DESTINATION_VISIBLE: Record<
   AppRailDestinationId,
   (settings: AppState['settings']) => boolean
 > = {
-  tasks: (settings) => settings?.showTasksButton !== false,
+  tasks: (settings) =>
+    getWorkModePolicy(settings).showTaskBoard && settings?.showTasksButton !== false,
   automations: shouldShowAutomationsButton,
   artifacts: shouldShowArtifactsButton,
   skills: shouldShowSkillsButton,

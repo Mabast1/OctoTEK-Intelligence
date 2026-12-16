@@ -1,5 +1,7 @@
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
+import { createProjectKindPresentation } from '@/work-mode/add-project-work-mode'
 import React, { useMemo, useState, type ReactNode } from 'react'
-import { ChevronDown, GitBranch, Loader2 } from 'lucide-react'
+import { ChevronDown, Loader2 } from 'lucide-react'
 import { DialogHeader, DialogTitle, DialogDescription } from '@/components/ui/dialog'
 import { Collapse } from '@/components/ui/collapse'
 import { Button } from '@/components/ui/button'
@@ -45,7 +47,7 @@ export function CreateStep({
   createError,
   isCreating,
   defaultParent = '',
-  gitAvailability = 'unknown',
+  gitAvailability: requestedGitAvailability = 'unknown',
   runtimeParentStatus = 'idle',
   parentDefaultPending = false,
   manualParentEntry = false,
@@ -58,6 +60,12 @@ export function CreateStep({
   onCreate
 }: CreateStepProps): React.JSX.Element {
   const t = useTranslate()
+  const projectKind = createProjectKindPresentation(
+    useWorkModePolicy(),
+    requestedGitAvailability,
+    t
+  )
+  const { gitAvailability, icon: ProjectKindIcon } = projectKind
   const [browsingParent, setBrowsingParent] = useState(false)
   // Remote hosts need typed paths; expose Location so creation does not appear blocked.
   const [advancedOpen, setAdvancedOpen] = useState(manualParentEntry)
@@ -104,7 +112,7 @@ export function CreateStep({
     const name = createName.trim() || CREATE_PROJECT_NAME_PLACEHOLDER
     return createParent.trim() ? joinCreateProjectPath(createParent, name) : ''
   }, [createName, createParent])
-  const kindLabel = t('auto.components.sidebar.AddRepoCreateStep.11fd2a7db8', 'Git repository')
+  const kindLabel = projectKind.kindLabel
   const showGitFallback = gitAvailability === 'unavailable'
   const showGitChecking = gitAvailability === 'checking'
   const showRuntimeMissingParent =
@@ -124,9 +132,7 @@ export function CreateStep({
   return (
     <>
       <DialogHeader>
-        <DialogTitle>
-          {t('auto.components.sidebar.AddRepoCreateStep.c7b9f94456', 'Create a new project')}
-        </DialogTitle>
+        <DialogTitle>{projectKind.title}</DialogTitle>
         <DialogDescription>
           {t(
             'auto.components.sidebar.AddRepoCreateStep.b100311784',
@@ -164,7 +170,7 @@ export function CreateStep({
             className="flex w-full min-w-0 items-start gap-2.5 rounded-md px-3 py-2.5 text-left transition-colors cursor-pointer hover:bg-accent/50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
           >
             <span className="mt-0.5 inline-flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-background/60 text-muted-foreground">
-              <GitBranch className="size-3.5" />
+              <ProjectKindIcon className="size-3.5" />
             </span>
             <div className="min-w-0 flex-1">
               <p className="truncate text-sm font-medium">
@@ -248,7 +254,7 @@ export function CreateStep({
         <Button onClick={onCreate} disabled={!canSubmit} size="lg" className="w-full">
           {isCreating
             ? t('auto.components.sidebar.AddRepoCreateStep.85085d74d2', 'Creating…')
-            : t('auto.components.sidebar.AddRepoCreateStep.45b7c26034', 'Create project')}
+            : projectKind.createAction}
         </Button>
       </div>
     </>

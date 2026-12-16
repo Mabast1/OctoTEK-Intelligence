@@ -129,6 +129,9 @@
         "approvalsRemaining_one": "{{count}} approval remaining",
         "approvalsRemaining_other": "{{count}} approvals remaining"
       },
+      "Landing": {
+        "6ca6ff404e": "ORCA"
+      },
       "NativeChatResumeOnRestartModal": {
         "activityMonitorCount_one": "Monitoring {{count}} background task",
         "activityMonitorCount_other": "Monitoring {{count}} background tasks",
@@ -448,6 +451,9 @@
           "showMoreAgents": "Show {{value0}} more agents →",
           "showMoreAgents_one": "Show {{count}} more agent →",
           "showMoreAgents_other": "Show {{count}} more agents →"
+        },
+        "OnboardingFlow": {
+          "a249f81538": "Orca"
         }
       },
       "prCheckCounts": {
@@ -1338,9 +1344,9 @@
           "notOrcaLauncherScript": "{{path}} exists but is not an Orca launcher script.",
           "notOrcaSymlink": "{{path}} exists but is not an Orca symlink.",
           "olderLauncher": "{{path}} contains an older Orca launcher.",
+          "platformUnsupported": "CLI registration is not implemented on this platform.",
           "pointsToNonOrcaLauncher": "{{path}} points to a non-Orca launcher.",
           "pointsToOlderLauncher": "{{path}} points to an older launcher.",
-          "platformUnsupported": "CLI registration is not implemented on this platform.",
           "readlinkPermissionDenied": "Orca does not have permission to inspect {{path}}. Check the path and its parent directory permissions, then try again.",
           "registeredAt": "Registered at {{path}}.",
           "registeredInDistroAt": "Registered in {{distro}} at {{path}}.",
@@ -4164,6 +4170,9 @@
       "unsignedDevChannel": "{{channel}} builds are unsigned, and this signed build only installs updates signed by Orca's publisher. Download the installer from the release page and run it once — updates work normally from there, including back to Stable.",
       "updateServerUnreachable": "Couldn't reach the update server. Try again in a few minutes."
     }
+  },
+  "workMode": {
+    "addProject": {}
   },
   "workspace": {
     "links": {

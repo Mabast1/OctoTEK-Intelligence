@@ -29825,7 +29825,8 @@
         "unavailable": "Unavailable",
         "unknown": "Unknown ({{status}})",
         "summary": "GPU acceleration: {{status}}"
-      }
+      },
+      "byCompany": "by {{company}}"
     },
     "dialog": {
       "spaceTitle": "Orca Space Beta",
@@ -35446,6 +35447,81 @@
       "hostStopped": "{{host}} is stopped. Start it on {{machine}} to use these forwards.",
       "hostAsleep": "{{host}} is asleep. These forwards work again once it's woken: open a terminal on it to wake it.",
       "hostNeedsUpdate": "{{host}} needs an update on {{machine}} before these forwards work."
+    }
+  },
+  "branding": {
+    "trademark": "trademark",
+    "byCompany": "by {{company}}"
+  },
+  "workMode": {
+    "settings": {
+      "title": "Work mode",
+      "description": "Simple or Developer, and the work you do.",
+      "groupDescription": "Choose how much of the developer toolkit you see. Your choice follows you to every computer you sign in on.",
+      "roleLabel": "Your work",
+      "noRole": "Not chosen",
+      "modeLabel": "Mode"
+    },
+    "picker": {
+      "saveFailed": "Could not save your choice",
+      "eyebrow": "Welcome to {{product}}",
+      "title": "What kind of work do you do?",
+      "subtitle": "We’ll set {{product}} up to fit how you work. Change it any time in Settings.",
+      "modeLabel": "{{mode}} mode."
+    },
+    "addProject": {
+      "folderKind": "Folder"
+    },
+    "nouns": {
+      "plural": "Projects",
+      "addTitle": "Add a project",
+      "newItem": "New project",
+      "newItemDescription": "Start with a new, empty folder",
+      "createTitle": "Create a new project",
+      "createAction": "Create project",
+      "openFolder": "Open a folder",
+      "openFolderDescription": "Use a folder you already have: documents, drawings, spreadsheets",
+      "emptyHint": "Open a folder or start a new project to begin."
+    },
+    "modes": {
+      "simple": {
+        "summary": "Chat, files and colleagues come first. Projects are plain folders, and git, branches and pull requests stay out of the way.",
+        "label": "Simple"
+      },
+      "developer": {
+        "label": "Developer",
+        "summary": "The full workspace: git repos, branches, worktrees, pull requests and checks."
+      }
+    },
+    "roles": {
+      "developer": {
+        "label": "Software development",
+        "line": "Code, repos, branches and pull requests."
+      },
+      "engineering": {
+        "label": "Building and HVAC engineering",
+        "line": "Load calcs, specs, submittals and drawings."
+      },
+      "design": {
+        "label": "Design",
+        "line": "Research, critiques, specs and handoffs."
+      },
+      "sales": {
+        "label": "Sales",
+        "line": "Account research, call prep, follow-ups and proposals."
+      },
+      "finance": {
+        "label": "Finance",
+        "line": "Models, filings, reports and memos."
+      },
+      "it": {
+        "label": "IT and operations",
+        "line": "Runbooks, tickets, devices and accounts."
+      },
+      "other": {
+        "label": "Something else",
+        "line": "Documents, research and everyday work."
+      }
     }
   }
 }

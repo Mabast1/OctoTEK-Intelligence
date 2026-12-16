@@ -1,3 +1,4 @@
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
 import React from 'react'
 import { EyeOff, Github, Gitlab, List } from 'lucide-react'
 import { JiraIcon } from '@/components/icons/JiraIcon'
@@ -73,7 +74,8 @@ export function SidebarTaskNavButton(): React.JSX.Element | null {
   const activeView = useAppStore((s) => s.activeView)
   const repos = useAppStore((s) => s.repos)
   const repoMap = useRepoMap()
-  const showTasksButton = useAppStore((s) => s.settings?.showTasksButton !== false)
+  const userShowsTasksButton = useAppStore((s) => s.settings?.showTasksButton !== false)
+  const showTasksButton = useWorkModePolicy().showTaskBoard && userShowsTasksButton
   const rawVisibleTaskProviders = useAppStore((s) => s.settings?.visibleTaskProviders)
   const defaultTaskSource = useAppStore((s) => s.settings?.defaultTaskSource ?? 'github')
   const preflightStatus = useAppStore((s) => s.preflightStatus)

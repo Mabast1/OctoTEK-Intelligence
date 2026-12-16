@@ -1,3 +1,4 @@
+import { WorkModeSettingsSection } from '@/work-mode/WorkModeSettingsSection'
 import type React from 'react'
 import { AppWindow, Folder, GitFork } from 'lucide-react'
 import { useEffect, useRef } from 'react'
@@ -204,6 +205,7 @@ function GeneralRootSettings({
   }
   return (
     <>
+      <WorkModeSettingsSection query={query} />
       {showNavigation || showRuntime || showDefaultWorktreeHost ? (
         <SettingsGroup title={t('settings.general.workspaces.title', 'Workspaces')}>
           {showNavigation ? (

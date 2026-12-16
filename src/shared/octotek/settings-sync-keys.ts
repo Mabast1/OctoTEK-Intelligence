@@ -6,6 +6,9 @@ import type { GlobalSettings } from '../settings/global-settings-types'
  * one-shot migration flags, or anything that names something on this computer.
  */
 export const OCTOTEK_SYNCED_SETTING_KEYS = [
+  // Work mode: the person's role and simple or developer mode
+  'workRole',
+  'workMode',
   // App look
   'theme',
   'leftSidebarAppearanceMode',

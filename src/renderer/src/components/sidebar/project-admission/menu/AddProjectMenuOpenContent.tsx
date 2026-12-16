@@ -17,6 +17,8 @@ import type {
 import { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
 import { AddProjectHostSubmenu } from './AddProjectHostSubmenu'
 import { launchAddProjectMenuAction } from './launch-add-project-menu-action'
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
+import { addProjectMenuItemsForWorkMode } from '@/work-mode/add-project-menu-work-mode'
 
 const NOOP_SET_STEP = (): void => {}
 
@@ -76,6 +78,7 @@ export function AddProjectMenuOpenContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const [hostSubOpen, setHostSubOpen] = useState(false)
+  const actionItems = addProjectMenuItemsForWorkMode(ACTION_ITEMS, useWorkModePolicy())
   const browseItemRef = useRef<HTMLDivElement>(null)
   const hostSelection = useAddRepoHostSelection({
     isOpen: true,
@@ -158,7 +161,7 @@ export function AddProjectMenuOpenContent({
           preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
         />
       </div>
-      {ACTION_ITEMS.map(({ action, Icon, label, showShortcut }) => (
+      {actionItems.map(({ action, Icon, label, showShortcut }) => (
         <DropdownMenuItem
           key={action}
           ref={action === 'browse' ? browseItemRef : undefined}

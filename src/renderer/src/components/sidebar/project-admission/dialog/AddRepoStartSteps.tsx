@@ -1,3 +1,4 @@
+import { simpleModeProjectNouns } from '@/work-mode/work-mode-nouns'
 import { useEffect, useRef, useState, type ComponentType, type ReactNode, type Ref } from 'react'
 import { Loader2 } from 'lucide-react'
 import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
@@ -5,6 +6,8 @@ import { Button } from '@/components/ui/button'
 import { ShortcutKeyCombo } from '@/components/ui/ShortcutKeyCombo'
 import { cn } from '@/lib/class-names'
 import { getAddRepoLocalStartActions } from './add-repo-local-start-actions'
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
+import { applyWorkModeToAddProjectActions } from '@/work-mode/add-project-work-mode'
 import { useTranslate } from '@/i18n/use-translate'
 import { AddRepoNestedImportStopButton } from '../nested-import/AddRepoNestedImportStep'
 
@@ -71,15 +74,20 @@ export function AddRepoLocalStartStep({
   const browseActionRef = useRef<HTMLButtonElement | null>(null)
   const actionsRef = useRef<HTMLDivElement | null>(null)
   const actionsUnavailable = isAdding || actionsDisabled
-  const { primaryAction, secondaryActions } = getAddRepoLocalStartActions(
-    {
-      onBrowse,
-      onOpenCloneStep,
-      onOpenRemoteStep,
-      onOpenCreateStep,
-      browseHostKind,
-      offersServerSshHosts
-    },
+  const workMode = useWorkModePolicy()
+  const { primaryAction, secondaryActions } = applyWorkModeToAddProjectActions(
+    getAddRepoLocalStartActions(
+      {
+        onBrowse,
+        onOpenCloneStep,
+        onOpenRemoteStep,
+        onOpenCreateStep,
+        browseHostKind,
+        offersServerSshHosts
+      },
+      t
+    ),
+    workMode,
     t
   )
 
@@ -132,7 +140,9 @@ export function AddRepoLocalStartStep({
     <>
       <DialogHeader>
         <DialogTitle>
-          {t('auto.components.sidebar.AddRepoStartSteps.d13757911c', 'Add a project')}
+          {workMode.showGit
+            ? t('auto.components.sidebar.AddRepoStartSteps.d13757911c', 'Add a project')
+            : simpleModeProjectNouns(t).addTitle}
         </DialogTitle>
         {repoCount === 0 ? (
           <DialogDescription>

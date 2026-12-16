@@ -1,6 +1,7 @@
 import { useCallback, useRef, useState } from 'react'
 import { toast } from 'sonner'
 import { useAppStore } from '@/store/index'
+import { readWorkModePolicy } from '@/work-mode/use-work-mode-policy'
 import { useMountedRef } from '@/hooks/useMountedRef'
 import { activateAndRevealWorktree } from '@/lib/workspace/activation/worktree-activation'
 import { markOnboardingProjectAdded } from '@/components/onboarding/onboarding-project-checklist'
@@ -98,7 +99,9 @@ export function useCreateRepo(
     setCreateError(null)
     try {
       const target = resolveAddRepoRuntimeTarget(options.runtimeEnvironmentId)
-      const createKind = 'git' as const
+      const createKind = readWorkModePolicy(useAppStore.getState()).createProjectsAsFolders
+        ? ('folder' as const)
+        : ('git' as const)
       const result =
         target.kind === 'environment'
           ? await callRuntimeRpc<

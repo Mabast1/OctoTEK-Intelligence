@@ -1,3 +1,4 @@
+import { DeveloperModeOnly } from '@/work-mode/DeveloperModeOnly'
 import { isPairedWebClientWindow } from '@/app-shell/chrome/desktop-window-chrome'
 import {
   effectiveAgentCliUpdateMode,
@@ -116,7 +117,9 @@ export function AppNotificationCards({
       </OverlayBoundary>
       {mainWindow ? (
         <OverlayBoundary boundaryId="overlay.star-nag" resetKey={activeView}>
-          <StarNagCard />
+          <DeveloperModeOnly>
+            <StarNagCard />
+          </DeveloperModeOnly>
         </OverlayBoundary>
       ) : null}
       {mainWindow ? (

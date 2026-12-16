@@ -1,3 +1,5 @@
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
+import { withoutGitCardPropertiesUnless } from '@/work-mode/work-mode-card-properties'
 import React, { useCallback, useMemo, useState } from 'react'
 
 import { DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE } from '../../../../../../shared/agent-status/presentation/agent-activity-display-mode'
@@ -42,7 +44,12 @@ export function useWorktreeCardFoundation({
     shouldBeginWorktreeRename(id, worktree.id, renameRowKey)
   )
   const settings = useAppStoreKey('settings')
-  const cardProps = useAppStoreKey('worktreeCardProperties')
+  const storedCardProps = useAppStoreKey('worktreeCardProperties')
+  const { showGit } = useWorkModePolicy()
+  const cardProps = useMemo(
+    () => withoutGitCardPropertiesUnless(showGit, storedCardProps),
+    [showGit, storedCardProps]
+  )
   const agentActivityDisplayMode =
     useAppStoreKey('agentActivityDisplayMode') ?? DEFAULT_AGENT_ACTIVITY_DISPLAY_MODE
   const hasProjectGroups = useAppStoreKey('projectGroups', (groups) => groups.length > 0)

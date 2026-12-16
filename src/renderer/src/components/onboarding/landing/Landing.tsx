@@ -1,5 +1,8 @@
+import { simpleModeProjectNouns } from '@/work-mode/work-mode-nouns'
+import { openNewSimpleProject } from '@/work-mode/simple-folder-add'
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
-import { AlertTriangle, ExternalLink, FolderPlus, GitBranchPlus, Star, X } from 'lucide-react'
+import { AlertTriangle, ExternalLink, FolderPlus, GitBranchPlus, Plus, Star, X } from 'lucide-react'
 import { cn } from '../../../lib/class-names'
 import { useAppStore } from '../../../store/index'
 import { isGitRepoKind } from '../../../../../shared/repository/repo-kind'
@@ -239,13 +242,17 @@ export default function Landing(): React.JSX.Element {
   const createWorktreeShortcut = useShortcutKeyDetails('workspace.create')
   const previousWorktreeShortcut = useShortcutKeyDetails('worktree.navigateUp')
   const nextWorktreeShortcut = useShortcutKeyDetails('worktree.navigateDown')
+  const workMode = useWorkModePolicy()
   const shortcuts = useMemo<LandingShortcutItem[]>(() => {
     return [
-      { id: 'create', shortcut: createWorktreeShortcut, action: createActionLabel },
+      ...(workMode.showGit
+        ? [{ id: 'create', shortcut: createWorktreeShortcut, action: createActionLabel }]
+        : []),
       { id: 'up', shortcut: previousWorktreeShortcut, action: moveUpLabel },
       { id: 'down', shortcut: nextWorktreeShortcut, action: moveDownLabel }
     ]
   }, [
+    workMode.showGit,
     createActionLabel,
     moveUpLabel,
     moveDownLabel,
@@ -276,28 +283,41 @@ export default function Landing(): React.JSX.Element {
                   'auto.components.Landing.9c00bd4adf',
                   'Select a workspace from the sidebar to begin.'
                 )
-              : t('auto.components.Landing.cd21242762', 'Add a project to get started.')}
+              : workMode.showGit
+                ? t('auto.components.Landing.cd21242762', 'Add a project to get started.')
+                : simpleModeProjectNouns(t).emptyHint}
           </p>
 
           <div className="flex items-center justify-center gap-2.5 flex-wrap">
             {!projectScoped && (
               <button className={LANDING_ACTION_BUTTON_CLASS} onClick={() => openModal('add-repo')}>
                 <FolderPlus className="size-3.5" />
-                {t('auto.components.Landing.f9eaa9e12d', 'Add project')}
+                {workMode.showGit
+                  ? t('auto.components.Landing.f9eaa9e12d', 'Add project')
+                  : simpleModeProjectNouns(t).addTitle}
               </button>
             )}
 
-            <button className={LANDING_ACTION_BUTTON_CLASS} onClick={handleCreateWorkspace}>
-              <GitBranchPlus className="size-3.5" />
-              {createActionLabel}
-            </button>
+            {!projectScoped && !workMode.showGit && (
+              <button className={LANDING_ACTION_BUTTON_CLASS} onClick={openNewSimpleProject}>
+                <Plus className="size-3.5" />
+                {simpleModeProjectNouns(t).newItem}
+              </button>
+            )}
+
+            {workMode.showGit && (
+              <button className={LANDING_ACTION_BUTTON_CLASS} onClick={handleCreateWorkspace}>
+                <GitBranchPlus className="size-3.5" />
+                {createActionLabel}
+              </button>
+            )}
           </div>
 
           <LandingShortcutList shortcuts={shortcuts} />
         </div>
       </div>
 
-      {showGitHubSupportFooter && (
+      {showGitHubSupportFooter && workMode.showGit && (
         <div className="absolute bottom-6 left-0 right-0 flex justify-center">
           <GitHubStarButton hasRepos={repos.length > 0} state={starState} setState={setStarState} />
         </div>

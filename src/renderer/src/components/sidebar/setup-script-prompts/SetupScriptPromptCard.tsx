@@ -1,6 +1,7 @@
 import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { lazyWithRetry as lazy } from '@/app-shell/startup/lazy-with-retry'
 import { toast } from 'sonner'
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
 import { useAppStore } from '@/store/index'
 import { track } from '@/diagnostics/telemetry/telemetry'
 import { useMountedRef } from '@/hooks/useMountedRef'
@@ -352,11 +353,12 @@ function SetupScriptPromptCard(): React.JSX.Element | null {
     })
   }, [activeRepo, editedSetupDraft, promptState, saveSetupCandidate])
 
+  const showsGit = useWorkModePolicy().showGit
   const promptTargetHidden =
     !sidebarOpen ||
     !activeRepo ||
     !activeRepoHostIdentity ||
-    !isGitRepoKind(activeRepo) ||
+    !(showsGit && isGitRepoKind(activeRepo)) ||
     isDismissed
   const renderedPromptState = useRenderedSetupScriptPromptState({
     promptState,

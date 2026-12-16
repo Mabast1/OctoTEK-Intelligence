@@ -1,3 +1,4 @@
+import { DeveloperModeOnly } from '@/work-mode/DeveloperModeOnly'
 import React from 'react'
 import { BookOpen, CalendarClock, EyeOff, Files, Search, Smartphone } from 'lucide-react'
 import { useTranslation } from 'react-i18next'
@@ -163,7 +164,9 @@ const SidebarNav = React.memo(function SidebarNav({
       </button>
       {projectScoped ? null : (
         <>
-          <SetupGuideSidebarEntry />
+          <DeveloperModeOnly>
+            <SetupGuideSidebarEntry />
+          </DeveloperModeOnly>
           {appRailVisible ? null : (
             <React.Suspense fallback={null}>
               <LazySidebarTaskNavButton />

@@ -51,7 +51,7 @@ import { PROJECTS_SECTION_GROUP_KEY } from '../../../../shared/sidebar-list/sect
 import { selectSidebarBotsShown } from './worktree-list/navigation/sidebar-keyboard-cycle-state'
 import { selectActivityInboxEnabled } from '@/lib/activity-center-enabled'
 import { StartupWorktreeRefreshStatus } from './worktree-list/listing/StartupWorktreeRefreshStatus'
-import { WorktreeCardsIntroNotice } from './workspace-card/template/WorktreeCardsIntroNotice'
+import { WorktreeCardsIntroNotice } from '@/work-mode/WorktreeCardsIntroNoticeForWorkMode'
 import {
   selectRailPageHidesWorkspaceList,
   selectWorkspaceListOpen,

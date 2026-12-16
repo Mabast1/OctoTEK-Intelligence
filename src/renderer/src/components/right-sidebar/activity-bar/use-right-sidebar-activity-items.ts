@@ -1,3 +1,4 @@
+import { useWorkModePolicy, withoutGitItemsUnless } from '@/work-mode/use-work-mode-policy'
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
@@ -166,11 +167,12 @@ export function useRightSidebarActivityItems({
     t
   ])
 
+  const { showGit } = useWorkModePolicy()
   // Why after visibility: only tabs on screen together need names a screen reader can tell apart.
   const visibleItems = useMemo(
     () =>
       withDistinctPluginPanelNames(
-        getVisibleRightSidebarActivityItems(activityItems, {
+        getVisibleRightSidebarActivityItems(withoutGitItemsUnless(showGit, activityItems), {
           hasProjectOverview,
           isFolder,
           isFolderWorkspace,
@@ -183,6 +185,7 @@ export function useRightSidebarActivityItems({
       ),
     [
       activityItems,
+      showGit,
       hasProjectOverview,
       isFolder,
       isFolderWorkspace,

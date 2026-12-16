@@ -291,7 +291,7 @@ export default function OnboardingFlow({
               shouldShowSetUpLater={shouldShowSetUpLater}
               busyLabel={busyLabel}
               onSetUpLater={() => void flow.setUpLater()}
-              stepIndex={stepIndex}
+              stepIndex={flow.progressStepIndex}
               onBack={flow.back}
               showPrimary
               primaryBusy={shouldShowFooterBusy}

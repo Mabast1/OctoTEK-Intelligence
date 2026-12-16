@@ -1,3 +1,4 @@
+import { DeveloperModeOnly } from '@/work-mode/DeveloperModeOnly'
 import { useTranslation } from 'react-i18next'
 import { ModalBoundary, OverlayBoundary } from './root-surfaces/app-root-surface-boundaries'
 import { OnboardingLanguageLoading } from '../components/onboarding/OnboardingLanguageLoading'
@@ -276,7 +277,9 @@ export const AppRootSurfaces = memo(function AppRootSurfaces({
         <McpStaleTerminalsStartupOffer />
       </OverlayBoundary>
       <OverlayBoundary boundaryId="overlay.star-nag-toast" resetKey={activeView}>
-        <StarNagToastHost />
+        <DeveloperModeOnly>
+          <StarNagToastHost />
+        </DeveloperModeOnly>
       </OverlayBoundary>
       <StarNagAgentValueMomentObserver />
       <LanguagePackDiscoveryHost

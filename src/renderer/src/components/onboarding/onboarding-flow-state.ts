@@ -29,13 +29,16 @@ export function shouldSkipWindowsTerminalStep(isWindows: boolean): boolean {
 export type OnboardingStepSkipOptions = {
   skipIntegrations: boolean
   skipWindowsTerminal: boolean
+  /** Simple work mode always uses Chat, so it never asks Chat or Terminal. */
+  skipAgentSurface?: boolean
 }
 
 export function isSkippedStepIndex(index: number, options: OnboardingStepSkipOptions): boolean {
   const step = STEPS[index]
   return (
     (options.skipIntegrations && step?.id === 'integrations') ||
-    (options.skipWindowsTerminal && step?.id === 'windows_terminal')
+    (options.skipWindowsTerminal && step?.id === 'windows_terminal') ||
+    (options.skipAgentSurface === true && step?.id === 'agent_surface')
   )
 }
 
@@ -49,7 +52,8 @@ export function resolveStepIndex(
   while (isSkippedStepIndex(nextIndex, skipOptions)) {
     const candidate = nextIndex + (direction === 'forward' ? 1 : -1)
     if (candidate < 0 || candidate > lastIndex) {
-      return direction === 'forward' ? lastIndex : 0
+      // A skipped first page resolves forward to the first page shown.
+      return direction === 'forward' ? lastIndex : resolveStepIndex(0, skipOptions, 'forward')
     }
     nextIndex = candidate
   }

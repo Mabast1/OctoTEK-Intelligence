@@ -1,3 +1,5 @@
+import { simpleModeProjectNouns } from '@/work-mode/work-mode-nouns'
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
 import React, { Suspense, useId } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useAppStore } from '@/store/index'
@@ -89,10 +91,13 @@ const SidebarHeader = React.memo(function SidebarHeader({
   )
   const toggleCollapsedGroup = appStoreActions.toggleCollapsedGroup
   const inboxShowing = !scopedWindow && activityInbox && agentsViewActive
+  const { showGit } = useWorkModePolicy()
   const sidebarTitle = inboxShowing
     ? t('appRail.activity', 'Activity')
     : groupBy === 'repo'
-      ? t('dashboard.sidebar.projects', 'Projects')
+      ? showGit
+        ? t('dashboard.sidebar.projects', 'Projects')
+        : simpleModeProjectNouns(t).plural
       : t('dashboard.sidebar.workspaces', 'Workspaces')
   const activityLabel = t(
     agentsViewActive ? 'dashboard.sidebar.closeActivity' : 'dashboard.sidebar.openActivity',
