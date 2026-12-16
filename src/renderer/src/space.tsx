@@ -20,6 +20,7 @@ import { getOrCreateRendererRoot } from './app-shell/startup/react-renderer-root
 import { I18nProvider } from './i18n/I18nProvider'
 import { useAppStore } from './store/index'
 import { installVisibleTextBranding } from './branding/visible-text-branding'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { installBodyOverlayAttributes } from './lib/overlay-interaction/body-overlay-attributes'
 import { useReduceVisualEffects } from './hooks/theme/use-reduce-visual-effects'
 import { registerBackgroundWorkerPausedIpcBridge } from './hooks/ipc-events/native-app/background-worker-paused-ipc-bridge'
@@ -34,8 +35,8 @@ applyDocumentTheme('system', { disableTransitions: false })
 
 function SpaceWindowRoot(): React.JSX.Element {
   const { t } = useTranslation()
-  const settings = useAppStore((state) => state.settings)
-  const activeModal = useAppStore((state) => state.activeModal)
+  const settings = useAppStoreKey('settings')
+  const activeModal = useAppStoreKey('activeModal')
   useReduceVisualEffects(settings?.reduceVisualEffects)
   useAppThemePaint()
 

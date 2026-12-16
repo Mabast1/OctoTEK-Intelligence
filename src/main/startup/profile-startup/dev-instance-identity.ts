@@ -21,6 +21,18 @@ export function shouldApplyPreReadyAppName(identity: Pick<AppIdentity, 'isDev'>)
   return identity.isDev
 }
 
+/** OctoTEK: the name to set before ready. Packaged builds carry the product name in the bundle,
+ * but the Keychain key and settings folder keep the frozen storage name. */
+export function preReadyAppName(
+  identity: Pick<DevInstanceIdentity, 'isDev' | 'appName'> | null,
+  app: { isPackaged: boolean; getName(): string }
+): string | null {
+  if (identity && shouldApplyPreReadyAppName(identity)) {
+    return identity.appName
+  }
+  return app.isPackaged && app.getName() !== APP_STORAGE_NAME ? APP_STORAGE_NAME : null
+}
+
 function cleanEnvValue(value: string | undefined): string | null {
   const trimmed = value?.replace(/\s+/g, ' ').trim()
   if (!trimmed) {

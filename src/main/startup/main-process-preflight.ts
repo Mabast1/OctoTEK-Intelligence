@@ -1,5 +1,4 @@
 import { installElectronNativeServices } from '../host/electron-native-services'
-import { APP_STORAGE_NAME } from '../../shared/branding/product-brand'
 import { captureBackendBootstrap } from '../backend-desktop/backend-supervisor'
 import { app } from 'electron'
 import os from 'node:os'
@@ -25,10 +24,7 @@ import {
 } from './process-failure/main-process-error-guards'
 import { configureRemoteServerUpdater } from '../runtime/hosts/management/remote-server-updater'
 import { isQuittingForUpdate, loadUpdaterService } from '../updater/updater-service-slot'
-import {
-  getDevInstanceIdentity,
-  shouldApplyPreReadyAppName
-} from './profile-startup/dev-instance-identity'
+import { getDevInstanceIdentity, preReadyAppName } from './profile-startup/dev-instance-identity'
 import { configureLinuxDevShmUsage } from './linux-runtime/linux-dev-shm-policy'
 import {
   isStartupDiagnosticsEnabled,
@@ -44,7 +40,6 @@ import {
 import { setSpawnObserver } from '@orca/process-host/spawn-observer'
 import { setDefaultProcessLauncher } from '@orca/process-host'
 import { launchPlainProcessSpecOnPosixWorker } from '../git/command-runner/process-capture/process-spec-worker-launch'
-import { settledDiffCache } from '../git/source-control/git-read-cache-invalidation'
 import { reserveServeStdoutForReadiness } from '../server/serve-stdout-boundary'
 import { createServeDesktopActivationGate } from './serve-launch/serve-desktop-activation'
 import {
@@ -63,7 +58,7 @@ import { ElectronSecretStore } from '../host/electron-secret-store'
 import { selectLinuxKeyringBackend } from './linux-runtime/select-linux-keyring-backend'
 import { initDataPath, getCanonicalUserDataPath } from '../persistence/loading-store/user-data-path'
 import { applyMacPressAndHoldDefaultAtStartup } from '../window/desktop-integration/macos-press-and-hold-default'
-import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-persistence'
+import { configureSessionParseCachePersistence } from '../ai-vault/parse-cache/session-parse-cache-options'
 import '../orca-profiles/profile-index-store'
 // oxfmt-ignore
 import { getProfileUserDataPath, initOrcaProfilePaths } from '../orca-profiles/profile-storage-paths'
@@ -86,7 +81,6 @@ import {
   registerGpuLifecycleHandlers
 } from './gpu-recovery/gpu-lifecycle'
 import { mainProcessState as state } from './main-process-state'
-import { initializeSyntheticTitleRuntime } from './main-window/synthetic-title-runtime'
 import { initializeBrowserProcessUserAgent } from '../browser/identity/browser-process-user-agent'
 import { initializeBrowserIdentityModeStore } from '../browser/identity/mode/browser-identity-mode-store'
 import { acquireProfileStateRuntimeAdmission } from '../persistence/profile-state/access/profile-state-access'
@@ -214,11 +208,9 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   }
 
   // Electron fixes the Keychain service name before ready; dev userData is already pinned so renaming cannot shift it.
-  if (state.devInstanceIdentity && shouldApplyPreReadyAppName(state.devInstanceIdentity)) {
-    app.setName(state.devInstanceIdentity.appName)
-  } else if (app.isPackaged && app.getName() !== APP_STORAGE_NAME) {
-    // The bundle carries the product name; the Keychain key and settings folder keep the frozen storage name.
-    app.setName(APP_STORAGE_NAME)
+  const preReadyName = preReadyAppName(state.devInstanceIdentity, app)
+  if (preReadyName) {
+    app.setName(preReadyName)
   }
   state.startupDiagnosticsEnabled = isStartupDiagnosticsEnabled()
   if (state.startupDiagnosticsEnabled) {
@@ -238,12 +230,18 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
   if (isMainThreadDiagnosticsEnabled()) {
     // Include process-host spawns too; Git-only probe sites miss rg/ps/PTY helpers.
     setSpawnObserver(recordSubprocessSpawn)
+    let readDiffCacheStats: (() => Record<string, unknown>) | null = null
+    void import('../git/source-control/git-read-cache-invalidation')
+      .then(({ settledDiffCache }) => {
+        readDiffCacheStats = () => ({ diffCache: settledDiffCache.stats() })
+      })
+      .catch(() => {})
+    startMainThreadChurnProbe({ extraStats: () => readDiffCacheStats?.() ?? {} })
   }
   // posix_spawn blocks its caller; under memory/disk pressure a launch on main froze the window for minutes.
   if (process.platform !== 'win32' && process.env.ORCA_CHILD_PROCESS_WORKER_DISABLED !== '1') {
     setDefaultProcessLauncher(launchPlainProcessSpecOnPosixWorker)
   }
-  startMainThreadChurnProbe({ extraStats: () => ({ diffCache: settledDiffCache.stats() }) })
   // Lock after userData override so dev/packaged namespaces differ; concurrent dev copies also need separate profiles to avoid store corruption (#1326, #1312).
   const bypass = shouldBypassSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
   const skip = shouldSkipSingleInstanceLock({ isDev, isServeMode: state.isServeMode })
@@ -334,7 +332,6 @@ function initializeMainProcessPreflight(options: MainProcessPreflightOptions): b
     process.stderr.write(`${missingLinuxDisplayMessage(true)}\n`)
     app.exit(1)
   }
-  initializeSyntheticTitleRuntime()
   registerGpuLifecycleHandlers()
   return true
 }
