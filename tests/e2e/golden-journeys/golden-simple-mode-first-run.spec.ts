@@ -85,3 +85,33 @@ for (const role of NON_DEVELOPER_ROLES) {
     await expect(orcaPage.locator('.xterm')).toHaveCount(0)
   })
 }
+
+test('simple mode opens a chat even with no usable default agent', async ({ orcaPage }) => {
+  await waitForSessionReady(orcaPage)
+  await pickWorkRole(orcaPage, 'engineering')
+  await finishWelcomeFlow(orcaPage)
+  // Auto, Blank Terminal and a turned-off default all fall back to a built-in chat, never a shell.
+  const cases = [
+    { defaultTuiAgent: null },
+    { defaultTuiAgent: 'blank' },
+    { defaultTuiAgent: 'claude', disabledTuiAgents: ['claude'] }
+  ] as const
+  for (const [index, settings] of cases.entries()) {
+    await orcaPage.evaluate(
+      (updates) => window.__store!.getState().updateSettings(updates),
+      settings
+    )
+    await orcaPage.evaluate(
+      (id) =>
+        window.__store!.getState().openModal('add-repo', {
+          entryRequest: { id, kind: 'create', hostId: null }
+        }),
+      Date.now()
+    )
+    const name = `fallback ${index}`
+    await orcaPage.getByRole('textbox', { name: 'Name' }).fill(name)
+    await orcaPage.getByRole('button', { name: 'Create project', exact: true }).click()
+    await expectOpensInChat(orcaPage, name)
+  }
+  await expect(orcaPage.locator('.xterm')).toHaveCount(0)
+})
