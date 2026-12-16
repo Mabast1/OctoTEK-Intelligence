@@ -29,7 +29,8 @@ const APPEARANCE_MENU_KEYS: readonly (keyof GlobalSettings)[] = [
   'showTasksButton',
   'showAutomationsButton',
   'showMobileButton',
-  'showTitlebarAppName'
+  'showTitlebarAppName',
+  'workMode'
 ]
 
 export async function applySettingsUpdateSideEffects(args: {

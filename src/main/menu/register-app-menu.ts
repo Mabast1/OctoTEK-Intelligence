@@ -1,4 +1,5 @@
 import { BrowserWindow, Menu, app } from 'electron'
+import { withoutDeveloperMenuItems } from './work-mode-app-menu'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
 import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
@@ -17,6 +18,7 @@ export type AppearanceMenuState = {
   showMobileButton: boolean
   showTitlebarAppName: boolean
   statusBarVisible: boolean
+  simpleMode?: boolean
 }
 
 export type AppearanceMenuKey = keyof AppearanceMenuState
@@ -214,6 +216,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       },
       { type: 'separator' },
       {
+        id: 'appearance.showTasksButton',
         label: translateMain('menu.showTasksButton', 'Show Tasks Button'),
         type: 'checkbox',
         checked: appearance.showTasksButton,
@@ -264,6 +267,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       { type: 'separator' },
       {
         // Native accelerators would bypass the renderer's overlay mutual-exclusion handling.
+        id: 'worktree.palette',
         ...shortcutHint(
           translateMain('menu.openWorktreePalette', 'Open Worktree Palette'),
           'worktree.palette'
@@ -309,7 +313,9 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     helpMenu
   ]
 
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate(withoutDeveloperMenuItems(template, appearance.simpleMode === true))
+  )
 }
 
 let lastRegisterOptions: RegisterAppMenuOptions | null = null

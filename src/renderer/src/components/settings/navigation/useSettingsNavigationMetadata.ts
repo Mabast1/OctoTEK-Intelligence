@@ -42,6 +42,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
+import { getWorkModePolicy } from '../../../../../shared/work-mode/work-mode-policy'
+import { withoutGitSettingsSectionsUnless } from '@/work-mode/work-mode-settings-sections'
 
 export { buildSettingsNavigationMetadata }
 
@@ -133,47 +135,52 @@ export function useSettingsNavigationMetadata(
     )
   })
 
+  const { showGit } = getWorkModePolicy({ workMode: settings?.workMode })
+
   return useMemo(
     () =>
       enabled
-        ? buildSettingsNavigationMetadata(
-            {
-              isMac,
-              isWindows,
-              isLocalWindowsHost,
-              isWindowsTerminalHost,
-              isWebClient,
-              botsEnabled,
-              hostQueuesMessages,
-              typedChatPermissions,
-              managedBrowserCreationEnabled,
-              mobileEmulatorCreationEnabled,
-              showWorkspaceCardLayout,
-              showPluginIconTheme,
-              worktreeCardStyleInSettings,
-              floatingWorkspaceInSettings,
-              floatingWorkspaceShortcutsActive,
-              workspaceBoardAvailable,
-              isDev: import.meta.env.DEV,
-              showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              isLinearConnected,
-              accountSelfDeleteAvailable,
-              mcpServersAvailable,
-              defaultWorktreeHostAvailable,
-              promptCacheTimerEnabled,
-              showZcodeCliSetup,
-              showUpdateDelay,
-              showRemoteServerUpdates,
-              repos,
-              bots,
-              projectGroups,
-              projectGrouping: {
-                projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups,
-                groupingSettings
-              }
-            },
-            t
+        ? withoutGitSettingsSectionsUnless(
+            showGit,
+            buildSettingsNavigationMetadata(
+              {
+                isMac,
+                isWindows,
+                isLocalWindowsHost,
+                isWindowsTerminalHost,
+                isWebClient,
+                botsEnabled,
+                hostQueuesMessages,
+                typedChatPermissions,
+                managedBrowserCreationEnabled,
+                mobileEmulatorCreationEnabled,
+                showWorkspaceCardLayout,
+                showPluginIconTheme,
+                worktreeCardStyleInSettings,
+                floatingWorkspaceInSettings,
+                floatingWorkspaceShortcutsActive,
+                workspaceBoardAvailable,
+                isDev: import.meta.env.DEV,
+                showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
+                isLinearConnected,
+                accountSelfDeleteAvailable,
+                mcpServersAvailable,
+                defaultWorktreeHostAvailable,
+                promptCacheTimerEnabled,
+                showZcodeCliSetup,
+                showUpdateDelay,
+                showRemoteServerUpdates,
+                repos,
+                bots,
+                projectGroups,
+                projectGrouping: {
+                  projects: projectHostSetupProjection.projects,
+                  projectHostSetups: projectHostSetupProjection.setups,
+                  groupingSettings
+                }
+              },
+              t
+            )
           )
         : NO_SETTINGS_NAV_SECTIONS,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() inside buildSettingsNavigationMetadata reads the UI language and catalogs implicitly.
@@ -210,7 +217,8 @@ export function useSettingsNavigationMetadata(
       groupingSettings,
       languageRevision,
       t,
-      enabled
+      enabled,
+      showGit
     ]
   )
 }
