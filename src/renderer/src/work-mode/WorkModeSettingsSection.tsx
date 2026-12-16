@@ -1,5 +1,5 @@
 import { useId } from 'react'
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { SettingsGroup } from '@/components/settings/section-layout/SettingsGroup'
@@ -39,8 +39,8 @@ export function WorkModeSettingsSection({ query }: { query: string }): React.JSX
   const roleLabelId = useId()
   const modeLabelId = useId()
   const modeDescriptionId = useId()
-  const workRole = useAppStore((state) => state.settings?.workRole)
-  const workMode = useAppStore((state) => readWorkMode(state.settings))
+  const workRole = useAppStoreKey('settings', (settings) => settings?.workRole)
+  const workMode = useAppStoreKey('settings', readWorkMode)
   if (!matchesSettingsSearch(query, getWorkModeSearchEntry(t))) {
     return null
   }

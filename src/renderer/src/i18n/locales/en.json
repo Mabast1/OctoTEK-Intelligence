@@ -35616,7 +35616,12 @@
       "createAction": "Create project",
       "openFolder": "Open a folder",
       "openFolderDescription": "Use a folder you already have: documents, drawings, spreadsheets",
-      "emptyHint": "Open a folder or start a new project to begin."
+      "emptyHint": "Open a folder or start a new project to begin.",
+      "selectHint": "Pick a project from the sidebar to begin.",
+      "previous": "Previous project",
+      "next": "Next project",
+      "noProjects": "No projects yet",
+      "browseFilesHint": "Open a project to see its files"
     },
     "modes": {
       "simple": {

@@ -2,6 +2,7 @@ import React, { useMemo } from 'react'
 import { CircleX, Plus } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { useTranslate } from '@/i18n/use-translate'
+import { simpleModeText } from '@/work-mode/work-mode-nouns'
 import {
   findProjectWindowRepo,
   openProjectWindowCreateComposer
@@ -57,7 +58,8 @@ export function SidebarWorktreeListEmptyState({
                 ? t('sidebar.projectWindow.emptyWorkspaces', 'No workspaces in {{project}}', {
                     project: scopedRepo.displayName
                   })
-                : t('auto.components.sidebar.WorktreeList.b7acbf038b', 'No workspaces found')}
+                : (simpleModeText(t, (nouns) => nouns.noProjects) ??
+                  t('auto.components.sidebar.WorktreeList.b7acbf038b', 'No workspaces found'))}
             </span>
           )}
           {everyProjectHidden && (

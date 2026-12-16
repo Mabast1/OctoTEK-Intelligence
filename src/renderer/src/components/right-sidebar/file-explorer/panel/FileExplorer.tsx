@@ -1,6 +1,7 @@
 import { workspaceFileRoot } from '@/lib/files/search/workspace-file-root'
 import React, { useCallback, useId, useMemo, useRef, useState } from 'react'
 import { useAppStore } from '@/store/index'
+import { simpleModeText } from '@/work-mode/work-mode-nouns'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { runtimeEnvironmentIdOrLocalUnlessTwin } from '@/lib/workspace/ownership/worktree-runtime-owner'
 import { getWorkspaceFileRevealOwner } from '@/lib/files/os-open/reveal-in-file-manager'
@@ -280,10 +281,11 @@ function FileExplorerFiles(): React.JSX.Element {
   if (!worktreePath) {
     return (
       <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground px-4 text-center">
-        {t(
-          'auto.components.right.sidebar.FileExplorer.79b1537dd3',
-          'Select a workspace to browse files'
-        )}
+        {simpleModeText(t, (nouns) => nouns.browseFilesHint) ??
+          t(
+            'auto.components.right.sidebar.FileExplorer.79b1537dd3',
+            'Select a workspace to browse files'
+          )}
       </div>
     )
   }

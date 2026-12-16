@@ -1,4 +1,6 @@
 import type { Translate } from '@/i18n/use-translate'
+import { useAppStore } from '@/store'
+import { readWorkModePolicy } from './use-work-mode-policy'
 
 /**
  * What Simple mode calls a project and how it offers them. Every simple-mode project label
@@ -17,6 +19,11 @@ export function simpleModeProjectNouns(t: Translate) {
       'workMode.nouns.openFolderDescription',
       'Use a folder you already have: documents, drawings, spreadsheets'
     ),
+    selectHint: t('workMode.nouns.selectHint', 'Pick a project from the sidebar to begin.'),
+    previous: t('workMode.nouns.previous', 'Previous project'),
+    next: t('workMode.nouns.next', 'Next project'),
+    noProjects: t('workMode.nouns.noProjects', 'No projects yet'),
+    browseFilesHint: t('workMode.nouns.browseFilesHint', 'Open a project to see its files'),
     emptyHint: t('workMode.nouns.emptyHint', 'Open a folder or start a new project to begin.'),
     modeSummary: t(
       'workMode.modes.simple.summary',
@@ -26,3 +33,11 @@ export function simpleModeProjectNouns(t: Translate) {
 }
 
 export type SimpleModeProjectNouns = ReturnType<typeof simpleModeProjectNouns>
+
+/** For empty states that cannot take a hook: the Simple mode wording, or null in Developer mode. */
+export function simpleModeText(
+  t: Translate,
+  pick: (nouns: SimpleModeProjectNouns) => string
+): string | null {
+  return readWorkModePolicy(useAppStore.getState()).showGit ? null : pick(simpleModeProjectNouns(t))
+}

@@ -230,8 +230,12 @@ export default function Landing(): React.JSX.Element {
     repos.length > 0 && repos.every((repo) => isGitRepoKind(repo))
       ? t('auto.components.NewWorkspaceComposerModal.createWorktree', 'Create worktree')
       : t('auto.components.NewWorkspaceComposerModal.createWorkspace', 'Create workspace')
-  const moveUpLabel = t('auto.components.Landing.moveUpWorkspace', 'Move up workspace')
-  const moveDownLabel = t('auto.components.Landing.moveDownWorkspace', 'Move down workspace')
+  const workMode = useWorkModePolicy()
+  const simpleNouns = workMode.showGit ? null : simpleModeProjectNouns(t)
+  const moveUpLabel =
+    simpleNouns?.previous ?? t('auto.components.Landing.moveUpWorkspace', 'Move up workspace')
+  const moveDownLabel =
+    simpleNouns?.next ?? t('auto.components.Landing.moveDownWorkspace', 'Move down workspace')
   const hasProjects = repos.length > 0
   const hasGitHubProject = useMemo(() => hasGitHubBackedProject(repos), [repos])
   const showGitHubSupportFooter = repos.length === 0 || hasGitHubProject
@@ -243,7 +247,6 @@ export default function Landing(): React.JSX.Element {
   const createWorktreeShortcut = useShortcutKeyDetails('workspace.create')
   const previousWorktreeShortcut = useShortcutKeyDetails('worktree.navigateUp')
   const nextWorktreeShortcut = useShortcutKeyDetails('worktree.navigateDown')
-  const workMode = useWorkModePolicy()
   const shortcuts = useMemo<LandingShortcutItem[]>(() => {
     return [
       ...(workMode.showGit
@@ -280,10 +283,11 @@ export default function Landing(): React.JSX.Element {
 
           <p className="text-sm text-muted-foreground text-center">
             {hasProjects
-              ? t(
+              ? (simpleNouns?.selectHint ??
+                t(
                   'auto.components.Landing.9c00bd4adf',
                   'Select a workspace from the sidebar to begin.'
-                )
+                ))
               : workMode.showGit
                 ? t('auto.components.Landing.cd21242762', 'Add a project to get started.')
                 : simpleModeProjectNouns(t).emptyHint}
@@ -319,7 +323,7 @@ export default function Landing(): React.JSX.Element {
             )}
           </div>
 
-          <LandingShortcutList shortcuts={shortcuts} />
+          {(hasProjects || workMode.showGit) && <LandingShortcutList shortcuts={shortcuts} />}
         </div>
       </div>
 

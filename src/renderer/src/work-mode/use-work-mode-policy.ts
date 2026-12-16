@@ -1,15 +1,15 @@
-import { useAppStore } from '@/store'
+import { useAppStoreKey } from '@/store/use-app-store-keys'
 import type { AppState } from '@/store/types'
 import { getWorkModePolicy, type WorkModePolicy } from '../../../shared/work-mode/work-mode-policy'
 import type { WorkMode } from '../../../shared/work-mode/work-mode-types'
 
-function selectWorkMode(state: AppState): WorkMode | undefined {
-  return state.settings?.workMode
+function selectWorkMode(settings: AppState['settings']): WorkMode | undefined {
+  return settings?.workMode
 }
 
 /** Reads only the mode so unrelated settings writes don't re-render callers. */
 export function useWorkModePolicy(): WorkModePolicy {
-  const workMode = useAppStore(selectWorkMode)
+  const workMode = useAppStoreKey('settings', selectWorkMode)
   return getWorkModePolicy({ workMode })
 }
 
