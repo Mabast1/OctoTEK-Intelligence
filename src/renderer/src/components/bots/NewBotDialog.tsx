@@ -1,6 +1,6 @@
 // @protected-copy scope=file
 // Its copy is fixed: a bot from someone else's link is made here, on the security surface.
-import React, { useId, useRef, useState } from 'react'
+import React, { useId, useImperativeHandle, useRef, useState } from 'react'
 import { flushSync } from 'react-dom'
 import { toast } from 'sonner'
 import { useManageProjectsSettingsAction } from '@/components/new-workspace/type-ahead/manage-settings-navigation'
@@ -10,13 +10,7 @@ import {
   type AddRemoteHostMode
 } from '@/components/sidebar/host-admission/ssh/AddRemoteHostDialog'
 import { useAppStoreKey } from '@/store/use-app-store-keys'
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle
-} from '@/components/ui/dialog'
+import { DialogDescription, DialogHeader, DialogTitle } from '@/components/ui/dialog'
 import { ImeInput } from '@/lib/text-input/ime/ime-text-field'
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
@@ -45,7 +39,7 @@ import { botTemplateWord } from '../../../../shared/bots/bot-template-text'
 import { NewBotTemplateParts } from './NewBotTemplateParts'
 import { NewBotProposalFields, NewBotTakesOver } from './NewBotProposalFields'
 import { NewBotPurposeField } from './NewBotPurposeField'
-import { BARE_HEADING_CLASS, FIELD_ERROR, keyboardNavMarkerHandlers } from './new-bot-bare-fields'
+import { BARE_HEADING_CLASS, FIELD_ERROR } from './new-bot-bare-fields'
 import { openBotTemplates } from './templates/bot-templates-open'
 import { pictureTintFor } from './avatar-picture-tint'
 import {
@@ -70,12 +64,18 @@ import {
   BotProjectPicker,
   useNewBotProjectField
 } from './BotProjectPicker'
+import { useBotDialogNameRef, type BotDialogDismissRef } from './bot-dialog-layout'
+import { NewBotDialogShell, useNewBotFocusReturn } from './NewBotDialogShell'
 import type { NewBotDialogProps } from './new-bot-dialog-types'
 import { useShareOrigin } from './sharing/NewBotFromShareParts'
-import { octotekMascotName } from '../../../../shared/branding/octotek-mascots'
-import { newColleagueCharacter, type AvatarCharacter } from './octotek-avatar-character'
+import { useOctotekNamePrefill } from './use-octotek-name-prefill'
 
-export function NewBotDialog({
+export function NewBotDialog(props: NewBotDialogProps): React.JSX.Element {
+  return <NewBotDialogBody {...props} />
+}
+
+export function NewBotDialogBody({
+  dismissRef,
   open,
   onOpenChange,
   onCreated,
@@ -93,17 +93,15 @@ export function NewBotDialog({
   offerHostId,
   fromShare,
   offerAcceptance
-}: NewBotDialogProps): React.JSX.Element {
+}: NewBotDialogProps & { dismissRef?: BotDialogDismissRef }): React.JSX.Element {
   const t = useTranslate()
   const nameErrorId = useId()
-  const nameRef = useRef<HTMLInputElement>(null)
+  const nameRef = useBotDialogNameRef(Boolean(dismissRef))
   const formRef = useRef<HTMLFormElement>(null)
   // A link's name is only suggested until the owner types one: free on the picked computer.
   const [typedName, setName] = useState<string | null>(
     fromShare ? null : (proposal?.name ?? initialName ?? '')
   )
-  // OctoTEK: until the owner types a name, the picked octopus's own name fills the field.
-  const [nameEdited, setNameEdited] = useState(false)
   const [addHostMode, setAddHostMode] = useState<AddRemoteHostMode | null>(null)
   const [draft, setDraft] = useState(() => draftOf(proposal, initialPurpose))
   const shown = shownDraft(proposal, draft, t)
@@ -119,12 +117,8 @@ export function NewBotDialog({
     fromShare && sharedPicturePng(fromShare.review),
     fromShare && sharedLook(fromShare.review)
   )
-  const character =
-    typedName === '' && !nameEdited && !picture.shownUpload
-      ? octotekMascotName(picture.avatar.replace(/^mascot:/, ''))
-      : null
-  // A second Pip on the same computer is suggested as "Pip 2", as a link's name is.
-  const shownName = character ? freeBotName(character, hostBots) : name
+  const prefill = useOctotekNamePrefill(typedName, name, picture, hostBots)
+  const shownName = prefill.shownName
   const menu = useNewBotAgentMenu(hostId, open)
   // A bot from someone else's link starts on Ask, whatever the owner's chats do.
   const runnable = agentAskedBy ? botAgentChoices(menu.model, undefined, true) : undefined
@@ -133,9 +127,8 @@ export function NewBotDialog({
   const createInFlight = useRef(false)
   const [submitted, setSubmitted] = useState(false)
   const trimmedName = shownName.trim()
-  const createdBot = useRef(false)
-  const brief = (): AvatarCharacter => newColleagueCharacter(trimmedName, shown.purpose)
-  const { intake, face } = useNewBotDialogPicture(picture, creating, brief)
+  const { markCreated, onCloseAutoFocus } = useNewBotFocusReturn(returnFocusTo)
+  const { intake, face } = useNewBotDialogPicture(picture, creating, prefill.brief(shown.purpose))
   const shownIdentity = shownTemplateIdentity(proposal, t)
   const purposeTooLong = identityTooLong(proposal, draft, t)
   const nameInvalid = submitted && !trimmedName
@@ -177,7 +170,7 @@ export function NewBotDialog({
   const close = (made?: Bot): void => {
     setSubmitted(false)
     setName(fromShare ? null : (proposal?.name ?? ''))
-    setNameEdited(false)
+    prefill.reset()
     setAddHostMode(null)
     projectField.reset()
     setDraft(draftOf(proposal, initialPurpose))
@@ -270,7 +263,7 @@ export function NewBotDialog({
     }
     // Closes once the bot exists, as a new workspace's composer does; its page opens next and shows
     // its agent starting.
-    createdBot.current = true
+    markCreated()
     close(bot)
     void openCreatedBot(bot, offer.reveal(bot)).then((opened) => {
       if (opened || takingOver) {
@@ -286,147 +279,137 @@ export function NewBotDialog({
     ? pictureTintFor(picture.shownUpload)
     : (picture.color ?? DEFAULT_BOT_AVATAR_COLOR)
 
-  return (
-    <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent
-        size="form"
-        // Running someone else's instructions: a plugin theme never restyles it.
-        surface={fromShare ? 'security' : undefined}
-        showCloseButton
-        className={cn(
-          'max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] grid-rows-[auto_minmax(0,1fr)] overflow-hidden',
-          proposal && !template && 'max-w-xl sm:max-w-xl'
-        )}
-        // Only a proposal's origin describes it; without one there is no description to point at.
-        {...(shownOrigin ? {} : { 'aria-describedby': undefined })}
-        {...keyboardNavMarkerHandlers}
-        onOpenAutoFocus={(event) => {
-          event.preventDefault()
-          ;(template || fromShare ? formRef : nameRef).current?.focus()
-        }}
-        onCloseAutoFocus={(event) => {
-          // The new bot's page is opening and its composer takes focus; the New bot button must not.
-          if (createdBot.current) {
-            createdBot.current = false
-            event.preventDefault()
-          } else if (returnFocusTo?.current) {
-            event.preventDefault()
-            returnFocusTo.current.focus()
-          }
-        }}
+  useImperativeHandle(dismissRef, () => () => handleOpenChange(false))
+  const body = (
+    <>
+      <NewBotTopBand band={band} />
+      <DialogHeader>
+        <DialogTitle>{t('bots.new.title', 'New bot')}</DialogTitle>
+        {shownOrigin ? <DialogDescription>{shownOrigin}</DialogDescription> : null}
+      </DialogHeader>
+      <form
+        ref={formRef}
+        tabIndex={-1}
+        className="flex min-h-0 flex-col gap-4 outline-none"
+        onSubmit={(event) => void handleSubmit(event)}
+        onKeyDown={handleScreenFormSubmitKey}
       >
-        <NewBotTopBand band={band} />
-        <DialogHeader>
-          <DialogTitle>{t('bots.new.title', 'New bot')}</DialogTitle>
-          {shownOrigin ? <DialogDescription>{shownOrigin}</DialogDescription> : null}
-        </DialogHeader>
-        <form
-          ref={formRef}
-          tabIndex={-1}
-          className="flex min-h-0 flex-col gap-4 outline-none"
-          onSubmit={(event) => void handleSubmit(event)}
-          onKeyDown={handleScreenFormSubmitKey}
-        >
-          <div className="-mx-5 -mt-1 min-h-0 space-y-4 overflow-x-hidden overflow-y-auto px-5 pt-1 scrollbar-sleek">
-            {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
-              <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
-            ) : null}
-            <div className="space-y-3 pt-1">
-              <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
-                <ImeInput
-                  ref={nameRef}
-                  className={cn(
-                    BARE_HEADING_CLASS,
-                    'aria-invalid:px-2 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:outline-destructive'
-                  )}
-                  aria-label={t('bots.new.name', 'Name')}
-                  aria-invalid={nameInvalid || undefined}
-                  aria-describedby={nameInvalid ? nameErrorId : undefined}
-                  autoComplete="off"
-                  spellCheck={false}
-                  value={shownName}
-                  maxLength={BOT_NAME_MAX_LENGTH}
-                  placeholder={t('bots.new.name', 'Name')}
-                  onChange={(event) => {
-                    setNameEdited(true)
-                    setName(event.target.value)
-                  }}
-                />
-                {nameInvalid ? (
-                  <p id={nameErrorId} role="alert" className={FIELD_ERROR}>
-                    {t('bots.new.validation.addName', 'Add a name')}
-                  </p>
-                ) : null}
-              </NewBotPictureButton>
-              {fromShare ? null : (
-                <NewBotPurposeField
-                  value={shown.purpose}
-                  prefilled={shownIdentity}
-                  tooLong={submitted && purposeTooLong}
-                  sentLength={editedProposal(proposal, draft, trimmedName, t)?.purpose.length ?? 0}
-                  onChange={(purpose) => keepDraft({ ...draft, purpose })}
-                />
-              )}
-            </div>
-            <BotRunsOnPicker
-              hostChoice={hostChoice}
-              setup={agentSetup.setup}
-              model={menu.model}
-              choices={menu.choices}
-              onSetupChange={agentSetup.setSetup}
-              keptPermission={agentSetup.intent}
-              chatDefault={agentSetup.chatDefault}
-              onAddHost={hosts || offerAcceptance ? undefined : setAddHostMode}
-              onManageHosts={handleManageHosts}
-              disabled={creating}
-              showSubmitFeedback={submitted}
-              agentAsked={
-                agentAskedBy && initialSetup && agentSetup.initial
-                  ? { by: agentAskedBy, agent: initialSetup.agent, on: agentSetup.initial }
-                  : undefined
+        <div className="-mx-5 -mt-1 min-h-0 space-y-4 overflow-x-hidden overflow-y-auto px-5 pt-1 scrollbar-sleek">
+          {onImport && hostId === LOCAL_EXECUTION_HOST_ID ? (
+            <BotImportNudge open={open} onImport={() => leaveDialog(onImport)} />
+          ) : null}
+          <div className="space-y-3 pt-1">
+            <NewBotPictureButton {...pictureButton} onLeaveForSettings={leaveDialog}>
+              <ImeInput
+                ref={nameRef}
+                data-bot-dialog-name=""
+                className={cn(
+                  BARE_HEADING_CLASS,
+                  'aria-invalid:px-2 aria-invalid:ring-1 aria-invalid:ring-destructive aria-invalid:outline-destructive'
+                )}
+                aria-label={t('bots.new.name', 'Name')}
+                aria-invalid={nameInvalid || undefined}
+                aria-describedby={nameInvalid ? nameErrorId : undefined}
+                autoComplete="off"
+                spellCheck={false}
+                value={shownName}
+                maxLength={BOT_NAME_MAX_LENGTH}
+                placeholder={t('bots.new.name', 'Name')}
+                onChange={(event) => setName(prefill.edited(event.target.value))}
+              />
+              {nameInvalid ? (
+                <p id={nameErrorId} role="alert" className={FIELD_ERROR}>
+                  {t('bots.new.validation.addName', 'Add a name')}
+                </p>
+              ) : null}
+            </NewBotPictureButton>
+            {fromShare ? null : (
+              <NewBotPurposeField
+                value={shown.purpose}
+                prefilled={shownIdentity}
+                tooLong={submitted && purposeTooLong}
+                sentLength={editedProposal(proposal, draft, trimmedName, t)?.purpose.length ?? 0}
+                onChange={(purpose) => keepDraft({ ...draft, purpose })}
+              />
+            )}
+          </div>
+          <BotRunsOnPicker
+            hostChoice={hostChoice}
+            setup={agentSetup.setup}
+            model={menu.model}
+            choices={menu.choices}
+            onSetupChange={agentSetup.setSetup}
+            keptPermission={agentSetup.intent}
+            chatDefault={agentSetup.chatDefault}
+            onAddHost={hosts || offerAcceptance ? undefined : setAddHostMode}
+            onManageHosts={handleManageHosts}
+            disabled={creating}
+            showSubmitFeedback={submitted}
+            agentAsked={
+              agentAskedBy && initialSetup && agentSetup.initial
+                ? { by: agentAskedBy, agent: initialSetup.agent, on: agentSetup.initial }
+                : undefined
+            }
+          />
+          <BotProjectPicker
+            hostId={hostId}
+            field={projectField}
+            onManageProjects={handleManageProjects}
+            disabled={creating}
+          />
+          <NewBotTakesOver worktrees={offer.omitted} staysBehind />
+          {template ? <NewBotTakesOver worktrees={offer.worktrees} /> : null}
+          {template ? (
+            <NewBotTemplateParts
+              template={template}
+              packages={templatePackages}
+              hostLabel={submitted && blocked ? undefined : label}
+              kept={kept}
+              onKeptChange={(skill, on) =>
+                setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
               }
             />
-            <BotProjectPicker
-              hostId={hostId}
-              field={projectField}
-              onManageProjects={handleManageProjects}
-              disabled={creating}
-            />
-            <NewBotTakesOver worktrees={offer.omitted} staysBehind />
-            {template ? <NewBotTakesOver worktrees={offer.worktrees} /> : null}
-            {template ? (
-              <NewBotTemplateParts
-                template={template}
-                packages={templatePackages}
-                hostLabel={submitted && blocked ? undefined : label}
-                kept={kept}
-                onKeptChange={(skill, on) =>
-                  setKept(new Set(on ? [...kept, skill] : [...kept].filter((s) => s !== skill)))
-                }
+          ) : proposal ? (
+            <div className="border-t border-border pt-4">
+              <NewBotProposalFields
+                draft={shown}
+                worktrees={offer.worktrees}
+                onChange={(fields) => keepDraft({ ...draft, ...fields })}
               />
-            ) : proposal ? (
-              <div className="border-t border-border pt-4">
-                <NewBotProposalFields
-                  draft={shown}
-                  worktrees={offer.worktrees}
-                  onChange={(fields) => keepDraft({ ...draft, ...fields })}
-                />
-              </div>
-            ) : null}
-          </div>
-          <NewBotDialogFooter
-            onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
-            shareSource={fromShare}
-            onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
-            creating={creating}
-            hostBusy={hostChoice.busy}
-          />
-        </form>
-      </DialogContent>
+            </div>
+          ) : null}
+        </div>
+        <NewBotDialogFooter
+          onTemplate={showTemplateLink ? () => leaveDialog(openBotTemplates) : undefined}
+          shareSource={fromShare}
+          onShareBack={fromShare ? () => confirmIfIdle(fromShare.onBack) : undefined}
+          creating={creating}
+          hostBusy={hostChoice.busy}
+        />
+      </form>
+    </>
+  )
+  const dialogs = (
+    <>
       {addHostMode ? (
         <AddRemoteHostDialog mode={addHostMode} onOpenChange={setAddHostMode} />
       ) : null}
       <BotHostedAddProjectDialog field={projectField} />
-    </Dialog>
+    </>
+  )
+  return (
+    <NewBotDialogShell
+      embedded={Boolean(dismissRef)}
+      open={open}
+      onOpenChange={handleOpenChange}
+      shared={Boolean(fromShare)}
+      wide={Boolean(proposal && !template)}
+      described={Boolean(shownOrigin)}
+      initialFocus={template || fromShare ? formRef : nameRef}
+      onCloseAutoFocus={onCloseAutoFocus}
+      dialogs={dialogs}
+    >
+      {body}
+    </NewBotDialogShell>
   )
 }

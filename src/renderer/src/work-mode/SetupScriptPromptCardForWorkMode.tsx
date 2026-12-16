@@ -1,9 +1,9 @@
 import React from 'react'
-import DeveloperSetupScriptPromptCard from '@/components/sidebar/setup-script-prompts/SetupScriptPromptCard'
+import { LazySetupScriptPromptCard as DeveloperSetupScriptPromptCard } from '@/components/sidebar/setup-script-prompts/LazySetupScriptPromptCard'
 import { DeveloperModeOnly } from './DeveloperModeOnly'
 
 /** Setup-script prompts are for git worktrees, so Simple mode never shows them. */
-export default function SetupScriptPromptCard(): React.ReactNode {
+export function LazySetupScriptPromptCard(): React.ReactNode {
   return (
     <DeveloperModeOnly>
       <DeveloperSetupScriptPromptCard />

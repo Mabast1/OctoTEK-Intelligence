@@ -16,11 +16,11 @@ describe('withoutDeveloperMenuItems', () => {
   }
 
   it('keeps the menu as is in developer mode', () => {
-    expect(withoutDeveloperMenuItems([view], false)).toEqual([view])
+    expect(withoutDeveloperMenuItems([view], { simpleMode: false })).toEqual([view])
   })
 
   it('drops worktree and task items in simple mode without leaving stray separators', () => {
-    const [simpleView] = withoutDeveloperMenuItems([view], true)
+    const [simpleView] = withoutDeveloperMenuItems([view], { simpleMode: true })
     expect(simpleView.submenu).toEqual([
       { label: 'Zoom In' },
       { type: 'separator' },

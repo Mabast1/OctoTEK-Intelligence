@@ -1,0 +1,15 @@
+import { useTranslate } from '@/i18n/use-translate'
+import { simpleModeText } from '@/work-mode/work-mode-nouns'
+
+export function EmptyFileExplorer(): React.JSX.Element {
+  const t = useTranslate()
+  return (
+    <div className="flex h-full items-center justify-center text-[11px] text-muted-foreground px-4 text-center">
+      {simpleModeText(t, (nouns) => nouns.browseFilesHint) ??
+        t(
+          'auto.components.right.sidebar.FileExplorer.79b1537dd3',
+          'Select a workspace to browse files'
+        )}
+    </div>
+  )
+}

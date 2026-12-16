@@ -7,16 +7,16 @@ export const DEVELOPER_ONLY_MENU_ITEM_IDS = new Set([
 /** Drops developer-only items (and separators they leave doubled or dangling) in Simple mode. */
 export function withoutDeveloperMenuItems(
   template: Electron.MenuItemConstructorOptions[],
-  simpleMode: boolean
+  mode: { simpleMode?: boolean }
 ): Electron.MenuItemConstructorOptions[] {
-  if (!simpleMode) {
+  if (mode.simpleMode !== true) {
     return template
   }
   const kept = template
     .filter((item) => !(item.id && DEVELOPER_ONLY_MENU_ITEM_IDS.has(item.id)))
     .map((item) =>
       Array.isArray(item.submenu)
-        ? { ...item, submenu: withoutDeveloperMenuItems(item.submenu, true) }
+        ? { ...item, submenu: withoutDeveloperMenuItems(item.submenu, mode) }
         : item
     )
   return kept.filter((item, index) => {
