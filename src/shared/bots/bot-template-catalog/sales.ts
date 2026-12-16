@@ -1,4 +1,3 @@
-// Pintella role pack: sales. Calendar and mail come from Google; the CRM connects through Apps.
 import type { BotTemplate } from '../bot-templates'
 
 export const BOT_TEMPLATES_SALES: readonly BotTemplate[] = [
@@ -6,62 +5,65 @@ export const BOT_TEMPLATES_SALES: readonly BotTemplate[] = [
     id: 'account-researcher',
     category: 'sales',
     name: 'Account researcher',
-    line: 'Sends a one-screen brief before every customer meeting.',
+    line: 'A one-screen brief on the company and the people before each external meeting.',
     firstChat:
-      'Looks at your next customer meeting and writes its brief now, so you can see the format before it runs on its own.',
+      'Looks at your next external meeting and writes the brief: who they are, what is new, the people in the room and questions to ask.',
     mascot: 'G1',
-    watches: 'Your calendar’s meetings with people outside your company',
-    does: 'Researches the company and attendees: what they do, recent news, likely priorities and questions to ask.',
-    reports: 'Here, shortly before each customer meeting',
+    watches: 'Your calendar, your past emails with the company, and the CRM if you connect one',
+    does:
+      'Before an external meeting, writes a one-screen brief: what the company does, news from the last 90 days with links, likely priorities, who is attending, your history with them and questions to ask.',
+    reports: 'Here, before each external meeting',
     connectors: ['google', 'composio'],
     apps: ['hubspot', 'salesforce'],
     schedules: [],
     events: [
       {
         id: 'meeting-soon',
-        name: 'When a customer meeting is about to start: send its brief',
+        name: 'When a meeting with someone outside your company is starting soon: post a brief',
         source: 'calendar',
         event: 'starting_soon',
         prompt:
-          'A meeting is about to start. If anyone attending is outside my owner’s company, write a brief with the account-brief skill. Otherwise do nothing.'
+          'A meeting is starting soon. If anyone attending is from outside my owner’s company, write a brief with the account-brief skill and post it here. If everyone is internal, or I already briefed this meeting, post nothing.'
       }
     ],
     skills: ['account-brief'],
     example: [
-      'Acme Mechanical, 10 AM: 120 people, opened a Dallas office in May. Sara Lee is new as COO.',
-      'Ask about: their 2027 service contract renewals and the Dallas hiring push.'
+      '2 PM with Northwind (logistics software, about 400 people). New CFO since March: expect cost questions.',
+      'Dana Lee, VP Operations, 2 years in role. You last spoke on 12 May about the pilot.'
     ]
   },
   {
     id: 'follow-up-writer',
     category: 'sales',
     name: 'Follow-up writer',
-    line: 'Turns call notes into a follow-up email draft.',
+    line: 'Turns call notes into a follow-up email draft with next steps, owners and dates.',
     firstChat:
-      'Asks you to paste notes or a transcript from a recent call, then drafts the follow-up email with the next steps and dates you agreed.',
+      'Asks for the notes or transcript from your last call, then drafts the follow-up and lists anything you promised that needs your confirmation.',
     mascot: 'T1',
-    watches: 'Call notes and transcripts you hand it',
-    does: 'Drafts a short follow-up email: recap, agreed next steps with owners and dates, and one clear ask. Never sends.',
-    reports: 'Here, as a draft for you to send',
+    watches: 'The call notes or transcript you give it',
+    does:
+      'Drafts a short follow-up email: what the customer said, each next step with an owner and a date, what you promised to send, and one clear ask. Adds a separate internal note for the CRM. Never sends.',
+    reports: 'Here, when you hand it notes',
     connectors: ['google'],
     schedules: [],
     events: [],
     skills: ['follow-up-email'],
     example: [
-      'Draft ready for Dana at Northwind: recap, pricing sheet attached, pilot start Jan 12.',
-      'You promised a security doc by Friday; I added it to the next steps.'
+      'Draft ready: “Next steps: rooftop unit replacement, Building C”. 3 next steps, all dated.',
+      'Confirm before sending: you mentioned a 10% discount for a two-year term.'
     ]
   },
   {
     id: 'pipeline-keeper',
     category: 'sales',
     name: 'Pipeline keeper',
-    line: 'Finds stale deals and missing next steps every week.',
+    line: 'A Monday list of deals that need fixing: no next step, past close dates, gone quiet.',
     firstChat:
-      'Reads your open deals in the CRM you connect and lists the ones that need attention, with the fix for each.',
+      'Reads your open deals and lists the ones whose record is out of date, with the fix for each. It changes nothing until you say so.',
     mascot: 'Q1',
-    watches: 'Open deals in your CRM',
-    does: 'Lists deals with no next step, close dates in the past and no activity for 14 days. Changes nothing unless you say so.',
+    watches: 'Open deals in the CRM you connect (HubSpot or Salesforce), or a pipeline spreadsheet',
+    does:
+      'Lists deals with no next step, a close date in the past, no activity for 14 days or a stage the evidence does not support, with the fix for each. Changes nothing in the CRM unless you say so.',
     reports: 'Here, Mondays at 9 AM',
     connectors: ['composio'],
     apps: ['hubspot', 'salesforce'],
@@ -69,37 +71,38 @@ export const BOT_TEMPLATES_SALES: readonly BotTemplate[] = [
       {
         id: 'weekly-pipeline',
         when: 'Mondays at 9 AM',
-        what: 'Deals that need attention',
+        what: 'Deals that need fixing',
         rrule: '0 9 * * 1',
         prompt:
-          'Review my owner’s open deals with the pipeline-hygiene skill and list the ones that need attention, biggest first. Change nothing in the CRM.'
+          'Check my owner’s open deals with the pipeline-hygiene skill and post the report: totals, then the deals to fix first with the fix for each, then what changed since last week. Change nothing in the CRM.'
       }
     ],
     events: [],
     skills: ['pipeline-hygiene'],
     example: [
-      '4 deals need you: Contoso ($48k) closed “last Friday” but is still open.',
-      'Fabrikam has had no activity for 21 days. Suggested step: check in on the trial.'
+      '7 of 31 open deals need a fix, 184,000 in total.',
+      'Northwind (48,000): close date 14 March has passed. Last email asked to revisit in Q3: move it or close as lost.'
     ]
   },
   {
     id: 'proposal-writer',
     category: 'sales',
     name: 'Proposal writer',
-    line: 'Drafts proposals and quotes from discovery notes.',
+    line: 'Drafts a proposal or quote from your discovery notes, using only prices you confirm.',
     firstChat:
-      'Asks for your discovery notes and pricing, then drafts a proposal you can edit: problem, approach, scope, timeline, price and next steps.',
+      'Asks for your discovery notes and price list, then drafts the proposal and lists the placeholders and assumptions for you to confirm.',
     mascot: 'D1',
-    watches: 'Discovery notes, pricing sheets and past proposals you hand it',
-    does: 'Drafts a proposal in your words, with a price table and clear next steps, saved as a document.',
-    reports: 'Here, with the draft saved next to your files',
+    watches: 'The discovery notes, past proposals and price list you give it',
+    does:
+      'Drafts a proposal: summary, what you heard, approach, scope with what is not included, timeline, price table and next steps. Leaves a placeholder for any price it was not given and checks the arithmetic.',
+    reports: 'Here, when you hand it notes',
     connectors: [],
     schedules: [],
     events: [],
     skills: ['proposal-outline'],
     example: [
-      'Draft saved: Northwind HVAC retrofit proposal, 4 pages, 3 pricing options.',
-      'Open question: is commissioning in scope? Your notes say both.'
+      'Proposal draft ready, 3 pages. 2 prices are placeholders: commissioning and the annual service plan.',
+      'Assumption to confirm: roof access for a crane on a weekday.'
     ]
   }
 ]

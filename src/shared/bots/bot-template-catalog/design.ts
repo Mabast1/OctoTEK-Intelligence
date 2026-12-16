@@ -1,4 +1,3 @@
-// Pintella role pack: product and visual design.
 import type { BotTemplate } from '../bot-templates'
 
 export const BOT_TEMPLATES_DESIGN: readonly BotTemplate[] = [
@@ -6,12 +5,13 @@ export const BOT_TEMPLATES_DESIGN: readonly BotTemplate[] = [
     id: 'design-critic',
     category: 'design',
     name: 'Design critic',
-    line: 'Gives clear, specific feedback on a screen or mockup.',
+    line: 'Critiques a screen or mockup: hierarchy, consistency, copy, states and accessibility.',
     firstChat:
-      'Asks for a screenshot, file or Figma link, then critiques it: what works, what to fix first, and why.',
+      'Asks for a screenshot or Figma frame and what the screen is for, then gives you the top three things to fix and why.',
     mascot: 'D1',
-    watches: 'Screens, mockups and Figma frames you hand it',
-    does: 'Reviews hierarchy, consistency, copy and accessibility, and ranks the fixes by impact.',
+    watches: 'The screens, mockups or Figma frames you give it',
+    does:
+      'Critiques a design against its goal: hierarchy, layout, consistency with your design system, copy, missing states and accessibility (contrast and target size). Each finding has a severity, a reason and a suggested fix.',
     reports: 'Here, when you hand it a design',
     connectors: ['composio'],
     apps: ['figma'],
@@ -19,50 +19,52 @@ export const BOT_TEMPLATES_DESIGN: readonly BotTemplate[] = [
     events: [],
     skills: ['design-critique'],
     example: [
-      'Checkout: the primary button competes with “Save for later”. Make one of them quiet.',
-      'Gray helper text is 3.1:1 on white; it needs 4.5:1.'
+      'Major: Save and Cancel have the same weight. Make Cancel a text button.',
+      'Blocker: helper text is 3.1:1 on the card background; it needs 4.5:1.'
     ]
   },
   {
     id: 'research-synthesizer',
     category: 'design',
     name: 'Research synthesizer',
-    line: 'Turns interviews and feedback into themes with quotes.',
+    line: 'Turns interviews, surveys and feedback into themes with counts and quotes.',
     firstChat:
-      'Asks for interview notes, survey answers or a folder of feedback, then groups it into themes with counts and quotes.',
+      'Asks for your interview notes, survey export or feedback, then shows the themes with how many people said each and their words.',
     mascot: 'N1',
-    watches: 'Interview notes, transcripts and survey results you hand it',
-    does: 'Finds themes, counts people per theme, picks quotes and writes what it means for the design.',
-    reports: 'Here, as a short research summary',
+    watches: 'The interview notes, transcripts, survey exports and feedback you give it',
+    does:
+      'Groups what people said into themes, counts participants for each, quotes them exactly, and keeps evidence apart from interpretation and recommendation. Uses participant IDs instead of names.',
+    reports: 'Here, when you hand it research',
     connectors: ['composio'],
     apps: ['notion'],
     schedules: [],
     events: [],
     skills: ['research-synthesis', 'feedback-themes'],
     example: [
-      'Top theme (7 of 9 people): nobody found the export button on the first try.',
-      '“I thought it saved automatically.” 5 people said something close.'
+      '7 of 11 export to a spreadsheet because they do not trust the totals. P4: “I always check it by hand.”',
+      'Only in the admin segment: 3 of 4 asked for an audit log.'
     ]
   },
   {
     id: 'handoff-spec-writer',
     category: 'design',
     name: 'Handoff spec writer',
-    line: 'Writes the developer handoff for a finished design.',
+    line: 'Writes the developer handoff for a design: layout, tokens, states, edge cases and copy.',
     firstChat:
-      'Asks for the final design, then writes its handoff spec: layout, tokens, states, edge cases and copy.',
+      'Asks for the Figma frames or screenshots of one screen or flow, then writes the handoff spec and lists what the design does not answer.',
     mascot: 'J1',
-    watches: 'Final designs you hand it',
-    does: 'Writes a handoff spec developers can build from, and lists the questions they would otherwise ask.',
-    reports: 'Here, with the spec saved next to your files',
+    watches: 'The Figma frames or screenshots you give it, and your design system if you share it',
+    does:
+      'Writes the handoff spec: layout and sizing rules, tokens, components and variants, every state, interaction and keyboard behavior, final copy, edge cases and accessibility. Lists open questions instead of guessing.',
+    reports: 'Here, when you hand it a design',
     connectors: ['composio'],
     apps: ['figma'],
     schedules: [],
     events: [],
     skills: ['handoff-spec'],
     example: [
-      'Spec saved: Settings page, 6 states including empty, loading and error.',
-      'Undefined: what the list shows past 200 items. Paginate or scroll?'
+      'Spec ready for Invite teammates: 3 views, 14 states.',
+      '5 open questions. First: what does the list show past 50 members?'
     ]
   }
 ]

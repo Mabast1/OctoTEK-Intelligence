@@ -1,30 +1,63 @@
 export const SKILL = `---
 name: close-checklist
-description: Build and track the month-end close checklist with owners, order and due days.
+description: Build and track a month-end close checklist with tasks in order, an owner and reviewer for each, due workdays, dependencies and evidence.
 ---
 
-# Close checklist
+# Month-end close checklist
 
-## Typical order
+A close is a sequence: some tasks cannot start until others finish. The checklist makes the order, the owners and the status visible, so the close gets faster each month.
 
-1. Cut-off: sales, purchases and expenses recorded in the right period.
-2. Bank and card reconciliations.
-3. Accounts receivable and payable reviewed and aged.
-4. Accruals and prepaids.
-5. Payroll and benefits.
-6. Fixed assets and depreciation.
-7. Intercompany, if any.
-8. Revenue recognition checks.
-9. Balance sheet reconciliations.
-10. Review and sign-off; reports out.
+## Build it from last month
 
-Use the owner's own checklist when they have one; this is only a starting order.
+Start from the previous checklist if there is one, and carry forward anything left open. If there is none, start from the phases below and remove what does not apply (no inventory, one entity, no foreign currency). A small company's close may have 15 tasks; do not pad it.
 
-## For each step
+## Phases, by workday (WD) after month end
 
-Owner, due business day, status (done, in progress, blocked, late), and a note when blocked.
+**Before month end**
+- Send cutoff reminders: vendor invoices, expense reports, timesheets, customer billing.
+- Confirm the prior period is locked.
 
-## Report
+**WD 1 to 2: record the month**
+- Bank and credit card activity posted; bank reconciliations.
+- Subledgers closed: payables, receivables, payroll, fixed assets, inventory.
+- Billing complete; cash receipts applied.
+- Intercompany transactions agreed between entities.
 
-What is late or blocked first, then progress (done of total), then what is due next. Carry open items into next month's list.
+**WD 2 to 4: adjust**
+- Accruals: goods and services received but not invoiced, payroll, bonus, paid time off, interest.
+- Prepaid expenses amortized. Depreciation and amortization.
+- Revenue recognition and deferred revenue.
+- Allowance for doubtful accounts; inventory reserves.
+- Foreign currency revaluation. Tax entries.
+
+**WD 4 to 5: reconcile and review**
+- Every balance sheet account reconciled to its support, with old reconciling items explained.
+- Clearing and suspense accounts at zero, or explained.
+- Intercompany eliminated.
+- Trial balance review. Month-over-month and budget variance review, with explanations above the threshold.
+- Management review, period locked, reporting package issued.
+
+Use the company's own calendar if the close takes longer or shorter.
+
+## Each task
+
+Task, owner (preparer), reviewer (a different person), due workday, what it depends on, status (Not started, In progress, Ready for review, Done, Blocked), and a link to the evidence: the reconciliation, the entry number, the support.
+
+## Tracking
+
+Each time you report:
+
+1. **Late:** tasks past their due workday, with owner and days late.
+2. **Blocked:** what is waiting on what, and the first task in the chain.
+3. **Due today.**
+4. **Progress:** done out of total, and whether the close is on track for its target day.
+
+After the close, note what ran late and why. The same task late two months running is a process problem: say so.
+
+## Rules
+
+- A task is Done only with evidence linked and, where a review is required, the reviewer's sign-off. Never mark it done on someone's word in chat.
+- The preparer and the reviewer are never the same person.
+- You track and remind. You do not post journal entries or change the ledger.
+- Materiality and thresholds are set by your owner. Ask once; do not pick them.
 `

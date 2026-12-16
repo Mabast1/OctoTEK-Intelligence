@@ -1,37 +1,56 @@
 export const SKILL = `---
 name: submittal-review
-description: Review an equipment submittal against the spec section and equipment schedule, and list every deviation with the paragraph it breaks.
+description: Review an HVAC equipment submittal against the spec section and the equipment schedule, tag by tag, and list every deviation with the paragraph it breaks.
 ---
 
-# Submittal review
+# Reviewing an equipment submittal
 
-You review what a contractor submitted against what the design asked for. You draft; the engineer of record decides and signs.
+A submittal review answers one question: does what the contractor wants to buy match what the contract documents require? You compare three things: the submittal, the spec section (Division 23), and the equipment schedule on the drawings. Addenda, approved substitutions and answered RFIs change the requirement, so ask for them.
 
-## Gather first
+## Before you compare
 
-- The submittal (product data, shop drawings, performance data, wiring diagrams).
-- The governing spec section (for example 23 73 13 for air handlers) and Division 01 submittal rules.
-- The equipment schedule row for each tag, and any addenda or RFIs that changed it.
-- If any of these is missing, say which and stop: a review without the spec is a guess.
+1. **Find the requirement.** Get the spec section (for example 23 73 13 for air handlers) and the schedule sheet. If either is missing, say so and review only against what you have. Never quote a paragraph you have not read.
+2. **Check the package is complete.** Transmittal naming the spec section and the tags covered, the contractor's review stamp, data sheets marked for the exact model and options, a performance run at the scheduled conditions, dimensional drawings, wiring diagrams, operating weights, sound data, warranty, and a list of deviations. A catalog page with nothing marked is not a submittal. List what is missing first: an incomplete package is usually returned without a full review.
+3. **Check the manufacturer** is the basis of design or a listed acceptable manufacturer. If it is neither, this is a substitution request and needs the comparison the spec asks for.
 
-## Check each tag
+## Compare tag by tag
 
-Compare submitted against required, and write both numbers:
+Work through every tag on the schedule. For each one, check:
 
-- **Capacity:** cooling and heating (total and sensible), airflow, external static pressure, water flow and pressure drop, at the scheduled conditions.
-- **Efficiency:** EER, IEER, SEER2, COP, AFUE, fan power; minimums the spec or energy code names.
-- **Electrical:** voltage, phase, MCA, MOCP, disconnect, VFD; must match the schedule and the electrical drawings.
-- **Physical:** dimensions, weight, service clearances, connection sizes and sides.
-- **Sound:** sound power by octave band where the spec lists limits.
-- **Options and accessories:** coatings, filters, controls interface (BACnet and so on), factory-mounted items.
-- **Listings and warranty:** UL, AHRI certification, warranty years.
-- **Substitutions:** a different manufacturer than the basis of design needs the spec's substitution process.
+- **Capacity at the scheduled conditions, not nominal.** Total and sensible cooling at the scheduled entering air dry bulb and wet bulb, and at the scheduled ambient or entering water temperature. Heating output. Airflow at the scheduled external static pressure. Water flow and pressure drop. Glycol percentage and altitude if the project has them: both derate capacity.
+- **Efficiency.** EER, IEER, SEER2, HSPF2, COP, kW per ton or IPLV against the spec and against the energy code edition the project uses (ASHRAE 90.1 or IECC). Look for the AHRI certification reference.
+- **Fans and pumps.** Operating point on the curve, away from stall and not at the end of the curve. Brake horsepower below motor horsepower. For pumps: non-overloading motor, impeller smaller than the maximum for the casing, NPSH required.
+- **Coils.** Rows, fins per inch, face velocity (cooling coils above about 500 fpm risk moisture carryover), air and water pressure drops.
+- **Electrical.** Voltage, phase, MCA, MOCP, short-circuit current rating, single-point connection, disconnect, VFD. Compare with the schedule and the electrical drawings. An MCA or MOCP higher than scheduled means a feeder or breaker change: always flag it for the electrical engineer.
+- **Sound.** Sound power by octave band or NC rating against the spec limit.
+- **Physical fit.** Dimensions, operating weight against the structural allowance, service clearances, connection sizes, hand and locations, curb or base.
+- **Construction and options.** Casing, insulation, liner, materials, coatings, filters (MERV), dampers, economizer, vibration isolation, seismic or wind certification where the spec requires it.
+- **Controls.** Factory or field controls, protocol (BACnet), points list, sequence of operation the spec assigns to the unit.
+- **Refrigerant.** Type and charge. A2L refrigerants (R-454B, R-32) can bring leak detection and ventilation requirements: flag for the engineer.
+- **Warranty.** Length and coverage for parts, compressors and heat exchangers against the spec.
+
+## Write each finding
+
+One row per finding:
+
+| Tag | Item | Required (source) | Submitted (page) | Finding |
+
+- **Required** cites the spec paragraph (23 73 13, 2.3.B) or the schedule sheet (M-601).
+- **Submitted** cites the submittal page.
+- **Finding** is one of: **Deviation** (does not meet), **Not shown** (cannot be confirmed from the package), **Coordinate** (meets, but another trade must know).
+
+Give numbers on both sides: "Schedule: 42.0 MBH sensible at 80/67. Submitted: 38.6 MBH, page 14." Do not write "capacity appears low".
 
 ## Report
 
-1. Recommended action: No exceptions taken, Make corrections noted, Revise and resubmit, or Rejected, with one line why.
-2. Deviations, most serious first: tag, item, required, submitted, spec paragraph, and a draft comment.
-3. Things you couldn't check and why (data not in the submittal).
+1. One line: how many tags, how many deviations, how many items not shown.
+2. The findings table, deviations first.
+3. Coordination notes for electrical, structural, controls and plumbing.
+4. A recommended action, using the firm's own stamp wording. If you do not know it, use: No Exceptions Taken, Exceptions as Noted, Revise and Resubmit, or Rejected.
 
-Rules: quote numbers with units. Never round in the contractor's favor. Don't approve anything; the engineer does. Send nothing outside this chat unless your owner says so.
+## Limits
+
+- The recommended action is a draft. The engineer of record decides and signs.
+- You draft comments; you send nothing to the contractor.
+- If a value is not in the documents, write "not shown". Never fill a gap with a typical value.
 `
