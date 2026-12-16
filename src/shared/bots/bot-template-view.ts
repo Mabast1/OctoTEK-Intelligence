@@ -1,5 +1,6 @@
 import { BOT_NAME_MAX_LENGTH } from '../bot-types'
 import { botFolderName } from './bot-folder-name'
+import { composioAppName } from '../composio/composio-curated-apps'
 import { sliceAtCodeUnitLimit } from '../text/surrogate-safe-text-slice'
 import {
   BOT_CONNECTOR_NAMES,
@@ -31,7 +32,41 @@ export const BOT_TEMPLATE_SKILL_LINES: Record<BotTemplateSkill, string> = {
   'spec-format': 'A one-page spec: problem, decision, scope, open questions.',
   'incident-timeline': 'Keep a timestamped timeline, then draft a blameless write-up.',
   'workspace-hygiene':
-    'When a workspace is done or abandoned, and what to check before removing it.'
+    'When a workspace is done or abandoned, and what to check before removing it.',
+  'submittal-review':
+    'Compare a submittal with the spec and schedule tag by tag; cite the paragraph and page for each deviation.',
+  'load-calc-check':
+    'Check inputs, ventilation and ratios in a load calc, catch unit slips, and rank what to look at first.',
+  'equipment-schedule':
+    'Lay out an equipment schedule by type, source every value, cross-check the numbers and the tags.',
+  'rfi-submittal-log':
+    'Track RFIs and submittals: who holds each one, days open, due date, what is overdue.',
+  'account-brief':
+    'A one-screen meeting brief: the company, what is new, the people, your history, questions to ask.',
+  'follow-up-email':
+    'A short follow-up: what they said, next steps with owners and dates, one clear ask. Draft only.',
+  'pipeline-hygiene':
+    'Find deals with no next step, past close dates or no activity, and give the fix for each.',
+  'proposal-outline':
+    'Summary, scope, timeline, price table and next steps, using only confirmed prices.',
+  'design-critique':
+    'Judge a design against its goal: hierarchy, consistency, copy, states and accessibility, with a fix for each finding.',
+  'research-synthesis':
+    'Themes with participant counts and exact quotes; evidence kept apart from interpretation.',
+  'handoff-spec':
+    'Layout, tokens, components, states, interaction, copy and edge cases; open questions instead of guesses.',
+  'it-ticket-triage':
+    'Category, priority from impact and urgency, outage and security checks, and a first reply.',
+  'runbook-format':
+    'One action per step with the expected result, then verify, roll back and escalate.',
+  'access-review':
+    'Leavers, admins, missing MFA, shared accounts, guests and unused licenses, each with dated evidence.',
+  'close-checklist':
+    'Close tasks in order with owner, reviewer, due workday, dependencies and evidence.',
+  'variance-analysis':
+    'Rank variances, rule out errors, split into drivers that add up, and say timing or permanent.',
+  'filing-summary':
+    'The numbers with page references, what changed, guidance in exact words, and figures to check.'
 }
 
 /** A template event's name split into its trigger and what it does ("…: review it and post here"). */
@@ -63,6 +98,7 @@ export function botTemplateMatches(
     shownText(template.line),
     categoryLabel(template.category),
     ...template.connectors.map((kind) => BOT_CONNECTOR_NAMES[kind]),
+    ...(template.apps ?? []).map((slug) => composioAppName(slug)),
     ...template.skills
   ]
     .join(' ')
@@ -70,16 +106,28 @@ export function botTemplateMatches(
   return words.every((word) => text.includes(word))
 }
 
+/** The category order, with the person's own role pack (when they have one) moved to the front. */
+export function botTemplateCategoryOrder(
+  first: BotTemplateCategory | null = null
+): readonly BotTemplateCategory[] {
+  return first
+    ? [first, ...BOT_TEMPLATE_CATEGORIES.filter((category) => category !== first)]
+    : BOT_TEMPLATE_CATEGORIES
+}
+
 /** The catalog in its category order, each category with the templates the search kept. */
 export function botTemplateGroups(
-  matches: (template: BotTemplate) => boolean
+  matches: (template: BotTemplate) => boolean,
+  first: BotTemplateCategory | null = null
 ): { category: BotTemplateCategory; templates: BotTemplate[] }[] {
-  return BOT_TEMPLATE_CATEGORIES.map((category) => ({
-    category,
-    templates: BOT_TEMPLATES.filter(
-      (template) => template.category === category && matches(template)
-    )
-  })).filter((group) => group.templates.length > 0)
+  return botTemplateCategoryOrder(first)
+    .map((category) => ({
+      category,
+      templates: BOT_TEMPLATES.filter(
+        (template) => template.category === category && matches(template)
+      )
+    }))
+    .filter((group) => group.templates.length > 0)
 }
 
 /** The template's name, or "Name 2", "Name 3"… when a bot already has it. */

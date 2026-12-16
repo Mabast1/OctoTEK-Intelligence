@@ -1,6 +1,7 @@
 import { simpleModeProjectNouns } from '@/work-mode/work-mode-nouns'
 import { openNewSimpleProject } from '@/work-mode/simple-folder-add'
 import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
+import { RoleColleaguePackRow } from '@/work-mode/RoleColleaguePack'
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from 'react'
 import { AlertTriangle, ExternalLink, FolderPlus, GitBranchPlus, Plus, Star, X } from 'lucide-react'
 import { cn } from '../../../lib/class-names'
@@ -316,6 +317,8 @@ export default function Landing(): React.JSX.Element {
               </button>
             )}
           </div>
+
+          {!workMode.showGit && !projectScoped && <RoleColleaguePackRow />}
 
           {(hasProjects || workMode.showGit) && <LandingShortcutList shortcuts={shortcuts} />}
         </div>

@@ -152,6 +152,9 @@ function translatedSkillName(skill: BotTemplateSkill, t: Translate): string {
       return t('bots.templateSkills.incidentTimeline', 'incident-timeline')
     case 'workspace-hygiene':
       return t('bots.templateSkills.workspaceHygiene', 'workspace-hygiene')
+    default:
+      // Pintella role-pack skills show their folder name in every language.
+      return skill
   }
 }
 

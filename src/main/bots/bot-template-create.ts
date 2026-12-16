@@ -13,6 +13,7 @@ import {
 } from './bot-package-apply'
 import { BOT_TEMPLATE_SKILL_TEXT } from './bot-template-skill-text'
 import { brandAgentText } from '../../shared/branding/product-brand'
+import { composioAppName } from '../../shared/composio/composio-curated-apps'
 
 export type BotTemplateCreateParams = BotCreateParams & {
   fromTemplate: NonNullable<BotCreateParams['fromTemplate']>
@@ -52,9 +53,20 @@ export function templatePackage(
         event,
         prompt
       })),
-      ...(template.needsSetup ? { sharerNote: template.needsSetup } : {})
+      ...templateSetupNote(template)
     }
   }
+}
+
+// Why: apps connect through Composio by name, so the first chat names the ones this template works with.
+function templateSetupNote(template: BotTemplate): { sharerNote?: string } {
+  const apps = (template.apps ?? []).map((slug) => composioAppName(slug))
+  const appsNote =
+    apps.length > 0
+      ? `Works best with these apps, connected through Apps: ${apps.join(', ')}. Offer to connect the ones the owner uses, or work from files they share or a local folder.`
+      : null
+  const note = [template.needsSetup, appsNote].filter(Boolean).join(' ')
+  return note ? { sharerNote: note } : {}
 }
 
 /** How a template makes a bot: its create params and origin, then its package once the bot exists. A

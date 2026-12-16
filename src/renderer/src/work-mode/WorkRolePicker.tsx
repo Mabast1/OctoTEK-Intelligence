@@ -15,6 +15,9 @@ import { PRODUCT_DISPLAY_NAME } from '../../../shared/branding/product-brand'
 import { WORK_ROLES, readWorkRole } from '../../../shared/work-mode/work-roles'
 import type { WorkRoleId } from '../../../shared/work-mode/work-mode-types'
 import { workModeCopy, workRoleCopy } from './work-role-copy'
+import { workRolePackTemplates } from '../../../shared/work-mode/work-role-packs'
+import { botTemplateWord } from '../../../shared/bots/bot-template-text'
+import { BotTemplateMascot } from '@/components/bots/templates/BotTemplateMascot'
 
 type WorkRolePickerProps = {
   initialRole?: WorkRoleId
@@ -34,6 +37,7 @@ export function WorkRolePicker({
   const [saving, setSaving] = useState(false)
   const selectedRole = readWorkRole(selected)
   const mode = selectedRole ? workModeCopy(selectedRole.defaultMode, t) : null
+  const pack = workRolePackTemplates(selected)
 
   const submit = async (): Promise<void> => {
     if (!selected || saving) {
@@ -175,6 +179,31 @@ export function WorkRolePicker({
                 </>
               ) : null}
             </p>
+
+            {pack.length > 0 ? (
+              <div
+                data-work-role-pack
+                className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-2 px-1 text-sm text-muted-foreground"
+              >
+                <span className="flex -space-x-1.5" aria-hidden>
+                  {pack.map((template) => (
+                    <BotTemplateMascot
+                      key={template.id}
+                      template={template}
+                      className="size-7 rounded-lg ring-2 ring-card"
+                    />
+                  ))}
+                </span>
+                <span>
+                  <span className="font-medium text-foreground">
+                    {t('workMode.picker.packLabel', 'Comes with {{count}} ready-made colleagues:', {
+                      count: pack.length
+                    })}
+                  </span>{' '}
+                  {pack.map((template) => botTemplateWord(template, 'name', t)).join(', ')}.
+                </span>
+              </div>
+            ) : null}
           </div>
 
           <footer className="mt-6 flex flex-none items-center justify-between border-t border-border pt-5">
