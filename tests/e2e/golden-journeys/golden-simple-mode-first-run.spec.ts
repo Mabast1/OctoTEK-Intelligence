@@ -1,31 +1,87 @@
-import { expect } from '@stablyai/playwright-test'
+import { mkdtempSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { expect, type Page } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { pickWorkRole } from '../desktop/renderer-probes/onboarding-navigation'
 import { waitForSessionReady } from '../desktop/renderer-probes/store'
 
 test.use({ dismissOnboarding: false, seedTestRepo: false, screenshot: 'off' })
 
-test('a first run in simple mode opens on the start screen, not a terminal @golden', async ({
-  orcaPage
-}) => {
-  await waitForSessionReady(orcaPage)
-  await pickWorkRole(orcaPage, 'engineering')
-
-  const modal = orcaPage.locator('[data-onboarding-modal]')
+async function finishWelcomeFlow(page: Page): Promise<void> {
+  const modal = page.locator('[data-onboarding-modal]')
   await expect(modal).toBeVisible({ timeout: 30_000 })
   while ((await modal.count()) > 0) {
-    const heading = modal.getByRole('heading').first()
-    const title = await heading.innerText()
+    const title = await modal.getByRole('heading').first().innerText()
     await modal
       .locator('footer')
       .getByRole('button', { name: /^(Continue|Add your first project)\b/ })
       .click()
     await expect(modal.getByRole('heading', { name: title, exact: true })).toHaveCount(0)
   }
+}
 
-  // The starter "~" home project is gone, so nothing opens a terminal.
-  await expect.poll(() => orcaPage.evaluate(() => window.__store!.getState().repos.length)).toBe(0)
-  await expect(orcaPage.locator('[data-pintella-pmark]')).toBeVisible()
-  await expect(orcaPage.getByRole('button', { name: 'New project', exact: true })).toBeVisible()
-  await expect(orcaPage.locator('.xterm')).toHaveCount(0)
-})
+/** Tab kinds in the active project, e.g. ['agent-session'] for a chat or ['terminal']. */
+function activeTabKinds(page: Page): Promise<string[]> {
+  return page.evaluate(() => {
+    const state = window.__store!.getState()
+    const tabs = state.activeWorktreeId ? state.unifiedTabsByWorktree[state.activeWorktreeId] : []
+    return (tabs ?? []).map((tab) => tab.contentType)
+  })
+}
+
+async function expectOpensInChat(page: Page, projectPath: string): Promise<void> {
+  await expect
+    .poll(() => page.evaluate(() => window.__store!.getState().activeWorktreeId ?? ''))
+    .toContain(projectPath)
+  await expect.poll(() => activeTabKinds(page), { timeout: 20_000 }).toEqual(['agent-session'])
+}
+
+const NON_DEVELOPER_ROLES = ['engineering', 'design', 'sales', 'finance', 'it', 'other'] as const
+
+for (const role of NON_DEVELOPER_ROLES) {
+  const tag = role === 'engineering' ? ' @golden' : ''
+  test(`simple mode (${role}) starts on the start screen and opens projects in chat${tag}`, async ({
+    orcaPage
+  }) => {
+    await waitForSessionReady(orcaPage)
+    await pickWorkRole(orcaPage, role)
+    await finishWelcomeFlow(orcaPage)
+    const saved = await orcaPage.evaluate(async () => {
+      const settings = await window.api.settings.get()
+      return [settings.workMode, settings.agentDefaultSurface]
+    })
+    expect(saved).toEqual(['simple', 'chat'])
+
+    // The starter "~" home project is gone, so nothing opens a terminal.
+    await expect
+      .poll(() => orcaPage.evaluate(() => window.__store!.getState().repos.length))
+      .toBe(0)
+    // The welcome flow ends on Add a project; closing it shows the start screen.
+    const addProject = orcaPage.getByRole('dialog', { name: 'Add a project' })
+    await expect(addProject).toBeVisible()
+    await orcaPage.keyboard.press('Escape')
+    await expect(addProject).toHaveCount(0)
+    await expect(orcaPage.locator('[data-pintella-pmark]')).toBeVisible()
+    await expect(orcaPage.locator('.xterm')).toHaveCount(0)
+
+    // New project: a new empty folder opens in a chat.
+    await orcaPage.getByRole('button', { name: 'New project', exact: true }).click()
+    await orcaPage.getByRole('textbox', { name: 'Name' }).fill(`${role} tower`)
+    await orcaPage.getByRole('button', { name: 'Create project', exact: true }).click()
+    await expectOpensInChat(orcaPage, `${role} tower`)
+
+    // Open a folder (what the folder picker hands the dialog): it opens in a chat too.
+    const folder = mkdtempSync(path.join(os.tmpdir(), `${role} drawings `))
+    writeFileSync(path.join(folder, 'Spec.md'), '# Spec\n')
+    await orcaPage.evaluate(
+      (paths) =>
+        window.__store!.getState().openModal('add-repo', {
+          entryRequest: { id: Date.now(), kind: 'picked-local-paths', paths, hostId: 'local' }
+        }),
+      [folder]
+    )
+    await expectOpensInChat(orcaPage, path.basename(folder))
+    await expect(orcaPage.locator('.xterm')).toHaveCount(0)
+  })
+}

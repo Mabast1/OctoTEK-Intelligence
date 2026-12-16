@@ -186,7 +186,9 @@ export function useCreateRepo(
             worktree.hostId === ownerOptions.executionHostId
         )
         if (folderWorktree) {
+          // A deliberate open: the new, empty folder gets the user's default surface (chat or shell).
           activateAndRevealWorktree(folderWorktree.id, {
+            navigationIntent: 'user-open',
             sidebarRevealBehavior: 'auto',
             ...(ownerOptions.executionHostId
               ? { executionHostId: ownerOptions.executionHostId }

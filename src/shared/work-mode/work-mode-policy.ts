@@ -1,5 +1,6 @@
 import type { WorkMode, WorkModeSettings } from './work-mode-types'
 import { readWorkRole } from './work-roles'
+import type { AgentDefaultSurface } from '../native-chat/settings/native-chat-appearance-settings'
 
 /** What the app shows in a work mode. Every simple-mode check in the UI reads this. */
 export type WorkModePolicy = {
@@ -54,4 +55,11 @@ export function getWorkModePolicy(settings: WorkModeSettings | null | undefined)
 export function workRoleSelectionUpdate(roleId: string): Required<WorkModeSettings> | null {
   const role = readWorkRole(roleId)
   return role ? { workRole: role.id, workMode: role.defaultMode } : null
+}
+
+/** Settings for entering a mode. Simple mode leads with chat, so new projects open a chat, not a shell. */
+export function workModeEntryUpdate(
+  workMode: WorkMode
+): Pick<WorkModeSettings, 'workMode'> & { agentDefaultSurface?: AgentDefaultSurface } {
+  return workMode === 'simple' ? { workMode, agentDefaultSurface: 'chat' } : { workMode }
 }

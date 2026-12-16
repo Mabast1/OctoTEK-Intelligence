@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest'
-import { getWorkModePolicy, readWorkMode, workRoleSelectionUpdate } from './work-mode-policy'
+import {
+  getWorkModePolicy,
+  readWorkMode,
+  workModeEntryUpdate,
+  workRoleSelectionUpdate
+} from './work-mode-policy'
 import { WORK_ROLES } from './work-roles'
 
 describe('work mode policy', () => {
@@ -36,5 +41,13 @@ describe('work mode policy', () => {
       ]
     )
     expect(workRoleSelectionUpdate('hacker')).toBeNull()
+  })
+
+  it('makes chat the default surface for every role that opens in simple mode', () => {
+    for (const role of WORK_ROLES) {
+      const selection = workRoleSelectionUpdate(role.id)!
+      const surface = workModeEntryUpdate(selection.workMode).agentDefaultSurface
+      expect([role.id, surface]).toEqual([role.id, role.id === 'developer' ? undefined : 'chat'])
+    }
   })
 })

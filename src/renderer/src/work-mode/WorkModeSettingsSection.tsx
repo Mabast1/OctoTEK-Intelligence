@@ -18,7 +18,11 @@ import {
   SelectTrigger,
   SelectValue
 } from '@/components/ui/select'
-import { readWorkMode, workRoleSelectionUpdate } from '../../../shared/work-mode/work-mode-policy'
+import {
+  readWorkMode,
+  workModeEntryUpdate,
+  workRoleSelectionUpdate
+} from '../../../shared/work-mode/work-mode-policy'
 import { WORK_ROLES, readWorkRole } from '../../../shared/work-mode/work-roles'
 import type { WorkMode } from '../../../shared/work-mode/work-mode-types'
 import { workModeCopy, workRoleCopy } from './work-role-copy'
@@ -64,7 +68,7 @@ export function WorkModeSettingsSection({ query }: { query: string }): React.JSX
             onValueChange={(value) => {
               const selection = workRoleSelectionUpdate(value)
               if (selection) {
-                void update(selection)
+                void update({ ...selection, ...workModeEntryUpdate(selection.workMode) })
               }
             }}
           >
@@ -94,7 +98,7 @@ export function WorkModeSettingsSection({ query }: { query: string }): React.JSX
         control={
           <SettingsSegmentedControl<WorkMode>
             value={workMode}
-            onChange={(mode) => void update({ workMode: mode })}
+            onChange={(mode) => void update(workModeEntryUpdate(mode))}
             ariaLabelledBy={modeLabelId}
             ariaDescribedBy={modeDescriptionId}
             options={[

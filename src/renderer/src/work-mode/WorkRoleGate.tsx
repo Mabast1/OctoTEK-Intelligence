@@ -3,8 +3,12 @@ import { useAppStoreKey } from '@/store/use-app-store-keys'
 import { appStoreActions } from '@/store/actions'
 import { translate } from '@/i18n/i18n'
 import { readIpcErrorDetail } from '@/runtime/errors/ipc-error'
-import { workRoleSelectionUpdate } from '../../../shared/work-mode/work-mode-policy'
+import {
+  workModeEntryUpdate,
+  workRoleSelectionUpdate
+} from '../../../shared/work-mode/work-mode-policy'
 import type { WorkModeSettings, WorkRoleId } from '../../../shared/work-mode/work-mode-types'
+import type { GlobalSettings } from '../../../shared/settings/global-settings-types'
 import { WorkRolePicker } from './WorkRolePicker'
 import { leaveStarterHomeProjectForSimpleMode } from './simple-mode-start'
 
@@ -13,7 +17,7 @@ export function needsWorkRolePick(settings: WorkModeSettings | null): boolean {
   return settings !== null && settings.workRole === undefined && settings.workMode === undefined
 }
 
-async function saveWorkModeSettings(updates: WorkModeSettings): Promise<boolean> {
+async function saveWorkModeSettings(updates: Partial<GlobalSettings>): Promise<boolean> {
   try {
     await appStoreActions.updateSettingsOrThrow(updates)
     return true
@@ -35,7 +39,8 @@ export function WorkRoleGate({ children }: { children: React.ReactNode }): React
     <WorkRolePicker
       onPick={async (role: WorkRoleId) => {
         const update = workRoleSelectionUpdate(role)
-        if (!update || !(await saveWorkModeSettings(update))) {
+        const entry = update ? { ...update, ...workModeEntryUpdate(update.workMode) } : null
+        if (!update || !entry || !(await saveWorkModeSettings(entry))) {
           return false
         }
         if (update.workMode === 'simple') {
