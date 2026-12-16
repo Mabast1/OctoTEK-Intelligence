@@ -134,8 +134,9 @@ describe('Windows bridge updater feed and readiness', () => {
       probeRemoteServerTagReadiness('v1.4.306', { hostPlatform: 'win32' })
     ).resolves.toEqual({ readiness: 'ready', daemonProtocolVersion: null })
     expect(probedUrls.sort()).toEqual([
-      'https://github.com/stablyai/orca/releases/download/v1.4.306/stable-arm64.yml',
-      'https://github.com/stablyai/orca/releases/download/v1.4.306/stable.yml'
+      // OctoTEK: remote hosts probe our own release repository.
+      'https://github.com/Mabast1/Pintella/releases/download/v1.4.306/stable-arm64.yml',
+      'https://github.com/Mabast1/Pintella/releases/download/v1.4.306/stable.yml'
     ])
   })
 })

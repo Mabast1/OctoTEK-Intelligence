@@ -36,7 +36,8 @@ function withBrandedOptions<A extends unknown[]>(args: A): A {
 
 /** Brands every message box and error box the main process shows. Safe to call more than once. */
 export function installNativeDialogBranding(): void {
-  if (installed) {
+  // Tests that mock electron may have no dialog.
+  if (installed || !dialog?.showMessageBox) {
     return
   }
   installed = true

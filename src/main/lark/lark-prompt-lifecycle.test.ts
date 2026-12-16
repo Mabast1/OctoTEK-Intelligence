@@ -243,7 +243,7 @@ describe('Lark prompt lifecycle', () => {
           (op) =>
             op.kind === 'reply' &&
             op.targetId === 'om_group_root_saved' &&
-            op.content?.includes('Needs attention in Orca.')
+            op.content?.includes('Needs attention in Pintella™.')
         )
       ).toBe(true)
     )
@@ -295,7 +295,7 @@ describe('Lark prompt lifecycle', () => {
     expect(approvalCard.body?.elements?.some((el: { tag?: string }) => el.tag === 'button')).toBe(
       false
     )
-    expect(approvalPatch.content).toContain('✓ Allow in Orca')
+    expect(approvalPatch.content).toContain('✓ Allow in Pintella™')
     expect(
       service.router.promptCards.find(`${APP_SCOUT}:${approvalOp.messageId}`) !== undefined
     ).toBe(false)
@@ -333,7 +333,7 @@ describe('Lark prompt lifecycle', () => {
     )!
     expect(JSON.parse(supPatch.content ?? '{}').header?.template).toBe('grey')
     expect(supPatch.content).toContain('This prompt is no longer pending.')
-    expect(supPatch.content).not.toContain('Answered in Orca')
+    expect(supPatch.content).not.toContain('Answered in Pintella™')
     expect(service.router.promptCards.find(`${APP_SCOUT}:${firstOp.messageId}`) !== undefined).toBe(
       false
     )
@@ -386,7 +386,7 @@ describe('Lark prompt lifecycle', () => {
     )!
     expect(JSON.parse(endPatch.content ?? '{}').header?.template).toBe('grey')
     expect(endPatch.content).toContain('This prompt is no longer pending.')
-    expect(endPatch.content).not.toContain('Answered in Orca')
+    expect(endPatch.content).not.toContain('Answered in Pintella™')
     expect(
       service.router.promptCards.find(`${APP_SCOUT}:${secondOp.messageId}`) !== undefined
     ).toBe(false)
@@ -494,7 +494,7 @@ describe('Lark prompt lifecycle', () => {
     release()
     await vi.waitFor(() => expect(cardOp('Race')).toBeDefined())
     await vi.waitFor(() => expect(patches(cardOp('Race')!.messageId)).toHaveLength(1))
-    expect(patches(cardOp('Race')!.messageId)[0]!.content).toContain('✓ Allow in Orca')
+    expect(patches(cardOp('Race')!.messageId)[0]!.content).toContain('✓ Allow in Pintella™')
 
     fake.emit({ ...base, kind: 'prompt', prompt: prompt('prompt_stale', 'Stale') })
     await vi.waitFor(() => expect(cardOp('Stale')).toBeDefined())

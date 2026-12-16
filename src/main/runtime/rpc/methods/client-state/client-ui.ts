@@ -37,6 +37,7 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
+import { PRODUCT_DISPLAY_NAME } from '../../../../../shared/branding/product-brand'
 
 function uiForCaller(
   state: PersistedUIState,
@@ -147,7 +148,9 @@ export const CLIENT_UI_METHODS = [
       }
       // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
       if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
-        throw new InvalidArgumentError('Change the workspace folder from Orca Settings.')
+        throw new InvalidArgumentError(
+          `Change the workspace folder from ${PRODUCT_DISPLAY_NAME} Settings.`
+        )
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()

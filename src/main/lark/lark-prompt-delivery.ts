@@ -31,7 +31,7 @@ export async function postLarkPromptCard(
       client,
       target,
       'interactive',
-      buildNoteCard('Needs attention in Orca.'),
+      buildNoteCard(`Needs attention in ${PRODUCT_DISPLAY_NAME}.`),
       { replyInThreadDisabled }
     )
     return null
@@ -132,8 +132,8 @@ export async function retireLarkPrompts(
         ? 'This prompt is no longer pending.'
         : `✓ ${
             reason.answeredWith
-              ? `${prompt.kind === 'approval' ? '' : 'Selected: '}${escapeLarkMarkdownInline(reason.answeredWith)} in Orca`
-              : 'Answered in Orca'
+              ? `${prompt.kind === 'approval' ? '' : 'Selected: '}${escapeLarkMarkdownInline(reason.answeredWith)} in ${PRODUCT_DISPLAY_NAME}`
+              : `Answered in ${PRODUCT_DISPLAY_NAME}`
           }`
     const resolved = buildResolvedPromptCard({ title: prompt.title, resolutionText })
     await client?.patchCardMessage(prompt.openMessageId, resolved).catch((error: unknown) => {

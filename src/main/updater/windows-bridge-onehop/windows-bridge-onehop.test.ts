@@ -341,7 +341,7 @@ describe('runWindowsBridgeOneHop', () => {
         { detail: 'Downloading update, please wait...', percent: null },
         { detail: 'Downloading update, please wait...', percent: null },
         { detail: 'Downloading update, please wait...', percent: 42 },
-        { detail: 'Installing… Orca will reopen in a moment', percent: null }
+        { detail: 'Installing… Pintella™ will reopen in a moment', percent: null }
       ])
       expect(h.setStartupUpdateInstallInProgress).toHaveBeenCalledWith(true)
       expect(h.armExitWatchdog).toHaveBeenCalledTimes(1)

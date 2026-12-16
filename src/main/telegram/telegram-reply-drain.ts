@@ -19,6 +19,7 @@ import type { TelegramBotApiClient } from './telegram-bot-api'
 import { deliverTelegramAnswer, telegramReplyAccount } from './telegram-bridge-delivery'
 import type { TurnSlot } from './telegram-bridge-slots'
 import type { TelegramStateStore } from './telegram-state-store'
+import { PRODUCT_DISPLAY_NAME } from '../../shared/branding/product-brand'
 
 const PAGE_ROWS = 50
 const REMEMBERED_ANSWERS = 500
@@ -109,7 +110,7 @@ export async function handleTelegramTurnEndReply(input: {
         externalId,
         target,
         markdown: ownedReply,
-        botName: bot?.name ?? 'Orca'
+        botName: bot?.name ?? PRODUCT_DISPLAY_NAME
       }).catch(() => undefined)
     }
     return

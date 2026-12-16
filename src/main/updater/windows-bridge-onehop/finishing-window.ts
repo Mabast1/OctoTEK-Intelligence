@@ -4,8 +4,10 @@ import installerIcon from '../../../../resources/build/icon.ico?asset'
 import classicIcon from '../../../../resources/icon.png?asset'
 import { showWindowWithoutStealingFocus } from '../../window/activation/foreground-activation-policy'
 import { isQuittingForUpdate } from '../updater-service-slot'
+import { PRODUCT_DISPLAY_NAME } from '../../../shared/branding/product-brand'
 
-export const FINISHING_UPDATE_WINDOW_TITLE = 'Orca Setup'
+// OctoTEK: branded like the NSIS installer title.
+export const FINISHING_UPDATE_WINDOW_TITLE = `${PRODUCT_DISPLAY_NAME} Setup`
 
 const WINDOW_WIDTH = 383
 const WINDOW_HEIGHT = 154

@@ -28,6 +28,7 @@ import { noteGpuProcessGone } from '../diagnostics/gpu-process-activity'
 import { isNativeUpdateInstallUnderWay } from '../updater/updater-service-slot'
 import { initializeMainProcessObservers, startUsageBackend } from './main-process-observers'
 import { runAfterFirstWindowShown } from './main-window/first-window-deferral'
+import { startOctotekSettingsSyncLater } from '../octotek/settings-sync/start-settings-sync-later'
 import {
   composeDesktopCore,
   type DesktopCoreNative
@@ -147,11 +148,7 @@ function startThemeAndSpeech(store: Store, fallbackMs: number): void {
       )
   }, fallbackMs)
   // OctoTEK: signed-in people get their look and preferences on every computer.
-  runAfterFirstWindowShown(() => {
-    void import('../octotek/settings-sync/desktop-settings-sync')
-      .then(({ startOctotekSettingsSync }) => startOctotekSettingsSync(store))
-      .catch((error: unknown) => console.warn('[octotek] Could not load settings sync:', error))
-  }, fallbackMs)
+  startOctotekSettingsSyncLater(store, fallbackMs)
   nativeTheme.themeSource = store.getSettings().theme ?? 'system'
 }
 

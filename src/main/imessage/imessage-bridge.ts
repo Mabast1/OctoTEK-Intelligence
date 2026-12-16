@@ -43,10 +43,8 @@ function clip(text: string): string {
   if (Buffer.byteLength(text) <= 4096) {
     return text
   }
-  return `${Buffer.from(text)
-    .subarray(0, 4050)
-    .toString()
-    .replace(/\uFFFD$/u, '')}… Open ${PRODUCT_DISPLAY_NAME} for the rest.`
+  const head = Buffer.from(text).subarray(0, 4050)
+  return `${head.toString().replace(/\uFFFD$/u, '')}… Open ${PRODUCT_DISPLAY_NAME} for the rest.`
 }
 
 function choice(prompt: ConnectorPrompt) {
