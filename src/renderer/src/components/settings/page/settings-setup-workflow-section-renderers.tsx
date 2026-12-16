@@ -5,7 +5,7 @@ import { ArtifactsSettingsPane } from '../artifacts/ArtifactsSettingsPane'
 import { AutomationsSettingsPane } from '../automations/AutomationsSettingsPane'
 import { getGeneralSubPageTitle } from '../general/general-sub-pages'
 import { GeneralPane } from '../general/GeneralPane'
-import { IntegrationsPane } from '../integrations/IntegrationsPane'
+import { IntegrationsHostBadge, IntegrationsPane } from '../integrations/IntegrationsPane'
 import { MobileSettingsPane } from '../mobile/MobileSettingsPane'
 import { OrcaAccountSettingsPane } from '../accounts/orca/OrcaAccountSettingsPane'
 import { ServerOrcaAccountPane } from '../accounts/orca/ServerOrcaAccountPane'
@@ -64,7 +64,7 @@ export function renderSetupGuideSettingsSection(
   context: SettingsRenderContext,
   t: Translate = translate
 ): React.JSX.Element {
-  const { navigation, view } = context
+  const { model, navigation, view } = context
   return (
     <SettingsSection
       id="setup-guide"
@@ -76,7 +76,9 @@ export function renderSetupGuideSettingsSection(
       searchEntries={navigation.getSectionSearchEntries('setup-guide')}
       bodyClassName="overflow-hidden"
     >
-      {view.isSectionMounted('setup-guide') ? <SettingsSetupGuidePane /> : null}
+      {view.isSectionMounted('setup-guide') ? (
+        <SettingsSetupGuidePane hostScope={model.settingsHostScope} />
+      ) : null}
     </SettingsSection>
   )
 }
@@ -141,6 +143,7 @@ export function renderIntegrationsSettingsSection(
     <SettingsSection
       id="integrations"
       title={t('auto.components.settings.Settings.c9ca101a3b', 'Integrations')}
+      badgeAccessory={<IntegrationsHostBadge hostScope={model.settingsHostScope} />}
       description={t(
         'auto.components.settings.Settings.b07041697f',
         'Connect GitHub, GitLab, Linear, and source-hosting services.'

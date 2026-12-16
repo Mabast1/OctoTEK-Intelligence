@@ -41,7 +41,10 @@ const MAX_POST_ID_CHARS = 123
 
 export type BotItemAskPressInput = {
   botId: string
-  link: Pick<ExternalConversationLink, 'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot'>
+  link: Pick<
+    ExternalConversationLink,
+    'source' | 'externalId' | 'sessionId' | 'paneKey' | 'bot' | 'slackPlace'
+  >
   deliveryId: string
   choice: ConnectorChoiceRef
   asker?: ConnectorAsker
