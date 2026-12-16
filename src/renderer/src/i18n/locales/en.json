@@ -32896,45 +32896,47 @@
           }
         }
       },
+      "appLine": "Offered in its first chat, through Apps",
+      "stateSuggested": "Suggested",
       "submittal-reviewer": {
         "name": "Submittal reviewer",
-        "line": "Checks equipment submittals against the spec and the schedule.",
-        "firstChat": "Asks which project folder holds the spec and submittals, then reviews the newest submittal and lists every deviation with the spec paragraph it breaks.",
-        "watches": "Submittals and spec sections in the project folder you pick",
-        "does": "Compares each submittal with the spec and equipment schedule, and drafts review comments. Sends nothing.",
+        "line": "Checks equipment submittals against the spec and the schedule, and lists every deviation.",
+        "firstChat": "Asks for one submittal PDF with its spec section and equipment schedule, then reviews it tag by tag and shows you the deviations with page and paragraph references.",
+        "watches": "The submittal, spec section and equipment schedule you give it, or the project folder you pick",
+        "does": "Compares each tag’s capacity, efficiency, electrical data, sound, dimensions, options and warranty with the spec and schedule. Lists every deviation with the paragraph it breaks and the submittal page, and drafts the review comments.",
         "reports": "Here, when you hand it a submittal",
-        "example1": "AHU-2 submittal: 3 deviations. Cooling capacity 38.2 MBH vs 42 MBH required (23 73 13, 2.4.B).",
-        "example2": "Motor is 208V/3ph; schedule says 460V/3ph. Mark “Revise and resubmit”?"
+        "example1": "RTU-3: 38.6 MBH sensible submitted, 42.0 scheduled on M-601 (page 14). Deviation.",
+        "example2": "AHU-1: MOCP 60 A submitted, 50 A scheduled. Coordinate with electrical. Draft action: Revise and Resubmit."
       },
       "load-calc-checker": {
         "name": "Load calc checker",
-        "line": "Finds missing inputs and odd numbers in a load calc.",
-        "firstChat": "Reads the load calc report or spreadsheet you point it to and lists the rooms to look at first, with the reason for each.",
-        "watches": "Load calc reports and spreadsheets you hand it",
-        "does": "Checks inputs, units and design conditions, and flags values outside normal ranges for the space type.",
-        "reports": "Here, when you hand it a load calc",
-        "example1": "Conference 214: 180 sq ft/ton, about half the usual range. Occupancy is 40 people in 600 sq ft.",
-        "example2": "Outdoor air for Classroom 3 is 0 cfm; 62.1 needs about 340 cfm."
+        "line": "A second set of eyes on a load calc: missing inputs, unit slips and rooms that look wrong.",
+        "firstChat": "Asks for a load calc export (PDF or Excel) and the building type, then tells you which rooms and inputs to look at first and why.",
+        "watches": "The load calc export you give it (HAP, TRACE, IES or a spreadsheet)",
+        "does": "Checks design conditions, room inputs and ventilation against ASHRAE 62.1, screens the results against normal ranges (sq ft per ton, cfm per sq ft, W per sq ft), looks for unit slips, and ranks what to fix first. Never edits the calc.",
+        "reports": "Here, when you hand it a calc",
+        "example1": "Look first: Conf 204 has 0 people and 0 cfm outdoor air. Expected about 16 people, 105 cfm.",
+        "example2": "Block load 212 sq ft per ton for an office. Lighting is entered at 3.4 W/sq ft: likely W/sq m."
       },
       "equipment-schedule-builder": {
         "name": "Equipment schedule builder",
-        "line": "Builds and checks the equipment schedule spreadsheet.",
-        "firstChat": "Asks for the selections, spec and drawing list, then builds a draft equipment schedule and lists tags that don’t match the drawings.",
-        "watches": "Equipment selections, the spec and the drawing list",
-        "does": "Builds or updates the schedule (tags, capacities, electrical data, weights) and flags mismatched tags.",
-        "reports": "Here, with the spreadsheet saved next to your files",
-        "example1": "Saved Equipment Schedule.xlsx: 14 units across AHU, RTU, EF and VAV tabs.",
-        "example2": "EF-4 is on M-201 but not in the selections. Missing, or removed?"
+        "line": "Builds and updates equipment schedules from selections and cut sheets, with every value sourced.",
+        "firstChat": "Asks which equipment and which sources (selections, cut sheets, the spec, your schedule template), then builds the spreadsheet and lists what is still blank.",
+        "watches": "Selection reports, cut sheets, the spec and the drawings list in the project folder you pick",
+        "does": "Builds or updates the schedule spreadsheet: tags, capacities at design conditions, electrical data and weights, each traced to its source. Checks the numbers against each other and flags tags that do not match the drawings. Saves a new copy; never overwrites.",
+        "reports": "Here, with the spreadsheet and a list of blanks and conflicts",
+        "example1": "Schedule rev B saved: 6 fans, 4 pumps, 3 air handlers. 5 cells still TBD.",
+        "example2": "EF-7 is on M-201 but not in the schedule. P-2 flow is 180 gpm; its coils add up to 214."
       },
       "project-tracker": {
         "name": "Project tracker",
-        "line": "Keeps open RFIs, submittals and action items in one weekly list.",
-        "firstChat": "Reads the project folder or Notion page you pick and lists what is open now: RFIs, submittals waiting on review and overdue action items.",
-        "watches": "RFI and submittal logs and meeting notes in the project folder or Notion",
-        "does": "Lists what is open, who owes it and how long it has waited, oldest first.",
+        "line": "A Monday list of open RFIs, submittals waiting on review and overdue action items.",
+        "firstChat": "Asks where the project lives (a folder, a log spreadsheet or Notion), then lists what is open today: who holds each item and for how long.",
+        "watches": "The project folder, RFI and submittal logs, or Notion database you pick",
+        "does": "Lists open RFIs, submittals waiting on review and overdue action items, with who holds each one, days open and due date. Leads with what your team owes this week.",
         "reports": "Here, Mondays at 8 AM",
-        "example1": "RFI-017 (duct routing at grid C4) has waited 9 days on the architect.",
-        "example2": "2 submittals due back this week: VRF system and fire dampers.",
+        "example1": "Overdue with us: submittal 23 73 13-01 (air handlers), 4 days past due, long lead.",
+        "example2": "RFI-031 duct routing at grid C4: answered Friday, waiting on the contractor 3 days.",
         "schedules": {
           "weekly-open-items": {
             "when": "Mondays at 8 AM",
@@ -32944,95 +32946,95 @@
       },
       "account-researcher": {
         "name": "Account researcher",
-        "line": "Sends a one-screen brief before every customer meeting.",
-        "firstChat": "Looks at your next customer meeting and writes its brief now, so you can see the format before it runs on its own.",
-        "watches": "Your calendar’s meetings with people outside your company",
-        "does": "Researches the company and attendees: what they do, recent news, likely priorities and questions to ask.",
-        "reports": "Here, shortly before each customer meeting",
-        "example1": "Acme Mechanical, 10 AM: 120 people, opened a Dallas office in May. Sara Lee is new as COO.",
-        "example2": "Ask about: their 2027 service contract renewals and the Dallas hiring push.",
+        "line": "A one-screen brief on the company and the people before each external meeting.",
+        "firstChat": "Looks at your next external meeting and writes the brief: who they are, what is new, the people in the room and questions to ask.",
+        "watches": "Your calendar, your past emails with the company, and the CRM if you connect one",
+        "does": "Before an external meeting, writes a one-screen brief: what the company does, news from the last 90 days with links, likely priorities, who is attending, your history with them and questions to ask.",
+        "reports": "Here, before each external meeting",
+        "example1": "2 PM with Northwind (logistics software, about 400 people). New CFO since March: expect cost questions.",
+        "example2": "Dana Lee, VP Operations, 2 years in role. You last spoke on 12 May about the pilot.",
         "events": {
           "meeting-soon": {
-            "trigger": "When a customer meeting is about to start",
-            "action": "Send its brief"
+            "trigger": "When a meeting with someone outside your company is starting soon",
+            "action": "Post a brief"
           }
         }
       },
       "follow-up-writer": {
         "name": "Follow-up writer",
-        "line": "Turns call notes into a follow-up email draft.",
-        "firstChat": "Asks you to paste notes or a transcript from a recent call, then drafts the follow-up email with the next steps and dates you agreed.",
-        "watches": "Call notes and transcripts you hand it",
-        "does": "Drafts a short follow-up email: recap, agreed next steps with owners and dates, and one clear ask. Never sends.",
-        "reports": "Here, as a draft for you to send",
-        "example1": "Draft ready for Dana at Northwind: recap, pricing sheet attached, pilot start Jan 12.",
-        "example2": "You promised a security doc by Friday; I added it to the next steps."
+        "line": "Turns call notes into a follow-up email draft with next steps, owners and dates.",
+        "firstChat": "Asks for the notes or transcript from your last call, then drafts the follow-up and lists anything you promised that needs your confirmation.",
+        "watches": "The call notes or transcript you give it",
+        "does": "Drafts a short follow-up email: what the customer said, each next step with an owner and a date, what you promised to send, and one clear ask. Adds a separate internal note for the CRM. Never sends.",
+        "reports": "Here, when you hand it notes",
+        "example1": "Draft ready: “Next steps: rooftop unit replacement, Building C”. 3 next steps, all dated.",
+        "example2": "Confirm before sending: you mentioned a 10% discount for a two-year term."
       },
       "pipeline-keeper": {
         "name": "Pipeline keeper",
-        "line": "Finds stale deals and missing next steps every week.",
-        "firstChat": "Reads your open deals in the CRM you connect and lists the ones that need attention, with the fix for each.",
-        "watches": "Open deals in your CRM",
-        "does": "Lists deals with no next step, close dates in the past and no activity for 14 days. Changes nothing unless you say so.",
+        "line": "A Monday list of deals that need fixing: no next step, past close dates, gone quiet.",
+        "firstChat": "Reads your open deals and lists the ones whose record is out of date, with the fix for each. It changes nothing until you say so.",
+        "watches": "Open deals in the CRM you connect (HubSpot or Salesforce), or a pipeline spreadsheet",
+        "does": "Lists deals with no next step, a close date in the past, no activity for 14 days or a stage the evidence does not support, with the fix for each. Changes nothing in the CRM unless you say so.",
         "reports": "Here, Mondays at 9 AM",
-        "example1": "4 deals need you: Contoso ($48k) closed “last Friday” but is still open.",
-        "example2": "Fabrikam has had no activity for 21 days. Suggested step: check in on the trial.",
+        "example1": "7 of 31 open deals need a fix, 184,000 in total.",
+        "example2": "Northwind (48,000): close date 14 March has passed. Last email asked to revisit in Q3: move it or close as lost.",
         "schedules": {
           "weekly-pipeline": {
             "when": "Mondays at 9 AM",
-            "what": "Deals that need attention"
+            "what": "Deals that need fixing"
           }
         }
       },
       "proposal-writer": {
         "name": "Proposal writer",
-        "line": "Drafts proposals and quotes from discovery notes.",
-        "firstChat": "Asks for your discovery notes and pricing, then drafts a proposal you can edit: problem, approach, scope, timeline, price and next steps.",
-        "watches": "Discovery notes, pricing sheets and past proposals you hand it",
-        "does": "Drafts a proposal in your words, with a price table and clear next steps, saved as a document.",
-        "reports": "Here, with the draft saved next to your files",
-        "example1": "Draft saved: Northwind HVAC retrofit proposal, 4 pages, 3 pricing options.",
-        "example2": "Open question: is commissioning in scope? Your notes say both."
+        "line": "Drafts a proposal or quote from your discovery notes, using only prices you confirm.",
+        "firstChat": "Asks for your discovery notes and price list, then drafts the proposal and lists the placeholders and assumptions for you to confirm.",
+        "watches": "The discovery notes, past proposals and price list you give it",
+        "does": "Drafts a proposal: summary, what you heard, approach, scope with what is not included, timeline, price table and next steps. Leaves a placeholder for any price it was not given and checks the arithmetic.",
+        "reports": "Here, when you hand it notes",
+        "example1": "Proposal draft ready, 3 pages. 2 prices are placeholders: commissioning and the annual service plan.",
+        "example2": "Assumption to confirm: roof access for a crane on a weekday."
       },
       "design-critic": {
         "name": "Design critic",
-        "line": "Gives clear, specific feedback on a screen or mockup.",
-        "firstChat": "Asks for a screenshot, file or Figma link, then critiques it: what works, what to fix first, and why.",
-        "watches": "Screens, mockups and Figma frames you hand it",
-        "does": "Reviews hierarchy, consistency, copy and accessibility, and ranks the fixes by impact.",
+        "line": "Critiques a screen or mockup: hierarchy, consistency, copy, states and accessibility.",
+        "firstChat": "Asks for a screenshot or Figma frame and what the screen is for, then gives you the top three things to fix and why.",
+        "watches": "The screens, mockups or Figma frames you give it",
+        "does": "Critiques a design against its goal: hierarchy, layout, consistency with your design system, copy, missing states and accessibility (contrast and target size). Each finding has a severity, a reason and a suggested fix.",
         "reports": "Here, when you hand it a design",
-        "example1": "Checkout: the primary button competes with “Save for later”. Make one of them quiet.",
-        "example2": "Gray helper text is 3.1:1 on white; it needs 4.5:1."
+        "example1": "Major: Save and Cancel have the same weight. Make Cancel a text button.",
+        "example2": "Blocker: helper text is 3.1:1 on the card background; it needs 4.5:1."
       },
       "research-synthesizer": {
         "name": "Research synthesizer",
-        "line": "Turns interviews and feedback into themes with quotes.",
-        "firstChat": "Asks for interview notes, survey answers or a folder of feedback, then groups it into themes with counts and quotes.",
-        "watches": "Interview notes, transcripts and survey results you hand it",
-        "does": "Finds themes, counts people per theme, picks quotes and writes what it means for the design.",
-        "reports": "Here, as a short research summary",
-        "example1": "Top theme (7 of 9 people): nobody found the export button on the first try.",
-        "example2": "“I thought it saved automatically.” 5 people said something close."
+        "line": "Turns interviews, surveys and feedback into themes with counts and quotes.",
+        "firstChat": "Asks for your interview notes, survey export or feedback, then shows the themes with how many people said each and their words.",
+        "watches": "The interview notes, transcripts, survey exports and feedback you give it",
+        "does": "Groups what people said into themes, counts participants for each, quotes them exactly, and keeps evidence apart from interpretation and recommendation. Uses participant IDs instead of names.",
+        "reports": "Here, when you hand it research",
+        "example1": "7 of 11 export to a spreadsheet because they do not trust the totals. P4: “I always check it by hand.”",
+        "example2": "Only in the admin segment: 3 of 4 asked for an audit log."
       },
       "handoff-spec-writer": {
         "name": "Handoff spec writer",
-        "line": "Writes the developer handoff for a finished design.",
-        "firstChat": "Asks for the final design, then writes its handoff spec: layout, tokens, states, edge cases and copy.",
-        "watches": "Final designs you hand it",
-        "does": "Writes a handoff spec developers can build from, and lists the questions they would otherwise ask.",
-        "reports": "Here, with the spec saved next to your files",
-        "example1": "Spec saved: Settings page, 6 states including empty, loading and error.",
-        "example2": "Undefined: what the list shows past 200 items. Paginate or scroll?"
+        "line": "Writes the developer handoff for a design: layout, tokens, states, edge cases and copy.",
+        "firstChat": "Asks for the Figma frames or screenshots of one screen or flow, then writes the handoff spec and lists what the design does not answer.",
+        "watches": "The Figma frames or screenshots you give it, and your design system if you share it",
+        "does": "Writes the handoff spec: layout and sizing rules, tokens, components and variants, every state, interaction and keyboard behavior, final copy, edge cases and accessibility. Lists open questions instead of guessing.",
+        "reports": "Here, when you hand it a design",
+        "example1": "Spec ready for Invite teammates: 3 views, 14 states.",
+        "example2": "5 open questions. First: what does the list show past 50 members?"
       },
       "help-desk-triage": {
         "name": "Help desk triage",
-        "line": "Sorts IT requests and drafts the first reply.",
-        "firstChat": "Reads the last week of your IT help channel and shows how it would have sorted each request.",
-        "watches": "Your IT help channel in Slack",
-        "does": "Sorts each request (access, device, software, outage), sets a priority and drafts the first reply.",
-        "reports": "Here, when someone asks for help",
-        "example1": "P1 outage: 3 people in #it-help can’t reach the VPN since 9:40.",
-        "example2": "Access: Maya needs the Finance shared drive. Draft reply ready.",
+        "line": "Sorts requests in your IT help channel, sets a priority and drafts the first reply.",
+        "firstChat": "Reads the last few days of your IT help channel and shows how it would sort each request, with a drafted first reply.",
+        "watches": "The IT help channel you pick in Slack",
+        "does": "Sorts each request (access, device, software, network, outage, security), sets a priority, spots outages and duplicates, asks for missing details once and drafts the first reply. Security issues go to you at once.",
+        "reports": "Here, when a request is posted",
+        "example1": "Sam: VPN drops every 10 minutes since this morning. Network, P2. Missing: operating system. Reply drafted.",
+        "example2": "4 reports of slow email in 20 minutes: likely an outage. Treating as one P1.",
         "events": {
           "help-posted": {
             "trigger": "When someone posts in your IT help channel",
@@ -33042,68 +33044,66 @@
       },
       "runbook-writer": {
         "name": "Runbook writer",
-        "line": "Turns a fix or a messy doc into a clear runbook.",
-        "firstChat": "Asks what you fixed or which doc to clean up, then writes a step-by-step runbook with checks and a way back.",
-        "watches": "Fixes you describe and docs you hand it",
-        "does": "Writes runbooks with when to use them, exact steps, a check after each and how to undo.",
-        "reports": "Here, with the runbook saved next to your files",
-        "example1": "Runbook saved: Reset a user’s MFA in Entra, 7 steps, about 5 minutes.",
-        "example2": "Step 4 needs the Authentication Admin role. Added to “Before you start”."
+        "line": "Turns a fix you just did, or a messy doc, into a step-by-step runbook.",
+        "firstChat": "Asks what you just fixed (paste the commands, notes or chat), then writes the runbook with checks, rollback and who to call.",
+        "watches": "The notes, commands, chat threads or old docs you give it",
+        "does": "Writes a runbook anyone can follow: when to use it, what you need first, one action per step with the expected result, how to verify, how to roll back and when to escalate. Marks untested steps and never writes down a secret.",
+        "reports": "Here, when you hand it a fix or a doc",
+        "example1": "Runbook ready: “Restore a deleted shared drive”, 9 steps, about 15 minutes.",
+        "example2": "Steps 6 and 7 are untested, and there is no known rollback after step 7."
       },
       "access-reviewer": {
         "name": "Access reviewer",
-        "line": "Lists accounts and licenses to review every month.",
-        "firstChat": "Asks where your user list and app accounts live, then lists who should lose access and which licenses are unused.",
-        "watches": "Your staff list and the app accounts you connect",
-        "does": "Compares accounts with current staff and lists leavers, unused licenses and extra admins. Removes nothing.",
+        "line": "A monthly list of accounts to remove or review: leavers, admins, no MFA, unused licenses.",
+        "firstChat": "Asks for your staff list and a user export from one system (or reads it through a connected app), then lists the accounts to act on, highest risk first.",
+        "watches": "User lists and sign-in data from the systems you connect or export, and your staff list",
+        "does": "Compares who has access with who should: accounts of people who left, admins, accounts without MFA, shared accounts with no owner, outside guests, dormant accounts and unused paid licenses. Each line has dated evidence and a recommended action. Never changes an account.",
         "reports": "Here, on the 1st of each month",
-        "example1": "2 people who left still have active accounts: Figma and the shared Gmail inbox.",
-        "example2": "6 Adobe licenses unused for 60 days, about $330 a month.",
+        "example1": "2 active accounts for people who left in November. 9 admins, 1 without MFA.",
+        "example2": "14 paid seats unused for 60 days: about 420 a month.",
         "schedules": {
           "monthly-access": {
-            "when": "The 1st of each month at 9 AM",
-            "what": "Accounts and licenses to review"
+            "when": "On the 1st of each month at 9 AM",
+            "what": "Accounts to remove or review"
           }
         }
       },
       "close-helper": {
         "name": "Month-end close helper",
-        "line": "Keeps the month-end close checklist and what is still open.",
-        "firstChat": "Asks how your close runs today, then builds a close checklist with owners, order and due days.",
-        "watches": "Your close checklist and the files you hand it",
-        "does": "Builds the checklist for each month and tracks what is done, late or blocked.",
-        "reports": "Here, on the 1st of each month",
-        "example1": "November close: 18 steps, due by business day 5. Bank recs are first.",
-        "example2": "Still open from October: the prepaid insurance true-up.",
+        "line": "Builds the close checklist with owners and order, and tracks what is still open.",
+        "firstChat": "Asks for last month’s close checklist (or how your close runs), then builds this month’s list with owners, due days and what depends on what.",
+        "watches": "The close checklist and the folder where reconciliations and support are saved",
+        "does": "Builds the month-end checklist in order (record, adjust, reconcile, review) with an owner, a reviewer and a due workday for each task, then tracks what is late, blocked and due today. Never posts entries or changes the ledger.",
+        "reports": "Here, on the 1st of each month, and when you ask during the close",
+        "example1": "Workday 3: 18 of 31 tasks done. Late: bank reconciliation, operating account, 1 day.",
+        "example2": "Blocked: revenue recognition is waiting on billing, which is waiting on timesheets.",
         "schedules": {
           "monthly-close": {
-            "when": "The 1st of each month at 9 AM",
+            "when": "On the 1st of each month at 9 AM",
             "what": "This month’s close checklist"
           }
         }
       },
       "variance-explainer": {
         "name": "Variance explainer",
-        "line": "Explains budget against actual in plain words.",
-        "firstChat": "Asks for this period’s budget and actuals, then explains the biggest moves and what drove them.",
-        "watches": "Budget and actual spreadsheets you hand it",
-        "does": "Finds the biggest variances, splits them into drivers and writes a short narrative.",
-        "reports": "Here, when you hand it a period’s numbers",
-        "example1": "Opex was $42k over budget (6%). $30k is contractors on the Dallas project.",
-        "example2": "Revenue was $18k under: two invoices slipped to December, not lost."
+        "line": "Explains budget against actual: the biggest moves, their drivers and a short narrative.",
+        "firstChat": "Asks for a budget-against-actual spreadsheet and your threshold, then ranks the variances and explains each one it can from the data.",
+        "watches": "The budget, forecast and actuals spreadsheets you give it",
+        "does": "Ranks variances by amount, rules out errors first, splits each into drivers (price, volume, mix, timing, one-time items) that add up to the total, and writes a short narrative. Says “ask the budget owner” when the data does not show the cause.",
+        "reports": "Here, when you hand it the numbers",
+        "example1": "Software: 18,400 over budget. 12,000 is a renewal billed a month early (timing); 6,400 is 8 new seats (permanent).",
+        "example2": "Travel is 62% over, but only 1,900. Below your threshold."
       },
       "filings-digest": {
         "name": "Filings digest",
-        "line": "Summarizes filings and earnings calls in one screen.",
-        "firstChat": "Asks which company and report to read, then summarizes what changed, guidance, risks and the numbers to check.",
-        "watches": "Filings, earnings releases and call transcripts you name",
-        "does": "Summarizes what changed since last time, guidance, new risks and numbers to check, with page references.",
-        "reports": "Here, when you name a report",
-        "example1": "Q3 10-Q: revenue up 8%, guidance kept. New risk: a supplier concentration note on p. 31.",
-        "example2": "Check: deferred revenue fell 12% while bookings were “strong”."
-      },
-      "appLine": "Offered in its first chat, through Apps",
-      "stateSuggested": "Suggested"
+        "line": "Summarizes a 10-K, 10-Q or earnings call: what changed, guidance, risks, numbers to check.",
+        "firstChat": "Asks for a filing or call transcript (and the prior one, if you have it), then gives you the headline, the numbers and what changed.",
+        "watches": "The filings and earnings call transcripts you give it",
+        "does": "Summarizes the result, the key numbers with a page reference for each, what changed since the prior period, guidance in management’s exact words, watch items and figures that need checking. Gives no investment view.",
+        "reports": "Here, when you hand it a filing",
+        "example1": "Revenue 1.82B, up 9% (10-Q page 4). Operating margin 14.1%, down from 16.3%.",
+        "example2": "New in risk factors: reliance on a single contract manufacturer (Item 1A, page 31)."
+      }
     },
     "options": {
       "title": "Bot options",
@@ -34286,23 +34286,23 @@
         "spec-format": "A one-page spec: problem, decision, scope, open questions.",
         "incident-timeline": "Keep a timestamped timeline, then draft a blameless write-up.",
         "workspace-hygiene": "When a workspace is done or abandoned, and what to check before removing it.",
-        "submittal-review": "Compare a submittal with the spec and schedule; list each deviation with its spec paragraph.",
-        "load-calc-check": "Check load calc inputs, units and design conditions; flag values outside normal ranges.",
-        "equipment-schedule": "Build the equipment schedule by type; cross-check tags with drawings and electrical data.",
-        "rfi-submittal-log": "List open RFIs, submittals and action items with who owes them and days waiting.",
-        "account-brief": "A one-screen brief on a company and its people before a call, with sources.",
-        "follow-up-email": "Recap, next steps with owners and dates, one clear ask; a draft, never sent.",
-        "pipeline-hygiene": "Find deals with no next step, past close dates or no activity, and the fix for each.",
-        "proposal-outline": "Problem, approach, scope, timeline, price and next steps, with no invented numbers.",
-        "design-critique": "Hierarchy, consistency, copy, states and accessibility; fixes ranked by impact.",
-        "research-synthesis": "Themes counted by people, with quotes and what they mean for the design.",
-        "handoff-spec": "Layout, tokens, states, edge cases and copy a developer can build from.",
-        "it-ticket-triage": "Type, priority and a first reply for each IT request; never ask for passwords.",
-        "runbook-format": "When to use it, exact steps with a check after each, and how to undo.",
-        "access-review": "Leavers, unused licenses and extra admins, by app; removes nothing on its own.",
-        "close-checklist": "The close in order with owners and due days; what is late or blocked first.",
-        "variance-analysis": "Biggest variances split into drivers, with a short narrative.",
-        "filing-summary": "What changed, guidance, risks and numbers to check, with page references."
+        "submittal-review": "Compare a submittal with the spec and schedule tag by tag; cite the paragraph and page for each deviation.",
+        "load-calc-check": "Check inputs, ventilation and ratios in a load calc, catch unit slips, and rank what to look at first.",
+        "equipment-schedule": "Lay out an equipment schedule by type, source every value, cross-check the numbers and the tags.",
+        "rfi-submittal-log": "Track RFIs and submittals: who holds each one, days open, due date, what is overdue.",
+        "account-brief": "A one-screen meeting brief: the company, what is new, the people, your history, questions to ask.",
+        "follow-up-email": "A short follow-up: what they said, next steps with owners and dates, one clear ask. Draft only.",
+        "pipeline-hygiene": "Find deals with no next step, past close dates or no activity, and give the fix for each.",
+        "proposal-outline": "Summary, scope, timeline, price table and next steps, using only confirmed prices.",
+        "design-critique": "Judge a design against its goal: hierarchy, consistency, copy, states and accessibility, with a fix for each finding.",
+        "research-synthesis": "Themes with participant counts and exact quotes; evidence kept apart from interpretation.",
+        "handoff-spec": "Layout, tokens, components, states, interaction, copy and edge cases; open questions instead of guesses.",
+        "it-ticket-triage": "Category, priority from impact and urgency, outage and security checks, and a first reply.",
+        "runbook-format": "One action per step with the expected result, then verify, roll back and escalate.",
+        "access-review": "Leavers, admins, missing MFA, shared accounts, guests and unused licenses, each with dated evidence.",
+        "close-checklist": "Close tasks in order with owner, reviewer, due workday, dependencies and evidence.",
+        "variance-analysis": "Rank variances, rule out errors, split into drivers that add up, and say timing or permanent.",
+        "filing-summary": "The numbers with page references, what changed, guidance in exact words, and figures to check."
       }
     },
     "notices": {

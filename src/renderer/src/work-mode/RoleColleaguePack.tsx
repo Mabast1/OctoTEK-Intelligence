@@ -105,7 +105,7 @@ export function RoleColleaguePackRow(): React.JSX.Element | null {
             >
               <BotTemplateMascot template={template} className="size-9 shrink-0 rounded-lg" />
               <span className="flex min-w-0 flex-col gap-0.5">
-                <span className="truncate text-sm font-medium text-foreground">
+                <span className="text-sm font-medium leading-snug text-foreground">
                   {botTemplateWord(template, 'name', t)}
                 </span>
                 <span className="line-clamp-2 text-xs leading-snug text-muted-foreground">

@@ -34,30 +34,39 @@ export const BOT_TEMPLATE_SKILL_LINES: Record<BotTemplateSkill, string> = {
   'workspace-hygiene':
     'When a workspace is done or abandoned, and what to check before removing it.',
   'submittal-review':
-    'Compare a submittal with the spec and schedule; list each deviation with its spec paragraph.',
+    'Compare a submittal with the spec and schedule tag by tag; cite the paragraph and page for each deviation.',
   'load-calc-check':
-    'Check load calc inputs, units and design conditions; flag values outside normal ranges.',
+    'Check inputs, ventilation and ratios in a load calc, catch unit slips, and rank what to look at first.',
   'equipment-schedule':
-    'Build the equipment schedule by type; cross-check tags with drawings and electrical data.',
+    'Lay out an equipment schedule by type, source every value, cross-check the numbers and the tags.',
   'rfi-submittal-log':
-    'List open RFIs, submittals and action items with who owes them and days waiting.',
-  'account-brief': 'A one-screen brief on a company and its people before a call, with sources.',
-  'follow-up-email': 'Recap, next steps with owners and dates, one clear ask; a draft, never sent.',
+    'Track RFIs and submittals: who holds each one, days open, due date, what is overdue.',
+  'account-brief':
+    'A one-screen meeting brief: the company, what is new, the people, your history, questions to ask.',
+  'follow-up-email':
+    'A short follow-up: what they said, next steps with owners and dates, one clear ask. Draft only.',
   'pipeline-hygiene':
-    'Find deals with no next step, past close dates or no activity, and the fix for each.',
+    'Find deals with no next step, past close dates or no activity, and give the fix for each.',
   'proposal-outline':
-    'Problem, approach, scope, timeline, price and next steps, with no invented numbers.',
+    'Summary, scope, timeline, price table and next steps, using only confirmed prices.',
   'design-critique':
-    'Hierarchy, consistency, copy, states and accessibility; fixes ranked by impact.',
-  'research-synthesis': 'Themes counted by people, with quotes and what they mean for the design.',
-  'handoff-spec': 'Layout, tokens, states, edge cases and copy a developer can build from.',
+    'Judge a design against its goal: hierarchy, consistency, copy, states and accessibility, with a fix for each finding.',
+  'research-synthesis':
+    'Themes with participant counts and exact quotes; evidence kept apart from interpretation.',
+  'handoff-spec':
+    'Layout, tokens, components, states, interaction, copy and edge cases; open questions instead of guesses.',
   'it-ticket-triage':
-    'Type, priority and a first reply for each IT request; never ask for passwords.',
-  'runbook-format': 'When to use it, exact steps with a check after each, and how to undo.',
-  'access-review': 'Leavers, unused licenses and extra admins, by app; removes nothing on its own.',
-  'close-checklist': 'The close in order with owners and due days; what is late or blocked first.',
-  'variance-analysis': 'Biggest variances split into drivers, with a short narrative.',
-  'filing-summary': 'What changed, guidance, risks and numbers to check, with page references.'
+    'Category, priority from impact and urgency, outage and security checks, and a first reply.',
+  'runbook-format':
+    'One action per step with the expected result, then verify, roll back and escalate.',
+  'access-review':
+    'Leavers, admins, missing MFA, shared accounts, guests and unused licenses, each with dated evidence.',
+  'close-checklist':
+    'Close tasks in order with owner, reviewer, due workday, dependencies and evidence.',
+  'variance-analysis':
+    'Rank variances, rule out errors, split into drivers that add up, and say timing or permanent.',
+  'filing-summary':
+    'The numbers with page references, what changed, guidance in exact words, and figures to check.'
 }
 
 /** A template event's name split into its trigger and what it does ("…: review it and post here"). */

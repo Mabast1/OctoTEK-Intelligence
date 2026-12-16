@@ -107,6 +107,8 @@ export type BotTemplate = {
   schedules: readonly BotTemplateSchedule[]
   events: readonly BotTemplateEvent[]
   skills: readonly BotTemplateSkill[]
+  /** Its character: SOUL.md sections ("## Who I am"…) placed between How I work and Never. */
+  soul?: string
   /** Apps it works best with, by Composio slug (`one_drive`, `notion`), offered in its first chat. */
   apps?: readonly string[]
   /** What Orca can't do for it yet, in plain words; the bot explains the manual step. */
@@ -135,6 +137,7 @@ function brandedTemplate(template: BotTemplate): BotTemplate {
     does: brandAgentText(template.does),
     reports: brandAgentText(template.reports),
     ...(template.needsSetup ? { needsSetup: brandAgentText(template.needsSetup) } : {}),
+    ...(template.soul ? { soul: brandAgentText(template.soul) } : {}),
     example: [brandAgentText(template.example[0]), brandAgentText(template.example[1])],
     schedules: template.schedules.map((schedule) => ({
       ...schedule,
