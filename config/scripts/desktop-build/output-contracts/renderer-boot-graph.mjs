@@ -58,7 +58,8 @@ export function prunedAwayEnglishSignature(root = process.cwd()) {
   const runtimeRequired = read('src/renderer/src/i18n/en-runtime-required.json')
   let longest = ''
   for (const [key, value] of full) {
-    if (!runtimeRequired.has(key) && value.length > longest.length) {
+    // OctoTEK: auto.* keys are extracted from code whose literal default ships with that code, so they can't mark the catalog.
+    if (!key.startsWith('auto.') && !runtimeRequired.has(key) && value.length > longest.length) {
       longest = value
     }
   }
