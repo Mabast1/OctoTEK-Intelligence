@@ -1,11 +1,8 @@
 import { readFile, stat } from 'node:fs/promises'
 import { buildImageDataUri } from '../../shared/file-preview/image-data-uri'
-import {
-  MAX_REPO_ICON_UPLOAD_BYTES,
-  type RepoIcon
-} from '../../shared/repository/appearance/repo-icon'
+import type { RepoIcon } from '../../shared/repository/appearance/repo-icon'
 import type { ExecutionHostFilesystemRoute } from '../providers/execution-host-provider-dispatch'
-import { detectImageFileSignature } from '../../shared/file-content/image-file-signature'
+import { normalizeRepoIconImage } from './repo-icon-image-normalize'
 import { extractIconHref } from './repo-icon-source-href'
 import { iconHrefCandidates } from './repo-icon-href-candidates'
 import { joinWorktreeRelativePath } from '../runtime/files/paths/runtime-relative-paths'
@@ -27,10 +24,36 @@ const REPO_ICON_FILE_STEMS = [
   // Tauri bundle icon.
   'src-tauri/icons/icon',
   'app-icon',
-  'icon'
+  'icon',
+  // Web app manifests and touch icons are usually larger than favicon.ico.
+  'public/apple-touch-icon',
+  'apple-touch-icon',
+  'app/apple-icon',
+  'src/app/apple-icon',
+  'src/app/favicon',
+  'public/logo192',
+  'public/logo512',
+  'public/android-chrome-192x192',
+  'public/android-chrome-512x512',
+  'public/icon-192',
+  'public/icon-512',
+  'public/images/logo',
+  'public/img/logo',
+  'src/assets/logo',
+  'assets/logo',
+  // electron-builder and similar desktop app icons.
+  'build/icon',
+  'resources/icon',
+  // Common single-app monorepo and front-end folder layouts.
+  'apps/web/public/favicon',
+  'apps/web/app/favicon',
+  'apps/web/src/app/favicon',
+  'web/public/favicon',
+  'frontend/public/favicon',
+  'client/public/favicon'
 ] as const
 
-const REPO_ICON_FILE_EXTENSIONS = ['.png', '.webp'] as const
+const REPO_ICON_FILE_EXTENSIONS = ['.png', '.webp', '.ico'] as const
 const REPO_ICON_FILE_PROBE_CONCURRENCY = 6
 
 export const REPO_ICON_FILE_CANDIDATES = REPO_ICON_FILE_STEMS.flatMap((stem) =>
@@ -49,25 +72,18 @@ const REPO_ICON_SOURCE_FILE_CANDIDATES = [
 
 // Avoid reading large entrypoints just to find a favicon href.
 const MAX_REPO_ICON_SOURCE_BYTES = 256 * 1024
+// Larger logos are shrunk to a small PNG before they are stored.
+const MAX_REPO_ICON_FILE_BYTES = 2 * 1024 * 1024
 
-type DetectedImageFormat = {
-  mimeType: 'image/png' | 'image/webp'
-}
-
-function detectImageFormat(buffer: Buffer): DetectedImageFormat | null {
-  const signature = detectImageFileSignature(buffer)
-  if (signature?.mimeType === 'image/png' || signature?.mimeType === 'image/webp') {
-    return { mimeType: signature.mimeType }
-  }
-  return null
-}
-
-function repoIconFromImageBuffer(buffer: Buffer, relativePath: string): RepoIcon | null {
-  const format = detectImageFormat(buffer)
-  if (!format) {
+async function repoIconFromImageBuffer(
+  buffer: Buffer,
+  relativePath: string
+): Promise<RepoIcon | null> {
+  const image = await normalizeRepoIconImage(buffer)
+  if (!image) {
     return null
   }
-  const src = buildImageDataUri(format.mimeType, buffer.toString('base64'))
+  const src = buildImageDataUri(image.mimeType, image.bytes.toString('base64'))
   if (!src) {
     return null
   }
@@ -85,11 +101,11 @@ async function readLocalImageIcon(
 ): Promise<RepoIcon | null> {
   const filePath = joinWorktreeRelativePath(repoPath, relativePath)
   const info = await stat(filePath)
-  if (!info.isFile() || info.size > MAX_REPO_ICON_UPLOAD_BYTES) {
+  if (!info.isFile() || info.size > MAX_REPO_ICON_FILE_BYTES) {
     return null
   }
   const buffer = await readFile(filePath)
-  return repoIconFromImageBuffer(buffer, relativePath)
+  return await repoIconFromImageBuffer(buffer, relativePath)
 }
 
 async function detectConventionalImageIcon(
