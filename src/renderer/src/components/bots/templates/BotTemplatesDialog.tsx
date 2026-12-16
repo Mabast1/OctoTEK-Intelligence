@@ -4,8 +4,13 @@
 // before its Create.
 import { useEffect, useRef, useState } from 'react'
 import {
+  Building2,
   ChevronLeft,
   CodeXml,
+  Handshake,
+  Landmark,
+  Palette,
+  Server,
   FileText,
   LayoutGrid,
   Link2,
@@ -35,7 +40,12 @@ import {
   type BotTemplate,
   type BotTemplateCategory
 } from '../../../../../shared/bots/bot-templates'
-import { botTemplateGroups, botTemplateMatches } from '../../../../../shared/bots/bot-template-view'
+import {
+  botTemplateCategoryOrder,
+  botTemplateGroups,
+  botTemplateMatches
+} from '../../../../../shared/bots/bot-template-view'
+import { workRolePackCategory } from '../../../../../shared/work-mode/work-role-packs'
 import { botTemplateBotName, botTemplateText } from '../../../../../shared/bots/bot-template-text'
 import { BotTemplateDetail } from './BotTemplateDetail'
 import { BotTemplateRow } from './BotTemplateRow'
@@ -53,7 +63,12 @@ const CATEGORY_ICONS = {
   support: MessagesSquare,
   planning: FileText,
   ops: Wrench,
-  personal: UserRoundCheck
+  personal: UserRoundCheck,
+  engineering: Building2,
+  sales: Handshake,
+  design: Palette,
+  it: Server,
+  finance: Landmark
 }
 
 /** Mounted only while `activeModal` is 'bot-templates', so search, scroll and the in-place detail start fresh. */
@@ -76,6 +91,11 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const lastSelected = useAppStoreKey('botTemplateSelected')
   const remember = appStoreActions.selectBotTemplate
   const botNames = useBots().map((bot) => bot.name)
+  // The person's own role pack leads the list and the chips.
+  const roleCategory = useAppStoreKey('settings', (settings) =>
+    workRolePackCategory(settings?.workRole)
+  )
+  const categoryOrder = botTemplateCategoryOrder(roleCategory)
   const [picked, setPicked] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const [category, setCategory] = useState<BotTemplateCategory | null>(null)
@@ -91,7 +111,8 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const groups = botTemplateGroups(
     (template) =>
       (!category || template.category === category) &&
-      botTemplateMatches(template, query, label, (english) => botTemplateText(english, t))
+      botTemplateMatches(template, query, label, (english) => botTemplateText(english, t)),
+    roleCategory
   )
   const shown = groups.flatMap((group) => group.templates)
   const selectedId = picked ?? asked ?? lastSelected
@@ -254,7 +275,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                       <LayoutGrid className="size-3" aria-hidden />
                       {t('bots.templates.allCategories', 'All')}
                     </ToggleGroupItem>
-                    {BOT_TEMPLATE_CATEGORIES.map((option) => {
+                    {categoryOrder.map((option) => {
                       const Icon = CATEGORY_ICONS[option]
                       return (
                         <ToggleGroupItem key={option} value={option}>

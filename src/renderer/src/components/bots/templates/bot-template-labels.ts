@@ -15,5 +15,15 @@ export function botTemplateCategoryLabel(category: BotTemplateCategory, t: Trans
       return t('bots.templates.category.ops', 'Ops')
     case 'personal':
       return t('bots.templates.category.personal', 'Personal assistant')
+    case 'engineering':
+      return t('bots.templates.category.engineering', 'Building & HVAC')
+    case 'sales':
+      return t('bots.templates.category.sales', 'Sales')
+    case 'design':
+      return t('bots.templates.category.design', 'Design')
+    case 'it':
+      return t('bots.templates.category.it', 'IT & operations')
+    case 'finance':
+      return t('bots.templates.category.finance', 'Finance')
   }
 }

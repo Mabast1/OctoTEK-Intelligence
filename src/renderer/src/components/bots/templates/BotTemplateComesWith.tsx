@@ -6,6 +6,8 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip
 import { cn } from '@/lib/class-names'
 import { useTranslate } from '@/i18n/use-translate'
 import { BotAppBrandLogo, hasBotAppBrand } from '../apps/BotAppBrandLogo'
+import { ComposioAppLogo } from '../composio/ComposioAppLogo'
+import { composioAppName } from '../../../../../shared/composio/composio-curated-apps'
 import { BOT_CONNECTOR_NAMES, type BotTemplate } from '../../../../../shared/bots/bot-templates'
 import { botTemplatePartWords } from '../../../../../shared/bots/bot-template-text'
 
@@ -116,6 +118,15 @@ export function BotTemplateComesWith({ template }: { template: BotTemplate }): R
               {t('bots.templates.stateNotConnected', 'Not connected')}
             </span>
           }
+        />
+      ))}
+      {(template.apps ?? []).map((slug) => (
+        <Row
+          key={`app:${slug}`}
+          icon={<ComposioAppLogo slug={slug} size="sm" />}
+          title={composioAppName(slug)}
+          line={t('bots.templates.appLine', 'Offered in its first chat, through Apps')}
+          state={muted(t('bots.templates.stateSuggested', 'Suggested'))}
         />
       ))}
     </ul>
