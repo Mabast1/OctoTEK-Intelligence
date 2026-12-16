@@ -35,6 +35,7 @@ import { isOrcaAccountSelfDeleteAvailable } from '../../../../../shared/orca-pro
 import { getOrcaCloudTeamCapabilities } from '../../../../../shared/orca-profiles/orca-cloud-team-policy'
 import { isUpdateDelaySettingVisible } from '../updates/updates-search'
 import { isZcodeCliSetupVisible } from '../agents/launch/zcode-cli-setup-search'
+import { isLocalNotificationsPaneVisible } from '../notifications/notifications-search'
 import { isFloatingWorkspaceInSettings } from '../../../../../shared/settings/floating-workspace-cohort'
 import { isWorkspaceBoardAvailable } from '../../../../../shared/settings/workspace-board-availability'
 import { selectFloatingWorkspaceShortcutsActive } from '../../../store/slices/keybindings/floating-workspace-shortcuts-selector'
@@ -42,6 +43,8 @@ import type { RuntimeClientTarget } from '../../../../../shared/remote-runtime/h
 import { useTranslate } from '@/i18n/use-translate'
 import type { SettingsNavSection } from '@/components/settings/navigation/settings-navigation-types'
 import { buildSettingsNavigationMetadata } from './build-settings-navigation-metadata'
+import { getWorkModePolicy } from '../../../../../shared/work-mode/work-mode-policy'
+import { withoutGitSettingsSectionsUnless } from '@/work-mode/work-mode-settings-sections'
 
 export { buildSettingsNavigationMetadata }
 
@@ -110,6 +113,11 @@ export function useSettingsNavigationMetadata(
       runtimeEnvironments: fieldValue
     })
   )
+  const showLocalNotifications = isLocalNotificationsPaneVisible({
+    isWebClient,
+    pickedHost,
+    defaultHost: runtimeTarget
+  })
   const showUpdateDelay = useAppStoreFields(['settings', 'orcaProfileAuthStatus'], (state) =>
     isUpdateDelaySettingVisible(
       state.settings,
@@ -133,47 +141,54 @@ export function useSettingsNavigationMetadata(
     )
   })
 
+  const { showGit } = getWorkModePolicy({ workMode: settings?.workMode })
+
   return useMemo(
     () =>
       enabled
-        ? buildSettingsNavigationMetadata(
-            {
-              isMac,
-              isWindows,
-              isLocalWindowsHost,
-              isWindowsTerminalHost,
-              isWebClient,
-              botsEnabled,
-              hostQueuesMessages,
-              typedChatPermissions,
-              managedBrowserCreationEnabled,
-              mobileEmulatorCreationEnabled,
-              showWorkspaceCardLayout,
-              showPluginIconTheme,
-              worktreeCardStyleInSettings,
-              floatingWorkspaceInSettings,
-              floatingWorkspaceShortcutsActive,
-              workspaceBoardAvailable,
-              isDev: import.meta.env.DEV,
-              showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
-              isLinearConnected,
-              accountSelfDeleteAvailable,
-              mcpServersAvailable,
-              defaultWorktreeHostAvailable,
-              promptCacheTimerEnabled,
-              showZcodeCliSetup,
-              showUpdateDelay,
-              showRemoteServerUpdates,
-              repos,
-              bots,
-              projectGroups,
-              projectGrouping: {
-                projects: projectHostSetupProjection.projects,
-                projectHostSetups: projectHostSetupProjection.setups,
-                groupingSettings
-              }
-            },
-            t
+        ? withoutGitSettingsSectionsUnless(
+            showGit,
+            buildSettingsNavigationMetadata(
+              {
+                isMac,
+                isWindows,
+                isLocalWindowsHost,
+                isWindowsTerminalHost,
+                isWebClient,
+                botsEnabled,
+                hostQueuesMessages,
+                typedChatPermissions,
+                managedBrowserCreationEnabled,
+                mobileEmulatorCreationEnabled,
+                showWorkspaceCardLayout,
+                showPluginIconTheme,
+                worktreeCardStyleInSettings,
+                floatingWorkspaceInSettings,
+                floatingWorkspaceShortcutsActive,
+                workspaceBoardAvailable,
+                isDev: import.meta.env.DEV,
+                showAgentDashboardExperiment: optInOnlyExperiments.agentDashboard,
+                showBunAotRuntimeExperiment: optInOnlyExperiments.bunAotRuntime,
+                isLinearConnected,
+                accountSelfDeleteAvailable,
+                mcpServersAvailable,
+                defaultWorktreeHostAvailable,
+                promptCacheTimerEnabled,
+                showZcodeCliSetup,
+                showLocalNotifications,
+                showUpdateDelay,
+                showRemoteServerUpdates,
+                repos,
+                bots,
+                projectGroups,
+                projectGrouping: {
+                  projects: projectHostSetupProjection.projects,
+                  projectHostSetups: projectHostSetupProjection.setups,
+                  groupingSettings
+                }
+              },
+              t
+            )
           )
         : NO_SETTINGS_NAV_SECTIONS,
     // oxlint-disable-next-line react-hooks/exhaustive-deps -- translate() inside buildSettingsNavigationMetadata reads the UI language and catalogs implicitly.
@@ -195,12 +210,14 @@ export function useSettingsNavigationMetadata(
       floatingWorkspaceShortcutsActive,
       workspaceBoardAvailable,
       optInOnlyExperiments.agentDashboard,
+      optInOnlyExperiments.bunAotRuntime,
       isLinearConnected,
       accountSelfDeleteAvailable,
       mcpServersAvailable,
       defaultWorktreeHostAvailable,
       promptCacheTimerEnabled,
       showZcodeCliSetup,
+      showLocalNotifications,
       showUpdateDelay,
       showRemoteServerUpdates,
       repos,
@@ -210,7 +227,8 @@ export function useSettingsNavigationMetadata(
       groupingSettings,
       languageRevision,
       t,
-      enabled
+      enabled,
+      showGit
     ]
   )
 }

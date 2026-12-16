@@ -13,6 +13,8 @@ import {
   buildCmdJSettingsResults
 } from '@/components/cmd-j/palette-results'
 import { getCmdJQuickActions } from '@/components/cmd-j/quick-actions'
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
+import { withoutGitQuickActionsUnless } from '@/work-mode/work-mode-quick-actions'
 import {
   buildPluginNewFileQuickActions,
   buildPluginQuickActions
@@ -56,14 +58,15 @@ export function useWorktreeJumpPaletteProjectTargets({
     () => buildCmdJSettingsResults(settingsSections),
     [settingsSections]
   )
+  const { showGit } = useWorkModePolicy()
   const actionResults = useMemo(
     () =>
       buildCmdJActionResults([
-        ...getCmdJQuickActions(),
+        ...withoutGitQuickActionsUnless(showGit, getCmdJQuickActions()),
         ...buildPluginNewFileQuickActions(pluginNewFiles),
         ...buildPluginQuickActions(pluginCommands, floatingWorkspaceShortcutsActive)
       ]),
-    [floatingWorkspaceShortcutsActive, pluginCommands, pluginNewFiles]
+    [floatingWorkspaceShortcutsActive, pluginCommands, pluginNewFiles, showGit]
   )
   const renderableProjectRepoIds = useMemo(() => {
     const ids = new Set<string>()

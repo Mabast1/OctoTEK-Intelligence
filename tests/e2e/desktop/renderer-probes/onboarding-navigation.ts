@@ -22,3 +22,12 @@ export async function chooseOnboardingAgentSurface(
     page.getByRole('heading', { name: 'Pick your default agent', exact: true })
   ).toBeVisible()
 }
+
+/** Answers the first-run "What kind of work do you do?" that opens the welcome flow. */
+export async function pickWorkRole(page: Page, role = 'developer'): Promise<void> {
+  const picker = page.locator('[data-work-role-picker]')
+  await expect(picker).toBeVisible({ timeout: 30_000 })
+  await picker.locator(`[data-work-role="${role}"]`).click()
+  await picker.getByRole('button', { name: /^Continue\b/ }).click()
+  await expect(picker).toHaveCount(0)
+}

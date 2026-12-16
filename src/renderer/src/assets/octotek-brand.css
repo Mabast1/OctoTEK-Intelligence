@@ -36,8 +36,57 @@
 /* Start screen logo tile and wordmark. */
 [data-octotek-brand-tile] {
   background-color: var(--octotek-charcoal) !important;
-  border-color: color-mix(in srgb, var(--octotek-pink) 45%, transparent) !important;
-  box-shadow: 0 10px 30px -8px color-mix(in srgb, var(--octotek-pink) 40%, transparent) !important;
+  border-color: transparent !important;
+  box-shadow: 0 10px 30px -12px rgb(0 0 0 / 0.45) !important;
+}
+
+/* Pintella P mark (AnimatedPMark): the eyes blink every few seconds and now and then glance
+   left and right, matching the mark on pintella.ai. */
+[data-pintella-pmark] {
+  overflow: visible;
+}
+[data-pintella-pmark] [data-pmark-blink] {
+  transform-box: fill-box;
+  transform-origin: 50% 75%;
+  animation: pintella-pmark-blink 4.8s ease-in-out infinite;
+}
+[data-pintella-pmark] [data-pmark-look] {
+  animation: pintella-pmark-look 9.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+}
+@keyframes pintella-pmark-blink {
+  0%,
+  86%,
+  91%,
+  100% {
+    transform: scaleY(1);
+  }
+  88.5% {
+    transform: scaleY(0.08);
+  }
+}
+@keyframes pintella-pmark-look {
+  0%,
+  30% {
+    transform: translateX(0);
+  }
+  35%,
+  48% {
+    transform: translateX(-24px);
+  }
+  54%,
+  68% {
+    transform: translateX(24px);
+  }
+  74%,
+  100% {
+    transform: translateX(0);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-pintella-pmark] [data-pmark-blink],
+  [data-pintella-pmark] [data-pmark-look] {
+    animation: none;
+  }
 }
 
 [data-octotek-wordmark] {

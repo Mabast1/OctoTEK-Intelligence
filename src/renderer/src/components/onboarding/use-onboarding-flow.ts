@@ -18,18 +18,16 @@ import {
   useOnboardingSettingsGate
 } from './onboarding-settings-hydration'
 import { useOnboardingYoloPermissions } from './use-onboarding-yolo-permissions'
-import { isWindowsUserAgent } from '@/app-shell/platform/user-agent-platform'
 import {
   isSkippedStepIndex,
   remapOpenOnboardingLastCompletedStep,
-  resolveStepIndex,
-  shouldSkipIntegrationsStep,
-  shouldSkipWindowsTerminalStep
+  resolveStepIndex
 } from './onboarding-flow-state'
 import { useOnboardingIntegrationsAutoAdvance } from './use-onboarding-integrations-auto-advance'
 import { useOnboardingFlowActions } from './use-onboarding-flow-actions'
 import { useOnboardingFlowTelemetry } from './use-onboarding-flow-telemetry'
 import { appStoreActions } from '@/store/actions'
+import { useOnboardingStepSkips } from '@/work-mode/use-onboarding-step-skips'
 
 export function useOnboardingFlow(
   onboarding: OnboardingState,
@@ -56,12 +54,8 @@ export function useOnboardingFlow(
   // Why: renderToStaticMarkup uses Zustand's initial snapshot; the sync read keeps tests and the first client render aligned.
   const effectivePreflightStatus = preflightStatus ?? useAppStore.getState().preflightStatus
 
-  const skipIntegrations = shouldSkipIntegrationsStep(effectivePreflightStatus)
-  const skipWindowsTerminal = shouldSkipWindowsTerminalStep(isWindowsUserAgent())
-  const skipOptions = useMemo(
-    () => ({ skipIntegrations, skipWindowsTerminal }),
-    [skipIntegrations, skipWindowsTerminal]
-  )
+  const skipOptions = useOnboardingStepSkips(effectivePreflightStatus)
+  const { skipIntegrations } = skipOptions
   const remappedLastCompletedStep = remapOpenOnboardingLastCompletedStep(onboarding)
   const initialStep = resolveStepIndex(
     stepIndexAfterCompletedStep(remappedLastCompletedStep),

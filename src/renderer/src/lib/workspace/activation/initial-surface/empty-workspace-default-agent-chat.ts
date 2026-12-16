@@ -23,6 +23,7 @@ import { planAgentSessionLaunch } from '@/lib/agent-session/launch/routing/agent
 import { createNonSecureContextUuid } from '../../../../../../shared/identifiers/non-secure-context-uuid'
 import { launchAgentInNewTabWithOutcome } from '@/lib/agent-session/launch/new-tab/launch-agent-in-new-tab'
 import { readAgentLaunchPreferencesForWorktree } from '@/runtime/agent-launch-settings/use-host-agent-launch-preferences'
+import { workModeChatPreferences } from '@/work-mode/simple-mode-default-chat'
 import type { AgentLaunchPreferences } from '@/runtime/agent-launch-settings/host-agent-launch-preferences-resource'
 
 type DefaultChatHost = { target: AgentDetectionTarget; preferences: AgentLaunchPreferences }
@@ -30,10 +31,18 @@ type DefaultChatHost = { target: AgentDetectionTarget; preferences: AgentLaunchP
 /** Share the host between wait/open; undefined means the workspace opens a shell regardless of agent inventory. */
 function defaultChatHost(state: AppState, worktreeId: string): DefaultChatHost | undefined {
   // Why the owner's copy: a paired host keeps its own default agent.
-  const preferences = readAgentLaunchPreferencesForWorktree(state, worktreeId)
+  // Simple mode always opens a chat here, falling back to a built-in chat with no saved agent.
+  const { preferences, forceChat } = workModeChatPreferences(
+    state,
+    readAgentLaunchPreferencesForWorktree(state, worktreeId)
+  )
   const chosen = preferences.defaultTuiAgent
   // Why: only a saved agent asks for a chat here; Auto must not turn catalog order into a launch (#36594).
-  if (!chosen || chosen === 'blank' || !newAgentLaunchesMayOpenChats(state.settings)) {
+  if (
+    !chosen ||
+    chosen === 'blank' ||
+    !(forceChat || newAgentLaunchesMayOpenChats(state.settings))
+  ) {
     return undefined
   }
   // Why: an unresolved owner is an unknown host, not the local machine.

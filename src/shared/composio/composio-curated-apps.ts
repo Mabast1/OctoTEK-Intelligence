@@ -18,6 +18,7 @@ export const COMPOSIO_CURATED_APPS: readonly ComposioCuratedApp[] = [
   { slug: 'stripe', name: 'Stripe', line: 'Payments, customers and invoices' },
   { slug: 'dropbox', name: 'Dropbox', line: 'Files and folders' },
   { slug: 'one_drive', name: 'OneDrive', line: 'Files and folders' },
+  { slug: 'share_point', name: 'SharePoint', line: 'Sites, lists and document libraries' },
   { slug: 'confluence', name: 'Confluence', line: 'Pages, spaces and comments' },
   { slug: 'clickup', name: 'ClickUp', line: 'Tasks, lists and docs' },
   { slug: 'monday', name: 'Monday', line: 'Boards, items and updates' },

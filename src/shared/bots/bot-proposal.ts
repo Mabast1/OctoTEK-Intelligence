@@ -13,6 +13,7 @@ import { tuiAgentDisplayName } from '../agent-launch/catalog/tui-agent-display-n
 import { BotLaunchSchema, type BotLaunch } from './bot-launch'
 import {
   BOT_CONNECTOR_NAMES,
+  BOT_TEMPLATES,
   type BotTemplate,
   botTemplate,
   isLegacyBotTemplateId
@@ -203,6 +204,7 @@ export function proposalSoul(name: string, seed: BotProposalSeed): string {
     `# ${name}`,
     oneLine(seed.purpose),
     ...(how.length ? [`## How I work\n\n${how.join('\n')}`] : []),
+    ...(template?.soul ? [template.soul.trim()] : []),
     `## Never\n\n${READ_ONLY_START}`
   ].join('\n\n')}\n`
 }
@@ -214,7 +216,19 @@ const PROPOSAL_SOUL = new RegExp(
 
 /** SOUL.md still in the shape proposalSoul wrote: no section or line added, moved or dropped since. */
 export function isProposalSoul(soul: string): boolean {
-  return PROPOSAL_SOUL.test(soul.trim())
+  return PROPOSAL_SOUL.test(withoutTemplateCharacter(soul.trim()))
+}
+
+// A role colleague's character sections, exactly as its template wrote them, count as untouched.
+function withoutTemplateCharacter(soul: string): string {
+  const at = soul.indexOf('\n\n## Never')
+  for (const template of BOT_TEMPLATES) {
+    const block = template.soul ? `\n\n${template.soul.trim()}` : null
+    if (at > 0 && block && soul.slice(at - block.length, at) === block) {
+      return soul.slice(0, at - block.length) + soul.slice(at)
+    }
+  }
+  return soul
 }
 
 // ---- The card a bot shows with `orca bot create --offer` ----

@@ -1,4 +1,4 @@
-import React, { useCallback, useRef, useState } from 'react'
+import React, { useCallback, useEffect, useRef, useState } from 'react'
 import { FolderOpen, Globe, Plus, type LucideIcon } from 'lucide-react'
 import { toast } from 'sonner'
 import {
@@ -8,6 +8,7 @@ import {
 } from '@/components/ui/dropdown-menu'
 import { useTranslate, type Translate } from '@/i18n/use-translate'
 import { cn } from '@/lib/class-names'
+import { syncSshConfigTargetsPassively } from '@/runtime/hosts/ssh/ssh-config-passive-sync'
 import type { ExecutionHostId } from '../../../../../../shared/execution-host/execution-host'
 import type { AddRemoteHostMode } from '../../host-admission/ssh/AddRemoteHostDialog'
 import type {
@@ -17,6 +18,8 @@ import type {
 import { useAddRepoHostSelection } from '../host-selection/use-add-repo-host-selection'
 import { AddProjectHostSubmenu } from './AddProjectHostSubmenu'
 import { launchAddProjectMenuAction } from './launch-add-project-menu-action'
+import { useWorkModePolicy } from '@/work-mode/use-work-mode-policy'
+import { addProjectMenuItemsForWorkMode } from '@/work-mode/add-project-menu-work-mode'
 
 const NOOP_SET_STEP = (): void => {}
 
@@ -76,12 +79,18 @@ export function AddProjectMenuOpenContent({
 }): React.JSX.Element {
   const t = useTranslate()
   const [hostSubOpen, setHostSubOpen] = useState(false)
+  const actionItems = addProjectMenuItemsForWorkMode(ACTION_ITEMS, useWorkModePolicy())
   const browseItemRef = useRef<HTMLDivElement>(null)
   const hostSelection = useAddRepoHostSelection({
     isOpen: true,
     setStep: NOOP_SET_STEP,
     defaultHostId
   })
+
+  // Why: sync ~/.ssh/config when the menu opens so the host submenu stays fresh.
+  useEffect(() => {
+    void syncSshConfigTargetsPassively()
+  }, [])
 
   const handleSelectAction = useCallback(
     (action: AddProjectMenuAction) => {
@@ -158,7 +167,7 @@ export function AddProjectMenuOpenContent({
           preserveWorkspaceBoardOpen={preserveWorkspaceBoardOpen}
         />
       </div>
-      {ACTION_ITEMS.map(({ action, Icon, label, showShortcut }) => (
+      {actionItems.map(({ action, Icon, label, showShortcut }) => (
         <DropdownMenuItem
           key={action}
           ref={action === 'browse' ? browseItemRef : undefined}

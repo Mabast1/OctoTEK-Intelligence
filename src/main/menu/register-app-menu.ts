@@ -1,8 +1,10 @@
 import { BrowserWindow, Menu, app } from 'electron'
+import { withoutDeveloperMenuItems } from './work-mode-app-menu'
 import { getEffectiveKeybindingsForAction } from '../../shared/keybindings/effective'
 import type { KeybindingActionId, KeybindingOverrides } from '../../shared/keybindings/types'
 import type { UpdateCheckOptions } from '../../shared/updater/update-status-types'
 import { translateMain } from '../i18n/main-i18n'
+import { pendingUpdaterSetupRegistration } from '../updater/lifecycle/updater-setup-registration'
 import { createAppMenuSelectionItem, resolveNativeEditTarget } from './app-menu-selection-item'
 import { createAppMenuQuitItems, type AppMenuQuitHandlers } from './app-menu-quit-item'
 import { createAppMenuReloadAndDevToolsItems } from './app-menu-reload-devtools-items'
@@ -11,12 +13,15 @@ import { labeledAppMenuRole } from './labeled-app-menu-role'
 import { sendAppMenuPasteRequest } from '../window/editing/app-menu-paste-request'
 import { createAppWindowMenu, type AppWindowMenuState } from './app-menu-window'
 
+const CHECK_FOR_UPDATES_ID = 'check-for-updates'
+
 export type AppearanceMenuState = {
   showTasksButton: boolean
   showAutomationsButton: boolean
   showMobileButton: boolean
   showTitlebarAppName: boolean
   statusBarVisible: boolean
+  simpleMode?: boolean
 }
 
 export type AppearanceMenuKey = keyof AppearanceMenuState
@@ -57,7 +62,6 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     onOpenSetupGuide,
     onOpenFeatureTour,
     onOpenCrashReport,
-    onCheckForUpdates,
     onBeforeReload,
     onZoomIn,
     onZoomOut,
@@ -77,26 +81,22 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     appMenuShortcutHint(label, actionBindings(actionId), process.platform)
 
   // Share modifier-click release-channel routing across platform-specific update menu locations.
-  const checkForUpdatesClick: Electron.MenuItemConstructorOptions['click'] = (
-    _menuItem,
-    _window,
-    event
-  ) => {
-    const modifierClick = !event.triggeredByAccelerator
-    const localBuild = isMac && modifierClick && event.altKey === true
-    const includePerfPrerelease =
-      !localBuild && modifierClick && (isMac ? event.metaKey === true : event.ctrlKey === true)
-    const includePrerelease = !localBuild && modifierClick && event.shiftKey === true
-    onCheckForUpdates({
-      includePrerelease,
-      includePerfPrerelease,
-      ...(localBuild ? { localBuild: true } : {})
-    })
-  }
-
   const checkForUpdatesItem: Electron.MenuItemConstructorOptions = {
+    id: CHECK_FOR_UPDATES_ID,
+    enabled: !pendingUpdaterSetupRegistration(),
     label: translateMain('menu.checkForUpdates', 'Check for Updates...'),
-    click: checkForUpdatesClick
+    click: (_menuItem, _window, event) => {
+      const modifierClick = !event.triggeredByAccelerator
+      const localBuild = isMac && modifierClick && event.altKey === true
+      const includePerfPrerelease =
+        !localBuild && modifierClick && (isMac ? event.metaKey === true : event.ctrlKey === true)
+      const includePrerelease = !localBuild && modifierClick && event.shiftKey === true
+      options.onCheckForUpdates({
+        includePrerelease,
+        includePerfPrerelease,
+        ...(localBuild ? { localBuild: true } : {})
+      })
+    }
   }
 
   const settingsItem: Electron.MenuItemConstructorOptions = {
@@ -214,6 +214,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       },
       { type: 'separator' },
       {
+        id: 'appearance.showTasksButton',
         label: translateMain('menu.showTasksButton', 'Show Tasks Button'),
         type: 'checkbox',
         checked: appearance.showTasksButton,
@@ -264,6 +265,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
       { type: 'separator' },
       {
         // Native accelerators would bypass the renderer's overlay mutual-exclusion handling.
+        id: 'worktree.palette',
         ...shortcutHint(
           translateMain('menu.openWorktreePalette', 'Open Worktree Palette'),
           'worktree.palette'
@@ -309,7 +311,7 @@ function buildAndApplyMenu(options: RegisterAppMenuOptions): void {
     helpMenu
   ]
 
-  Menu.setApplicationMenu(Menu.buildFromTemplate(template))
+  Menu.setApplicationMenu(Menu.buildFromTemplate(withoutDeveloperMenuItems(template, appearance)))
 }
 
 let lastRegisterOptions: RegisterAppMenuOptions | null = null
@@ -317,6 +319,12 @@ let lastRegisterOptions: RegisterAppMenuOptions | null = null
 export function registerAppMenu(options: RegisterAppMenuOptions): void {
   lastRegisterOptions = options
   buildAndApplyMenu(options)
+  void pendingUpdaterSetupRegistration()?.then(() => {
+    const item = Menu.getApplicationMenu()?.getMenuItemById(CHECK_FOR_UPDATES_ID)
+    if (item) {
+      item.enabled = true
+    }
+  })
 }
 
 /** Rebuild from the latest options because Electron does not reactively update checked state. */

@@ -12,6 +12,7 @@ import { BOT_TEMPLATES_OPS, BOT_TEMPLATES_PERSONAL } from './bot-template-catalo
 import { BOT_TEMPLATES_PLANNING } from './bot-template-catalog/planning'
 import { BOT_TEMPLATES_RELEASES } from './bot-template-catalog/releases'
 import { BOT_TEMPLATES_SUPPORT } from './bot-template-catalog/support'
+import { BOT_TEMPLATES_ROLE_PACKS } from './bot-template-catalog/role-packs'
 
 /** Ids from before templates carried packages; an older host knows only these. */
 const LEGACY_BOT_TEMPLATE_IDS = ['support', 'release', 'followup', 'feedback', 'briefing'] as const
@@ -22,7 +23,13 @@ export const BOT_TEMPLATE_CATEGORIES = [
   'support',
   'planning',
   'ops',
-  'personal'
+  'personal',
+  // Pintella role packs: one category per work role, offered first to people in that role.
+  'engineering',
+  'sales',
+  'design',
+  'it',
+  'finance'
 ] as const
 export type BotTemplateCategory = (typeof BOT_TEMPLATE_CATEGORIES)[number]
 
@@ -40,7 +47,25 @@ export const BOT_TEMPLATE_SKILLS = [
   'status-brief',
   'spec-format',
   'incident-timeline',
-  'workspace-hygiene'
+  'workspace-hygiene',
+  // Pintella role packs.
+  'submittal-review',
+  'load-calc-check',
+  'equipment-schedule',
+  'rfi-submittal-log',
+  'account-brief',
+  'follow-up-email',
+  'pipeline-hygiene',
+  'proposal-outline',
+  'design-critique',
+  'research-synthesis',
+  'handoff-spec',
+  'it-ticket-triage',
+  'runbook-format',
+  'access-review',
+  'close-checklist',
+  'variance-analysis',
+  'filing-summary'
 ] as const
 export type BotTemplateSkill = (typeof BOT_TEMPLATE_SKILLS)[number]
 
@@ -82,6 +107,10 @@ export type BotTemplate = {
   schedules: readonly BotTemplateSchedule[]
   events: readonly BotTemplateEvent[]
   skills: readonly BotTemplateSkill[]
+  /** Its character: SOUL.md sections ("## Who I am"…) placed between How I work and Never. */
+  soul?: string
+  /** Apps it works best with, by Composio slug (`one_drive`, `notion`), offered in its first chat. */
+  apps?: readonly string[]
   /** What Orca can't do for it yet, in plain words; the bot explains the manual step. */
   needsSetup?: string
   /** Two lines of what such a bot posts. */
@@ -108,6 +137,7 @@ function brandedTemplate(template: BotTemplate): BotTemplate {
     does: brandAgentText(template.does),
     reports: brandAgentText(template.reports),
     ...(template.needsSetup ? { needsSetup: brandAgentText(template.needsSetup) } : {}),
+    ...(template.soul ? { soul: brandAgentText(template.soul) } : {}),
     example: [brandAgentText(template.example[0]), brandAgentText(template.example[1])],
     schedules: template.schedules.map((schedule) => ({
       ...schedule,
@@ -129,7 +159,8 @@ export const BOT_TEMPLATES: readonly BotTemplate[] = [
   ...BOT_TEMPLATES_SUPPORT,
   ...BOT_TEMPLATES_PLANNING,
   ...BOT_TEMPLATES_OPS,
-  ...BOT_TEMPLATES_PERSONAL
+  ...BOT_TEMPLATES_PERSONAL,
+  ...BOT_TEMPLATES_ROLE_PACKS
 ].map(brandedTemplate)
 
 export function botTemplate(id: string | undefined): BotTemplate | null {

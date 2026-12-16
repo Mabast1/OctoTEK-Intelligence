@@ -21,7 +21,7 @@ export function TerminalHostFullDiskAccessNote(props: {
           {' '}
           {t(
             'auto.components.settings.DeveloperPermissionsPane.terminalHostRecovery',
-            'If a terminal cannot read protected files, save its work and close it in Terminal → Manage Sessions. Restart the daemon if new terminals are also affected; restarting closes its current terminals.'
+            'Save work and close affected terminals in Terminal → Manage Sessions. If new terminals still fail, restart the daemon. This closes its terminals.'
           )}
         </>
       )}

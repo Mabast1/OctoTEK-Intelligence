@@ -1,7 +1,10 @@
 import type { ElectronApplication, Page } from '@stablyai/playwright-test'
 import { test } from '../desktop/electron-fixtures/orca-app'
 import { expect } from '@stablyai/playwright-test'
-import { chooseOnboardingAgentSurface } from '../desktop/renderer-probes/onboarding-navigation'
+import {
+  chooseOnboardingAgentSurface,
+  pickWorkRole
+} from '../desktop/renderer-probes/onboarding-navigation'
 import {
   ensureTerminalVisible,
   waitForActiveWorktree,
@@ -229,6 +232,7 @@ for (const arm of ['control', 'treatment'] as const) {
 
     test('fresh profile opens a live Home terminal @golden', async ({ electronApp, orcaPage }) => {
       await waitForSessionReady(orcaPage)
+      await pickWorkRole(orcaPage)
       const modal = orcaPage.locator('[data-onboarding-modal]')
       const title = modal.getByRole('heading', { name: 'How do you want to work with agents?' })
       await expect(title).toBeVisible({ timeout: 30_000 })
