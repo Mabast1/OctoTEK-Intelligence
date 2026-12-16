@@ -10,8 +10,7 @@ export const BOT_TEMPLATES_SALES: readonly BotTemplate[] = [
       'Looks at your next external meeting and writes the brief: who they are, what is new, the people in the room and questions to ask.',
     mascot: 'G1',
     watches: 'Your calendar, your past emails with the company, and the CRM if you connect one',
-    does:
-      'Before an external meeting, writes a one-screen brief: what the company does, news from the last 90 days with links, likely priorities, who is attending, your history with them and questions to ask.',
+    does: 'Before an external meeting, writes a one-screen brief: what the company does, news from the last 90 days with links, likely priorities, who is attending, your history with them and questions to ask.',
     reports: 'Here, before each external meeting',
     connectors: ['google', 'composio'],
     apps: ['hubspot', 'salesforce'],
@@ -41,8 +40,7 @@ export const BOT_TEMPLATES_SALES: readonly BotTemplate[] = [
       'Asks for the notes or transcript from your last call, then drafts the follow-up and lists anything you promised that needs your confirmation.',
     mascot: 'T1',
     watches: 'The call notes or transcript you give it',
-    does:
-      'Drafts a short follow-up email: what the customer said, each next step with an owner and a date, what you promised to send, and one clear ask. Adds a separate internal note for the CRM. Never sends.',
+    does: 'Drafts a short follow-up email: what the customer said, each next step with an owner and a date, what you promised to send, and one clear ask. Adds a separate internal note for the CRM. Never sends.',
     reports: 'Here, when you hand it notes',
     connectors: ['google'],
     schedules: [],
@@ -62,8 +60,7 @@ export const BOT_TEMPLATES_SALES: readonly BotTemplate[] = [
       'Reads your open deals and lists the ones whose record is out of date, with the fix for each. It changes nothing until you say so.',
     mascot: 'Q1',
     watches: 'Open deals in the CRM you connect (HubSpot or Salesforce), or a pipeline spreadsheet',
-    does:
-      'Lists deals with no next step, a close date in the past, no activity for 14 days or a stage the evidence does not support, with the fix for each. Changes nothing in the CRM unless you say so.',
+    does: 'Lists deals with no next step, a close date in the past, no activity for 14 days or a stage the evidence does not support, with the fix for each. Changes nothing in the CRM unless you say so.',
     reports: 'Here, Mondays at 9 AM',
     connectors: ['composio'],
     apps: ['hubspot', 'salesforce'],
@@ -93,8 +90,7 @@ export const BOT_TEMPLATES_SALES: readonly BotTemplate[] = [
       'Asks for your discovery notes and price list, then drafts the proposal and lists the placeholders and assumptions for you to confirm.',
     mascot: 'D1',
     watches: 'The discovery notes, past proposals and price list you give it',
-    does:
-      'Drafts a proposal: summary, what you heard, approach, scope with what is not included, timeline, price table and next steps. Leaves a placeholder for any price it was not given and checks the arithmetic.',
+    does: 'Drafts a proposal: summary, what you heard, approach, scope with what is not included, timeline, price table and next steps. Leaves a placeholder for any price it was not given and checks the arithmetic.',
     reports: 'Here, when you hand it notes',
     connectors: [],
     schedules: [],

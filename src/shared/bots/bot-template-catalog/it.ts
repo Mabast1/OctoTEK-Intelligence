@@ -10,8 +10,7 @@ export const BOT_TEMPLATES_IT: readonly BotTemplate[] = [
       'Reads the last few days of your IT help channel and shows how it would sort each request, with a drafted first reply.',
     mascot: 'Q1',
     watches: 'The IT help channel you pick in Slack',
-    does:
-      'Sorts each request (access, device, software, network, outage, security), sets a priority, spots outages and duplicates, asks for missing details once and drafts the first reply. Security issues go to you at once.',
+    does: 'Sorts each request (access, device, software, network, outage, security), sets a priority, spots outages and duplicates, asks for missing details once and drafts the first reply. Security issues go to you at once.',
     reports: 'Here, when a request is posted',
     connectors: ['slack', 'composio'],
     apps: ['jira', 'zendesk'],
@@ -41,8 +40,7 @@ export const BOT_TEMPLATES_IT: readonly BotTemplate[] = [
       'Asks what you just fixed (paste the commands, notes or chat), then writes the runbook with checks, rollback and who to call.',
     mascot: 'B1',
     watches: 'The notes, commands, chat threads or old docs you give it',
-    does:
-      'Writes a runbook anyone can follow: when to use it, what you need first, one action per step with the expected result, how to verify, how to roll back and when to escalate. Marks untested steps and never writes down a secret.',
+    does: 'Writes a runbook anyone can follow: when to use it, what you need first, one action per step with the expected result, how to verify, how to roll back and when to escalate. Marks untested steps and never writes down a secret.',
     reports: 'Here, when you hand it a fix or a doc',
     connectors: [],
     schedules: [],
@@ -57,15 +55,13 @@ export const BOT_TEMPLATES_IT: readonly BotTemplate[] = [
     id: 'access-reviewer',
     category: 'it',
     name: 'Access reviewer',
-    line:
-      'A monthly list of accounts to remove or review: leavers, admins, no MFA, unused licenses.',
+    line: 'A monthly list of accounts to remove or review: leavers, admins, no MFA, unused licenses.',
     firstChat:
       'Asks for your staff list and a user export from one system (or reads it through a connected app), then lists the accounts to act on, highest risk first.',
     mascot: 'K2',
     watches:
       'User lists and sign-in data from the systems you connect or export, and your staff list',
-    does:
-      'Compares who has access with who should: accounts of people who left, admins, accounts without MFA, shared accounts with no owner, outside guests, dormant accounts and unused paid licenses. Each line has dated evidence and a recommended action. Never changes an account.',
+    does: 'Compares who has access with who should: accounts of people who left, admins, accounts without MFA, shared accounts with no owner, outside guests, dormant accounts and unused paid licenses. Each line has dated evidence and a recommended action. Never changes an account.',
     reports: 'Here, on the 1st of each month',
     connectors: ['google', 'composio'],
     schedules: [

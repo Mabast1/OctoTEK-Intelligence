@@ -10,8 +10,7 @@ export const BOT_TEMPLATES_DESIGN: readonly BotTemplate[] = [
       'Asks for a screenshot or Figma frame and what the screen is for, then gives you the top three things to fix and why.',
     mascot: 'D1',
     watches: 'The screens, mockups or Figma frames you give it',
-    does:
-      'Critiques a design against its goal: hierarchy, layout, consistency with your design system, copy, missing states and accessibility (contrast and target size). Each finding has a severity, a reason and a suggested fix.',
+    does: 'Critiques a design against its goal: hierarchy, layout, consistency with your design system, copy, missing states and accessibility (contrast and target size). Each finding has a severity, a reason and a suggested fix.',
     reports: 'Here, when you hand it a design',
     connectors: ['composio'],
     apps: ['figma'],
@@ -32,8 +31,7 @@ export const BOT_TEMPLATES_DESIGN: readonly BotTemplate[] = [
       'Asks for your interview notes, survey export or feedback, then shows the themes with how many people said each and their words.',
     mascot: 'N1',
     watches: 'The interview notes, transcripts, survey exports and feedback you give it',
-    does:
-      'Groups what people said into themes, counts participants for each, quotes them exactly, and keeps evidence apart from interpretation and recommendation. Uses participant IDs instead of names.',
+    does: 'Groups what people said into themes, counts participants for each, quotes them exactly, and keeps evidence apart from interpretation and recommendation. Uses participant IDs instead of names.',
     reports: 'Here, when you hand it research',
     connectors: ['composio'],
     apps: ['notion'],
@@ -54,8 +52,7 @@ export const BOT_TEMPLATES_DESIGN: readonly BotTemplate[] = [
       'Asks for the Figma frames or screenshots of one screen or flow, then writes the handoff spec and lists what the design does not answer.',
     mascot: 'J1',
     watches: 'The Figma frames or screenshots you give it, and your design system if you share it',
-    does:
-      'Writes the handoff spec: layout and sizing rules, tokens, components and variants, every state, interaction and keyboard behavior, final copy, edge cases and accessibility. Lists open questions instead of guessing.',
+    does: 'Writes the handoff spec: layout and sizing rules, tokens, components and variants, every state, interaction and keyboard behavior, final copy, edge cases and accessibility. Lists open questions instead of guessing.',
     reports: 'Here, when you hand it a design',
     connectors: ['composio'],
     apps: ['figma'],

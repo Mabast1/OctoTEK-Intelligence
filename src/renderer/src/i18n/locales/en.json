@@ -33441,7 +33441,8 @@
         "sentry": "Issues, events and releases",
         "box": "Files and folders",
         "miro": "Boards, sticky notes and frames",
-        "reddit": "Posts, comments and subreddits"
+        "reddit": "Posts, comments and subreddits",
+        "share_point": "Sites, lists and document libraries"
       },
       "addAppsTitle": "Add apps to {{bot}}",
       "addedCount": "{{count}} added",

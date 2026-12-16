@@ -10,8 +10,7 @@ export const BOT_TEMPLATES_FINANCE: readonly BotTemplate[] = [
       'Asks for last month’s close checklist (or how your close runs), then builds this month’s list with owners, due days and what depends on what.',
     mascot: 'M1',
     watches: 'The close checklist and the folder where reconciliations and support are saved',
-    does:
-      'Builds the month-end checklist in order (record, adjust, reconcile, review) with an owner, a reviewer and a due workday for each task, then tracks what is late, blocked and due today. Never posts entries or changes the ledger.',
+    does: 'Builds the month-end checklist in order (record, adjust, reconcile, review) with an owner, a reviewer and a due workday for each task, then tracks what is late, blocked and due today. Never posts entries or changes the ledger.',
     reports: 'Here, on the 1st of each month, and when you ask during the close',
     connectors: [],
     schedules: [
@@ -40,8 +39,7 @@ export const BOT_TEMPLATES_FINANCE: readonly BotTemplate[] = [
       'Asks for a budget-against-actual spreadsheet and your threshold, then ranks the variances and explains each one it can from the data.',
     mascot: 'E1',
     watches: 'The budget, forecast and actuals spreadsheets you give it',
-    does:
-      'Ranks variances by amount, rules out errors first, splits each into drivers (price, volume, mix, timing, one-time items) that add up to the total, and writes a short narrative. Says “ask the budget owner” when the data does not show the cause.',
+    does: 'Ranks variances by amount, rules out errors first, splits each into drivers (price, volume, mix, timing, one-time items) that add up to the total, and writes a short narrative. Says “ask the budget owner” when the data does not show the cause.',
     reports: 'Here, when you hand it the numbers',
     connectors: [],
     schedules: [],
@@ -56,14 +54,12 @@ export const BOT_TEMPLATES_FINANCE: readonly BotTemplate[] = [
     id: 'filings-digest',
     category: 'finance',
     name: 'Filings digest',
-    line:
-      'Summarizes a 10-K, 10-Q or earnings call: what changed, guidance, risks, numbers to check.',
+    line: 'Summarizes a 10-K, 10-Q or earnings call: what changed, guidance, risks, numbers to check.',
     firstChat:
       'Asks for a filing or call transcript (and the prior one, if you have it), then gives you the headline, the numbers and what changed.',
     mascot: 'T1',
     watches: 'The filings and earnings call transcripts you give it',
-    does:
-      'Summarizes the result, the key numbers with a page reference for each, what changed since the prior period, guidance in management’s exact words, watch items and figures that need checking. Gives no investment view.',
+    does: 'Summarizes the result, the key numbers with a page reference for each, what changed since the prior period, guidance in management’s exact words, watch items and figures that need checking. Gives no investment view.',
     reports: 'Here, when you hand it a filing',
     connectors: [],
     schedules: [],
