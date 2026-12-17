@@ -1,0 +1,89 @@
+// Pintella: IPC for a colleague's Meetings tab. Every argument is checked here; the service trusts it.
+import { app, type IpcMainInvokeEvent } from 'electron'
+import type { InvitePolicy } from '../../../shared/octotek/meetings'
+import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
+import * as meetings from '../../octotek/meetings/desktop-meetings'
+
+const ID = /^[\w.:-]{1,128}$/
+const POLICIES: InvitePolicy[] = ['me', 'my_domain', 'anyone']
+
+const id = (value: unknown): string | null =>
+  typeof value === 'string' && ID.test(value) ? value : null
+const bad = { ok: false as const, error: 'invalid_request' }
+const fields = (value: unknown): Record<string, unknown> =>
+  typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value)) : {}
+
+export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
+  // Open Meetings tabs per window, so a window that closes without saying so stops its share.
+  const watching = new Map<number, number>()
+  const watch = (event: IpcMainInvokeEvent, on: boolean) => {
+    const sender = event.sender
+    const count = watching.get(sender.id) ?? 0
+    if (!on && count === 0) {
+      return
+    }
+    if (count === 0) {
+      sender.once('destroyed', () => {
+        for (let left = watching.get(sender.id) ?? 0; left > 0; left--) {
+          meetings.watchMeetings(false)
+        }
+        watching.delete(sender.id)
+      })
+    }
+    watching.set(sender.id, count + (on ? 1 : -1))
+    meetings.watchMeetings(on)
+  }
+  app.on('browser-window-focus', () => meetings.sweepMeetingNotes())
+
+  ipc.handle('octotekMeetings:status', (_event, botId: unknown) => {
+    const bot = id(botId)
+    return bot ? meetings.colleagueMeetingsStatus(bot) : { available: false, reason: 'unsupported' }
+  })
+  ipc.handle('octotekMeetings:detail', (_event, meetingId: unknown) => {
+    const meeting = id(meetingId)
+    return meeting ? meetings.meetingDetail(meeting) : bad
+  })
+  ipc.handle('octotekMeetings:join', (_event, input: unknown) => {
+    const body = fields(input)
+    const botIds = Array.isArray(body.botIds)
+      ? body.botIds.map(id).filter((entry): entry is string => !!entry)
+      : []
+    const url = typeof body.url === 'string' ? body.url.trim().slice(0, 4000) : ''
+    const title = typeof body.title === 'string' ? body.title.trim().slice(0, 200) : ''
+    if (botIds.length === 0 || !url) {
+      return bad
+    }
+    return meetings.joinMeeting({ botIds, url, ...(title ? { title } : {}) })
+  })
+  ipc.handle('octotekMeetings:leave', (_event, meetingId: unknown, botId: unknown) => {
+    const meeting = id(meetingId)
+    return meeting ? meetings.leaveMeeting(meeting, id(botId) ?? undefined) : bad
+  })
+  ipc.handle('octotekMeetings:approve', (_event, meetingId: unknown) => {
+    const meeting = id(meetingId)
+    return meeting ? meetings.approveMeeting(meeting) : bad
+  })
+  ipc.handle('octotekMeetings:decline', (_event, meetingId: unknown) => {
+    const meeting = id(meetingId)
+    return meeting ? meetings.declineMeeting(meeting) : bad
+  })
+  ipc.handle('octotekMeetings:remove', (_event, meetingId: unknown) => {
+    const meeting = id(meetingId)
+    return meeting ? meetings.removeMeeting(meeting) : bad
+  })
+  ipc.handle('octotekMeetings:saveColleague', (_event, botId: unknown, settings: unknown) => {
+    const bot = id(botId)
+    const input = fields(settings)
+    if (!bot) {
+      return { available: false, reason: 'unsupported' }
+    }
+    const invitePolicy = POLICIES.find((policy) => policy === input.invitePolicy)
+    const joinMessage =
+      typeof input.joinMessage === 'string' ? input.joinMessage.trim().slice(0, 500) : undefined
+    return meetings.saveColleagueMeetingSettings(bot, {
+      ...(invitePolicy ? { invitePolicy } : {}),
+      ...(joinMessage !== undefined ? { joinMessage } : {})
+    })
+  })
+  ipc.handle('octotekMeetings:watch', (event, on: unknown) => watch(event, on === true))
+}

@@ -1,0 +1,165 @@
+// Pintella™ meetings on this computer: tells the meetings service who each colleague is (name, role,
+// picture, SOUL.md), sends them to calls, relays the live transcript to open windows, and files each
+// meeting's notes into the colleague's memory folder once they are written.
+import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
+import type {
+  ColleagueMeetingsStatus,
+  InvitePolicy,
+  MeetingDetail,
+  MeetingsActionResult,
+  MeetingSummary
+} from '../../../shared/octotek/meetings'
+import { MeetingsRequestError } from './meetings-client'
+import {
+  cloudColleagues,
+  failure,
+  listMeetings,
+  localBot,
+  meetings,
+  signedInAccount
+} from './meetings-session'
+import { pushColleague } from './meetings-colleague-profile'
+import { sweepNotesSoon } from './meetings-notes'
+import { setMeetingsWatched } from './meetings-live'
+
+// ---- what the app asks -------------------------------------------------------------------------
+
+export async function colleagueMeetingsStatus(botId: string): Promise<ColleagueMeetingsStatus> {
+  if (!OCTOTEK_LOGIN_ACTIVE) {
+    return { available: false, reason: 'unsupported' }
+  }
+  if (!(await signedInAccount())) {
+    return { available: false, reason: 'signed-out' }
+  }
+  const bot = localBot(botId)
+  if (!bot) {
+    return { available: false, reason: 'unsupported' }
+  }
+  try {
+    const current = (await cloudColleagues()).find((entry) => entry.botId === botId)
+    const colleague = await pushColleague(bot, undefined, current)
+    const list = await listMeetings()
+    sweepNotesSoon(list)
+    return {
+      available: true,
+      address: colleague.address,
+      invitePolicy: colleague.invitePolicy,
+      joinMessage: colleague.joinMessage ?? '',
+      meetings: list.filter((meeting) => meeting.colleagues.some((entry) => entry.botId === botId))
+    }
+  } catch (error) {
+    if (error instanceof MeetingsRequestError && error.status === 401) {
+      return { available: false, reason: 'signed-out' }
+    }
+    if (error instanceof MeetingsRequestError && error.status === null) {
+      return { available: false, reason: 'offline' }
+    }
+    console.warn('[pintella-meetings] status failed', error)
+    return { available: false, reason: 'unavailable' }
+  }
+}
+
+export async function meetingDetail(id: string): Promise<MeetingsActionResult<MeetingDetail>> {
+  try {
+    return {
+      ok: true,
+      value: await meetings().call<MeetingDetail>('GET', `/v1/meetings/${encodeURIComponent(id)}`)
+    }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function joinMeeting(input: {
+  botIds: string[]
+  url: string
+  title?: string
+}): Promise<MeetingsActionResult> {
+  try {
+    const current = await cloudColleagues()
+    for (const botId of input.botIds) {
+      const bot = localBot(botId)
+      if (bot) {
+        await pushColleague(
+          bot,
+          undefined,
+          current.find((entry) => entry.botId === botId)
+        )
+      }
+    }
+    const meeting = await meetings().call<MeetingSummary>('POST', '/v1/meetings', {
+      url: input.url,
+      botIds: input.botIds,
+      ...(input.title ? { title: input.title } : {})
+    })
+    return { ok: true, value: meeting }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+async function meetingAction(
+  id: string,
+  action: 'leave' | 'approve' | 'decline',
+  body?: unknown
+): Promise<MeetingsActionResult> {
+  try {
+    return {
+      ok: true,
+      value: await meetings().call<MeetingSummary>(
+        'POST',
+        `/v1/meetings/${encodeURIComponent(id)}/${action}`,
+        body ?? {}
+      )
+    }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export const leaveMeeting = (id: string, botId?: string) =>
+  meetingAction(id, 'leave', botId ? { botId } : {})
+export const approveMeeting = (id: string) => meetingAction(id, 'approve')
+export const declineMeeting = (id: string) => meetingAction(id, 'decline')
+
+export async function removeMeeting(id: string): Promise<MeetingsActionResult<true>> {
+  try {
+    await meetings().call('DELETE', `/v1/meetings/${encodeURIComponent(id)}`)
+    return { ok: true, value: true }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+export async function saveColleagueMeetingSettings(
+  botId: string,
+  settings: { invitePolicy?: InvitePolicy; joinMessage?: string }
+): Promise<ColleagueMeetingsStatus> {
+  const bot = localBot(botId)
+  if (bot) {
+    try {
+      const current = (await cloudColleagues()).find((entry) => entry.botId === botId)
+      await pushColleague(bot, settings, current)
+    } catch (error) {
+      console.warn('[pintella-meetings] save settings failed', error)
+    }
+  }
+  return colleagueMeetingsStatus(botId)
+}
+
+/** A window opened (true) or closed (false) a Meetings tab. */
+export function watchMeetings(on: boolean): void {
+  setMeetingsWatched(on)
+}
+
+/** On focus: file notes from meetings that ended while no Meetings tab was open. */
+export function sweepMeetingNotes(): void {
+  void signedInAccount().then(
+    (account) => {
+      if (account) {
+        sweepNotesSoon()
+      }
+    },
+    () => undefined
+  )
+}

@@ -1,0 +1,391 @@
+// The Durable Object behind one account: runs MeetingsAccount on its storage, keeps the desktop's
+// live sockets and every tile's socket, stores colleague pictures and wakes itself on an alarm to
+// book bots and write notes.
+import { DurableObject } from 'cloudflare:workers'
+import { MeetingsAccount, type InviteOutcome } from './account'
+import type { Env, ServiceConfig } from './env'
+import { readInviteMail } from './invite-mail'
+import type { Kv } from './kv'
+import { claudeNotesWriter } from './notes'
+import { PRODUCT_NAME } from './product-name'
+import { RecallClient } from './recall'
+import { signToken } from './tokens'
+import type { RecallTranscriptEvent } from './transcript'
+import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting, MeetingDetail } from './types'
+import type { AccountInput, ColleagueInput, JoinInput } from './validate'
+
+export type AccountContext = { account: string; config: ServiceConfig }
+
+type TileAttachment = { kind: 'tile'; meetingId: string; botId: string }
+type DesktopAttachment = { kind: 'desktop' }
+
+export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string }
+
+const MAX_AVATAR_BYTES = 1024 * 1024
+const KEEPALIVE = 'ping'
+const KEEPALIVE_ACK = 'pong'
+
+/** A meeting as the desktop lists it. */
+export type MeetingSummary = Omit<Meeting, 'notes'> & { hasNotes: boolean }
+
+function summary(meeting: Meeting): MeetingSummary {
+  const { notes, ...rest } = meeting
+  return { ...rest, hasNotes: !!notes }
+}
+
+export class AccountObject extends DurableObject<Env> {
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(KEEPALIVE, KEEPALIVE_ACK))
+  }
+
+  private get kv(): Kv {
+    return this.ctx.storage as unknown as Kv
+  }
+
+  private get directory() {
+    return this.env.DIRECTORY.get(this.env.DIRECTORY.idFromName('global'))
+  }
+
+  /** The account and service settings, kept so the alarm (which has no request) can use them. */
+  private async remember(context: AccountContext): Promise<void> {
+    const known = await this.ctx.storage.get<AccountContext>('context')
+    if (known?.account !== context.account || known.config.publicUrl !== context.config.publicUrl) {
+      await this.ctx.storage.put('context', context)
+    }
+  }
+
+  private async core(context?: AccountContext): Promise<MeetingsAccount | null> {
+    if (context) {
+      await this.remember(context)
+    }
+    const known = context ?? (await this.ctx.storage.get<AccountContext>('context'))
+    if (!known) {
+      return null
+    }
+    const { account, config } = known
+    const secret = this.env.TILE_SECRET
+    const recall =
+      this.env.RECALL_API_KEY && secret
+        ? new RecallClient({
+            apiKey: this.env.RECALL_API_KEY,
+            region: this.env.RECALL_REGION || 'us-west-2'
+          })
+        : null
+    return new MeetingsAccount(this.kv, {
+      account,
+      productName: `${PRODUCT_NAME}`,
+      now: () => Date.now(),
+      randomId: () => crypto.randomUUID(),
+      recall,
+      tileUrl: async (meetingId, botId, expiresAt) =>
+        `${config.publicUrl}/tile/${await signToken(secret ?? '', { a: account, m: meetingId, b: botId, e: expiresAt })}`,
+      realtimeUrl: async (meetingId) =>
+        `${config.publicUrl}/v1/recall/realtime/${await signToken(secret ?? '', {
+          a: account,
+          m: meetingId,
+          k: 'rt',
+          e: Date.now() + 8 * 24 * 3600_000
+        })}`,
+      notes: this.env.ANTHROPIC_API_KEY
+        ? claudeNotesWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
+        : null,
+      broadcast: (meetingId, event) => this.broadcast(meetingId, event)
+    })
+  }
+
+  private async must(context: AccountContext): Promise<MeetingsAccount> {
+    const core = await this.core(context)
+    if (!core) {
+      throw new Error('no_context')
+    }
+    return core
+  }
+
+  /** Runs the schedule soon; the alarm then sets itself for whatever comes next. */
+  private async nudge(delayMs = 2_000): Promise<void> {
+    const at = Date.now() + delayMs
+    const current = await this.ctx.storage.getAlarm()
+    if (current === null || current > at) {
+      await this.ctx.storage.setAlarm(at)
+    }
+  }
+
+  override async alarm(): Promise<void> {
+    const core = await this.core()
+    if (!core) {
+      return
+    }
+    const next = await core.tick()
+    await this.ctx.storage.setAlarm(Math.max(next, Date.now() + 30_000))
+  }
+
+  // ---- live sockets ------------------------------------------------------------------------
+
+  private broadcast(meetingId: string, event: LiveEvent): void {
+    const frame = JSON.stringify({ meetingId, ...event })
+    for (const socket of this.ctx.getWebSockets('desktop')) {
+      try {
+        socket.send(frame)
+      } catch {
+        // Closing as we send; the desktop reconnects and reloads.
+      }
+    }
+    for (const socket of this.ctx.getWebSockets(`m:${meetingId}`)) {
+      const attachment = socket.deserializeAttachment() as TileAttachment | null
+      const tileFrame = attachment && tileEvent(event, attachment.botId)
+      if (!tileFrame) {
+        continue
+      }
+      try {
+        socket.send(JSON.stringify(tileFrame))
+      } catch {
+        // The tile reconnects by itself.
+      }
+    }
+  }
+
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('upgrade') !== 'websocket') {
+      return new Response(null, { status: 426 })
+    }
+    const kind = request.headers.get('x-meetings-socket')
+    const pair = new WebSocketPair()
+    const [client, server] = [pair[0], pair[1]]
+    if (kind === 'tile') {
+      const meetingId = request.headers.get('x-meetings-meeting') ?? ''
+      const botId = request.headers.get('x-meetings-bot') ?? ''
+      this.ctx.acceptWebSocket(server, ['tile', `m:${meetingId}`])
+      server.serializeAttachment({ kind: 'tile', meetingId, botId } satisfies TileAttachment)
+      const meeting = await this.kv.get<Meeting>(`meeting:${meetingId}`)
+      const state = meeting?.colleagues.find((entry) => entry.botId === botId)?.state
+      if (state) {
+        server.send(JSON.stringify({ type: 'meeting', meeting: { state } }))
+      }
+    } else {
+      this.ctx.acceptWebSocket(server, ['desktop'])
+      server.serializeAttachment({ kind: 'desktop' } satisfies DesktopAttachment)
+    }
+    return new Response(null, { status: 101, webSocket: client })
+  }
+
+  override async webSocketMessage(): Promise<void> {
+    // Sockets only listen; keepalives are answered without waking the object.
+  }
+
+  override async webSocketClose(socket: WebSocket, code: number): Promise<void> {
+    try {
+      socket.close(code === 1005 ? 1000 : code, 'bye')
+    } catch {
+      // Already closed.
+    }
+  }
+
+  // ---- the desktop -------------------------------------------------------------------------
+
+  async saveAccount(context: AccountContext, input: AccountInput): Promise<AccountSettings> {
+    const core = await this.must(context)
+    const handle = await this.directory.claimHandle(context.account, input.handle)
+    const settings: AccountSettings = {
+      handle,
+      ownerName: input.ownerName,
+      ownerEmails: input.ownerEmails,
+      timeZone: input.timeZone
+    }
+    await core.saveSettings(settings)
+    return settings
+  }
+
+  async account(context: AccountContext): Promise<AccountSettings | null> {
+    return (await (await this.must(context)).settings()) ?? null
+  }
+
+  async saveColleague(
+    context: AccountContext,
+    botId: string,
+    input: ColleagueInput
+  ): Promise<Answer<ColleagueProfile>> {
+    const core = await this.must(context)
+    const settings = await core.settings()
+    if (!settings) {
+      return { ok: false, status: 409, error: 'account_not_set_up' }
+    }
+    const previous = await core.colleague(botId)
+    const address = await this.directory.claimAddress(
+      context.account,
+      botId,
+      input.name,
+      context.config.mailDomain
+    )
+    const profile: ColleagueProfile = {
+      botId,
+      name: input.name,
+      role: input.role,
+      address,
+      soul: input.soul,
+      ...(input.color ? { color: input.color } : {}),
+      ...(previous?.avatarRev ? { avatarRev: previous.avatarRev } : {}),
+      ...(input.joinMessage ? { joinMessage: input.joinMessage } : {}),
+      language: input.language,
+      invitePolicy: input.invitePolicy,
+      updatedAt: Date.now()
+    }
+    await core.saveColleague(profile)
+    return { ok: true, value: profile }
+  }
+
+  async colleagues(context: AccountContext): Promise<ColleagueProfile[]> {
+    return (await this.must(context)).colleagues()
+  }
+
+  async removeColleague(context: AccountContext, botId: string): Promise<void> {
+    const core = await this.must(context)
+    await core.removeColleague(botId)
+    await this.ctx.storage.delete(`avatar:${botId}`)
+    await this.directory.release(context.account, botId)
+  }
+
+  async saveAvatar(
+    context: AccountContext,
+    botId: string,
+    png: ArrayBuffer
+  ): Promise<Answer<ColleagueProfile>> {
+    const core = await this.must(context)
+    const profile = await core.colleague(botId)
+    if (!profile) {
+      return { ok: false, status: 404, error: 'unknown_colleague' }
+    }
+    if (png.byteLength === 0 || png.byteLength > MAX_AVATAR_BYTES || !isPng(new Uint8Array(png))) {
+      return { ok: false, status: 400, error: 'png_up_to_1mb' }
+    }
+    await this.ctx.storage.put(`avatar:${botId}`, png)
+    const updated = { ...profile, avatarRev: (profile.avatarRev ?? 0) + 1, updatedAt: Date.now() }
+    await core.saveColleague(updated)
+    return { ok: true, value: updated }
+  }
+
+  async meetings(context: AccountContext): Promise<MeetingSummary[]> {
+    const all = await (await this.must(context)).meetings()
+    return all.sort((a, b) => b.start - a.start).map(summary)
+  }
+
+  async meeting(context: AccountContext, id: string): Promise<MeetingDetail | null> {
+    return (await (await this.must(context)).detail(id)) ?? null
+  }
+
+  async join(context: AccountContext, input: JoinInput): Promise<Answer<Meeting>> {
+    const core = await this.must(context)
+    if (!(await core.settings())) {
+      return { ok: false, status: 409, error: 'account_not_set_up' }
+    }
+    try {
+      const meeting = await core.join(input)
+      await this.nudge(60_000)
+      return { ok: true, value: meeting }
+    } catch (error) {
+      if (error instanceof Error && error.message === 'no_colleagues') {
+        return { ok: false, status: 400, error: 'no_colleagues' }
+      }
+      throw error
+    }
+  }
+
+  async leave(context: AccountContext, id: string, botId?: string): Promise<Meeting | null> {
+    const meeting = await (await this.must(context)).leave(id, botId)
+    await this.nudge()
+    return meeting ?? null
+  }
+
+  async approve(context: AccountContext, id: string): Promise<Meeting | null> {
+    const meeting = await (await this.must(context)).approve(id)
+    await this.nudge(60_000)
+    return meeting ?? null
+  }
+
+  async decline(context: AccountContext, id: string): Promise<Meeting | null> {
+    return (await (await this.must(context)).decline(id)) ?? null
+  }
+
+  async remove(context: AccountContext, id: string): Promise<boolean> {
+    return (await this.must(context)).remove(id)
+  }
+
+  // ---- the outside world -------------------------------------------------------------------
+
+  /** An email to one of this account's colleague addresses. */
+  async inviteMail(
+    context: AccountContext,
+    botId: string,
+    raw: ArrayBuffer,
+    verified: boolean
+  ): Promise<InviteOutcome> {
+    const core = await this.must(context)
+    const zone = (await core.settings())?.timeZone ?? 'UTC'
+    const mail = await readInviteMail(raw, zone)
+    const outcome = await core.invite(botId, mail, verified)
+    if (outcome.kind !== 'ignored') {
+      await this.nudge()
+    }
+    return outcome
+  }
+
+  async botStatus(input: {
+    meetingId: string
+    recallBotId: string
+    code: string
+    subCode?: string | null
+  }): Promise<void> {
+    const core = await this.core()
+    if (!core) {
+      return
+    }
+    await core.botStatus(input)
+    await this.nudge(5_000)
+  }
+
+  async realtime(meetingId: string, event: RecallTranscriptEvent): Promise<void> {
+    await (await this.core())?.realtime(meetingId, event)
+  }
+
+  /** What a tile shows: the colleague's name, role, color and whether it has a picture. */
+  async tile(
+    meetingId: string,
+    botId: string
+  ): Promise<{ profile: ColleagueProfile; hasAvatar: boolean } | null> {
+    const meeting = await this.kv.get<Meeting>(`meeting:${meetingId}`)
+    if (!meeting?.colleagues.some((entry) => entry.botId === botId)) {
+      return null
+    }
+    const profile = await this.kv.get<ColleagueProfile>(`colleague:${botId}`)
+    if (!profile) {
+      return null
+    }
+    return { profile, hasAvatar: (await this.ctx.storage.get(`avatar:${botId}`)) !== undefined }
+  }
+
+  async avatar(botId: string): Promise<ArrayBuffer | null> {
+    return (await this.ctx.storage.get<ArrayBuffer>(`avatar:${botId}`)) ?? null
+  }
+}
+
+/** The little a tile needs: never words, emails or notes, only that people are talking. */
+export function tileEvent(event: LiveEvent, botId: string): Record<string, unknown> | null {
+  switch (event.type) {
+    case 'meeting': {
+      const state = event.meeting.colleagues.find((entry) => entry.botId === botId)?.state
+      return state ? { type: 'meeting', meeting: { state } } : null
+    }
+    case 'speaking':
+      return { type: 'speaking', speaker: event.speaker, speaking: event.speaking }
+    case 'partial':
+    case 'line':
+      return { type: 'partial' }
+    default:
+      return null
+  }
+}
+
+function isPng(bytes: Uint8Array): boolean {
+  const signature = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]
+  return signature.every((byte, index) => bytes[index] === byte)
+}

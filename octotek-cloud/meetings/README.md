@@ -1,0 +1,58 @@
+# Pintella™ meetings
+
+Lets any Pintella™ colleague join a Zoom, Google Meet or Microsoft Teams call under its own
+name, role and animated tile, keep a live transcript, and write notes afterwards. Bots come
+from Recall.ai; nothing in the call shows Recall branding.
+
+- Worker: `octotek-meetings`, host `meet.pintella.ai` (config in `wrangler.jsonc`).
+- State: one SQLite Durable Object per Pintella™ account (`AccountObject`: settings,
+  colleagues, meetings, transcripts, notes) plus one `DirectoryObject` that maps handles and
+  colleague addresses to accounts. No database.
+- Sign-in: the desktop app sends its connector token (minted by the login worker), checked
+  against the login worker's JWKS.
+
+## How a colleague gets into a call
+
+1. Paste a link in the colleague's Meetings tab, or invite the colleague's address
+   (`<colleague>.<handle>@meet.pintella.ai`) to a calendar event.
+2. Invites from someone the owner did not allow wait under "Needs your OK".
+3. A few minutes before start the account alarm creates a Recall bot whose camera is the tile
+   page `/tile/<signed token>` (name, role, avatar, speaking state; nothing else).
+4. Recall posts status changes to `/v1/recall/status` and live words to
+   `/v1/recall/realtime/<signed token>`. The desktop app watches `/v1/meetings/live`.
+5. When the call ends, Claude writes notes (summary, decisions, action items, open questions).
+   The app files them in the colleague's memory as `memory/meetings/<date>-<title>.md`.
+
+Only the transcript is kept. Recall media is deleted after the call.
+
+## Routes
+
+| Route                                                                                                                                        | Who               |
+| -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
+| `GET/PUT /v1/meetings/account`, `GET /v1/meetings/colleagues`, `PUT/DELETE /v1/meetings/colleagues/:botId`, `PUT .../avatar`                 | desktop app       |
+| `GET/POST /v1/meetings`, `GET/DELETE /v1/meetings/:id`, `POST /v1/meetings/:id/leave\|approve\|decline`, `GET /v1/meetings/live` (WebSocket) | desktop app       |
+| `GET /tile/:token`, `/tile/:token/avatar`, `/tile/:token/live`, `/tile/font.woff2`                                                           | Recall bot camera |
+| `POST /v1/recall/status`, `POST /v1/recall/realtime/:token`                                                                                  | Recall            |
+| email to `*@meet.pintella.ai`                                                                                                                | calendar invites  |
+
+## Go live (once)
+
+1. Recall.ai: create the workspace (region `us-west-2`), copy the API key. Add a webhook
+   endpoint `https://meet.pintella.ai/v1/recall/status` for bot status events and copy its
+   signing secret (`whsec_...`).
+2. Secrets: `npx wrangler secret put` for `RECALL_API_KEY`, `RECALL_WEBHOOK_SECRET`,
+   `TILE_SECRET` (any random 32+ characters) and `ANTHROPIC_API_KEY`.
+3. Deploy: `npm ci && npx wrangler deploy` from this folder. That adds the
+   `meet.pintella.ai` custom domain (pintella.ai must be a zone in the same Cloudflare account).
+4. Email: in Cloudflare Email Routing for `meet.pintella.ai`, turn routing on and send the
+   catch-all address to the Worker `octotek-meetings`.
+5. Check: `curl https://meet.pintella.ai/v1/health`.
+
+Zoom: since 2026-02-23 bots joining Zoom calls outside your own Zoom account need an
+authorizing user in the call (Zoom's OBF rule). Calls hosted by someone who signed in with our
+Zoom app work; others may hold the bot in the waiting room. A Zoom app is a later step.
+
+## Develop
+
+`npm ci`, then `npm run typecheck` and `npx vitest run`. `npx wrangler deploy --dry-run`
+checks the bundle.

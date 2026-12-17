@@ -21,6 +21,7 @@ import {
 import { registerLazyIpcHandleGroup } from '../lazy-ipc-handle-group'
 import type { RegisterOrcaProfileHandlersOptions } from './orca-profile-action-handlers'
 import { OCTOTEK_SYNC_IPC_CHANNELS } from '../../../shared/octotek/octotek-sync-status'
+import { OCTOTEK_MEETINGS_IPC_CHANNELS } from '../../../shared/octotek/meetings'
 
 const ORCA_PROFILE_ACTION_IPC_CHANNELS = [
   'orcaProfiles:createLocal',
@@ -80,6 +81,12 @@ export function registerOrcaProfileHandlers(
     ipc.handle('octotekSync:dismissProject', (_event, key: unknown) =>
       typeof key === 'string' ? sync.dismissOctotekProject(key) : sync.getOctotekSyncStatus()
     )
+  })
+
+  // Pintella: a colleague's Meetings tab (calls it joins, live transcript, notes).
+  registerLazyIpcHandleGroup(OCTOTEK_MEETINGS_IPC_CHANNELS, async (ipc) => {
+    const { registerOctotekMeetingsHandlers } = await import('../octotek/meetings-handlers')
+    registerOctotekMeetingsHandlers(ipc)
   })
 
   registerLazyIpcHandleGroup(ORCA_PROFILE_ACCOUNT_DELETION_IPC_CHANNELS, async (ipc) => {

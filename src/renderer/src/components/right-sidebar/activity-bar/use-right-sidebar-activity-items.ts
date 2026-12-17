@@ -1,4 +1,6 @@
 import { useWorkModePolicy, withoutGitItemsUnless } from '@/work-mode/use-work-mode-policy'
+import { OCTOTEK_LOGIN_ACTIVE } from '../../../../../shared/branding/cloud-sign-in'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
@@ -117,6 +119,12 @@ export function useRightSidebarActivityItems({
   const needsYou = isGroupHome ? groupNeedsYou : botBadges.needsYou
   const showsHomeTab = isBot || isGroupHome
   const showsPeopleTab = useCanViewTeammates(bot)
+  // Pintella: only this computer's own colleagues go to calls; a shared agent's owner sends theirs.
+  const showsMeetingsTab =
+    OCTOTEK_LOGIN_ACTIVE &&
+    bot !== null &&
+    bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+    !bot.shareViewer
   const connectorsNeedingOwner = botBadges.connectorsNeedingOwner
   // Creation shows neither the prior chat's workers nor polls for them.
   const hasChatWorkers =
@@ -161,7 +169,8 @@ export function useRightSidebarActivityItems({
       showsHomeTab,
       needsYou,
       connectorsNeedingOwner,
-      showsPeopleTab
+      showsPeopleTab,
+      showsMeetingsTab
     })
     return [
       ...builtInItems,
@@ -189,6 +198,7 @@ export function useRightSidebarActivityItems({
     needsYou,
     connectorsNeedingOwner,
     showsPeopleTab,
+    showsMeetingsTab,
     languageRevision,
     t
   ])

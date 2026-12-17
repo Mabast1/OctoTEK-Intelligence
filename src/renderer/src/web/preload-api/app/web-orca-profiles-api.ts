@@ -6,6 +6,8 @@ import {
 import { noopUnsubscribe } from '../web-storage'
 import type { OctotekSyncStatus } from '../../../../../shared/octotek/octotek-sync-status'
 
+const MEETINGS_OFF = 'unsupported'
+
 export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
   const webOrcaProfileAuthStatus = () =>
     Promise.resolve({
@@ -77,7 +79,18 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       octotekSyncNow: async () => webOctotekSyncStatus,
       octotekSyncSetEnabled: async () => webOctotekSyncStatus,
       octotekSyncDismissProject: async () => webOctotekSyncStatus,
-      onOctotekSyncStatusChanged: () => noopUnsubscribe
+      onOctotekSyncStatusChanged: () => noopUnsubscribe,
+      // Meetings run in the desktop app only.
+      meetingsStatus: async () => ({ available: false, reason: MEETINGS_OFF }),
+      meetingDetail: async () => ({ ok: false, error: MEETINGS_OFF }),
+      joinMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
+      leaveMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
+      approveMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
+      declineMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
+      removeMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
+      saveColleagueMeetings: async () => ({ available: false, reason: MEETINGS_OFF }),
+      watchMeetings: async () => undefined,
+      onMeetingEvent: () => noopUnsubscribe
     }
   }
 }

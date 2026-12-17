@@ -7,6 +7,7 @@ import {
   MessagesSquare,
   Plug,
   Users,
+  Video,
   Workflow
 } from 'lucide-react'
 import type { Translate } from '@/i18n/use-translate'
@@ -23,7 +24,8 @@ export function getDefaultRightSidebarActivityItems({
   showsHomeTab = isBot,
   needsYou = 0,
   connectorsNeedingOwner = 0,
-  showsPeopleTab = false
+  showsPeopleTab = false,
+  showsMeetingsTab = false
 }: {
   t: Translate
   explorerShortcut: string
@@ -36,6 +38,8 @@ export function getDefaultRightSidebarActivityItems({
   connectorsNeedingOwner?: number
   /** The owner's window on the host of a shared-capable agent: who has access, and their workspaces. */
   showsPeopleTab?: boolean
+  /** Pintella: this computer's own colleague, which can go to Zoom, Meet and Teams calls. */
+  showsMeetingsTab?: boolean
 }): ActivityBarItem[] {
   return [
     {
@@ -90,6 +94,18 @@ export function getDefaultRightSidebarActivityItems({
       botPageOnly: true,
       labeledTab: isBot
     },
+    ...(showsMeetingsTab
+      ? [
+          {
+            id: 'bot-meetings' as const,
+            icon: Video,
+            title: t('bots.meetings.tab', 'Meetings'),
+            shortcut: '',
+            botPageOnly: true,
+            labeledTab: isBot
+          }
+        ]
+      : []),
     ...(showsPeopleTab
       ? [
           {

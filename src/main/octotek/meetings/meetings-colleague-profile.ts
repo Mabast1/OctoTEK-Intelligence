@@ -1,0 +1,106 @@
+// Who a colleague is, as the meetings service shows it: name, role, color, SOUL.md and picture.
+import { join } from 'node:path'
+import { app, nativeImage } from 'electron'
+import type { Bot } from '../../../shared/bot-types'
+import { isUploadAvatar } from '../../../shared/bot-avatar'
+import { soulDescription } from '../../../shared/bot-soul'
+import { botRoleColor, botRoleLabel } from '../../../shared/branding/octotek-bot-role'
+import type { InvitePolicy } from '../../../shared/octotek/meetings'
+import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
+import { mainProcessState as state } from '../../startup/main-process-state'
+import { MeetingsRequestError } from './meetings-client'
+import {
+  ensureAccount,
+  hash,
+  meetings,
+  saveState,
+  signedInAccount,
+  stateFor,
+  type CloudColleague
+} from './meetings-session'
+
+const ROLE_HEX: Record<string, string> = {
+  pink: '#ff5c8a',
+  orange: '#ff8a3d',
+  amber: '#e9a23b',
+  green: '#2fb874',
+  teal: '#1fb2a6',
+  blue: '#4d8dff',
+  violet: '#8b6cff',
+  slate: '#7a879a'
+}
+const AVATAR_SIZE = 512
+const SOUL_MAX = 12_000
+
+async function colleaguePicture(bot: Bot): Promise<Buffer | null> {
+  const controller = state.core.runtime?.bots
+  if (!controller) {
+    return null
+  }
+  const stored = isUploadAvatar(bot.avatar)
+    ? await controller.readAvatarImage(bot.id).catch(() => null)
+    : ((await controller.slackIcons.read(bot.id).catch(() => null))?.png ?? null)
+  if (!stored) {
+    return null
+  }
+  const image = nativeImage.createFromBuffer(stored)
+  const { width, height } = image.getSize()
+  if (image.isEmpty()) {
+    return null
+  }
+  return width <= AVATAR_SIZE && height <= AVATAR_SIZE
+    ? stored
+    : image.resize({ width: AVATAR_SIZE, height: AVATAR_SIZE, quality: 'best' }).toPNG()
+}
+
+/** Sends a colleague's look and words to the service when they changed since the last send. */
+export async function pushColleague(
+  bot: Bot,
+  settings?: { invitePolicy?: InvitePolicy; joinMessage?: string },
+  current?: CloudColleague
+): Promise<CloudColleague> {
+  const account = await signedInAccount()
+  if (!account) {
+    throw new MeetingsRequestError(401, 'signed_out')
+  }
+  const record = await stateFor(account)
+  await ensureAccount(account)
+  const soul =
+    (await localBotHomeFilesystem.readText(
+      join(botHomeFolder(bot, botsRootFolder()), 'SOUL.md')
+    )) ?? ''
+  const role = botRoleLabel(bot, soul ? soulDescription(soul) : null) ?? ''
+  const profile = {
+    name: bot.name,
+    role,
+    soul: soul.slice(0, SOUL_MAX),
+    color: bot.avatarColor ?? ROLE_HEX[botRoleColor(bot, role)] ?? ROLE_HEX.pink,
+    invitePolicy: settings?.invitePolicy ?? current?.invitePolicy ?? 'me',
+    ...((settings?.joinMessage ?? current?.joinMessage)
+      ? { joinMessage: settings?.joinMessage ?? current?.joinMessage }
+      : {}),
+    language: (app.getLocale() || 'en').split('-')[0] || 'en'
+  }
+  let saved = current
+  const profileHash = hash(profile)
+  if (!current || record.profiles[bot.id] !== profileHash || settings) {
+    saved = await meetings().call<CloudColleague>(
+      'PUT',
+      `/v1/meetings/colleagues/${encodeURIComponent(bot.id)}`,
+      profile
+    )
+    record.profiles[bot.id] = profileHash
+  }
+  const picture = await colleaguePicture(bot)
+  const pictureHash = picture ? hash(picture) : ''
+  if (picture && (record.pictures[bot.id] !== pictureHash || !saved?.avatarRev)) {
+    saved = await meetings().call<CloudColleague>(
+      'PUT',
+      `/v1/meetings/colleagues/${encodeURIComponent(bot.id)}/avatar`,
+      new Uint8Array(picture)
+    )
+    record.pictures[bot.id] = pictureHash
+  }
+  await saveState()
+  return saved!
+}
