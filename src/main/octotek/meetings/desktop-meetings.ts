@@ -1,6 +1,7 @@
 // Pintella™ meetings on this computer: tells the meetings service who each colleague is (name, role,
 // picture, SOUL.md), sends them to calls, relays the live transcript to open windows, and files each
 // meeting's notes into the colleague's memory folder once they are written.
+import { app } from 'electron'
 import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
 import type {
   ColleagueMeetingsStatus,
@@ -19,7 +20,7 @@ import {
 } from './meetings-session'
 import { pushColleague, type ColleagueMeetingSettings } from './meetings-colleague-profile'
 import { sweepNotesSoon } from './meetings-notes'
-import { setMeetingsWatched } from './meetings-live'
+import { keepMeetingsLive, setMeetingsWatched } from './meetings-live'
 
 // ---- what the app asks -------------------------------------------------------------------------
 
@@ -37,6 +38,7 @@ export async function colleagueMeetingsStatus(botId: string): Promise<ColleagueM
   try {
     const current = (await cloudColleagues()).find((entry) => entry.botId === botId)
     const colleague = await pushColleague(bot, undefined, current)
+    void keepMeetingsLive()
     const list = await listMeetings()
     sweepNotesSoon(list)
     return {
@@ -171,14 +173,29 @@ export function watchMeetings(on: boolean): void {
   setMeetingsWatched(on)
 }
 
-/** On focus: file notes from meetings that ended while no Meetings tab was open. */
+/** On focus: file notes from meetings that ended while no Meetings tab was open, and keep the live
+ *  socket for lookups while a colleague may be in a call. */
 export function sweepMeetingNotes(): void {
   void signedInAccount().then(
     (account) => {
       if (account) {
         sweepNotesSoon()
       }
+      void keepMeetingsLive()
     },
     () => undefined
   )
+}
+
+let started = false
+
+/** Once, after startup settles: a colleague may be in a call before any window is focused. */
+export function startMeetingsInBackground(): void {
+  if (started) {
+    return
+  }
+  started = true
+  app.on('browser-window-focus', () => sweepMeetingNotes())
+  const timer = setTimeout(() => void keepMeetingsLive().catch(() => undefined), 15_000)
+  timer.unref?.()
 }

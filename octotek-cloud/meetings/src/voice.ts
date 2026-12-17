@@ -19,6 +19,9 @@ export type VoiceDeps = {
   addSpokenLine: (meetingId: string, botId: string, name: string, text: string) => Promise<void>
   leave: (meetingId: string, botId: string) => Promise<void>
   send: (meetingId: string, event: LiveEvent) => void
+  /** The owner's computer that has this colleague, to run lookups with its own tools; null when none
+   *  is connected. */
+  desktop: (botId: string) => DesktopLookup | null
   /** Keeps the object awake for work that outlives the request that started it. */
   keepAlive: (work: Promise<unknown>) => void
   log: (message: string, detail?: unknown) => void
@@ -33,6 +36,25 @@ const BARGE_IN_WORDS = 3
 const CONTEXT_LINES = 80
 const LEAVE_AFTER_GOODBYE_MS = 4_500
 
+export type LookupRequest = {
+  meetingId: string
+  botId: string
+  request: string
+  speaker: string
+  /** The speaker reads as the colleague's owner, so the lookup may act for them. */
+  asOwner: boolean
+  title: string
+  people: string[]
+  /** The last stretch of the call, "Name: words" per line. */
+  recent: string
+}
+
+export type DesktopLookup = (request: LookupRequest, signal: AbortSignal) => Promise<string>
+
+/** Speech runs at about this many words a second; a sentence is heard for roughly that long. */
+const WORDS_PER_SECOND = 2.6
+const RECENT_LINES = 30
+
 type Pending = {
   botId: string
   speaker: string
@@ -41,7 +63,15 @@ type Pending = {
   timer: ReturnType<typeof setTimeout>
 }
 
-type Active = { botId: string; answer: string; abort: AbortController }
+type Active = {
+  botId: string
+  answer: string
+  abort: AbortController
+  /** Checking: waiting on a lookup, which talk in the room never cuts short. */
+  phase: 'thinking' | 'checking' | 'speaking'
+  /** When the audio sent so far should have finished playing. */
+  audibleUntil: number
+}
 
 type Room = {
   pending?: Pending
@@ -146,8 +176,12 @@ export class VoiceDirector {
     }
     this.wait(meetingId)
     const words = text.trim().split(/\s+/).filter(Boolean).length
-    if (room.active && words >= BARGE_IN_WORDS && speaker) {
-      this.hush(meetingId, room.active.botId)
+    const active = room.active
+    const talking =
+      active?.phase === 'thinking' ||
+      (active?.phase === 'speaking' && active.audibleUntil > this.deps.now())
+    if (active && talking && words >= BARGE_IN_WORDS && speaker) {
+      this.hush(meetingId, active.botId)
     }
   }
 
@@ -217,7 +251,9 @@ export class VoiceDirector {
     const active: Active = {
       botId: pending.botId,
       answer: `a${++this.answers}`,
-      abort: new AbortController()
+      abort: new AbortController(),
+      phase: 'thinking',
+      audibleUntil: 0
     }
     room.active = active
     const voiceId = colleague.voiceId ?? defaultVoiceFor(colleague.botId)
@@ -233,9 +269,12 @@ export class VoiceDirector {
       if (active.abort.signal.aborted) {
         return
       }
-      if (said.length === 0) {
+      if (active.phase !== 'speaking') {
+        active.phase = 'speaking'
         this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'speaking' })
       }
+      const seconds = sentence.split(/\s+/).length / WORDS_PER_SECOND + 0.4
+      active.audibleUntil = Math.max(active.audibleUntil, this.deps.now()) + seconds * 1000
       this.deps.send(meetingId, {
         type: 'say',
         botId: pending.botId,
@@ -256,10 +295,34 @@ export class VoiceDirector {
       }
       const settings = await this.deps.settings()
       const lines = (await this.deps.transcript(meetingId)).slice(-CONTEXT_LINES)
+      const ownerName = settings?.ownerName || 'my owner'
+      const desktop = this.deps.desktop(pending.botId)
+      const lookup = desktop
+        ? async (request: string, signal: AbortSignal): Promise<string> => {
+            const found = await desktop(
+              {
+                meetingId,
+                botId: pending.botId,
+                request,
+                speaker: pending.speaker,
+                asOwner: sameFirstName(pending.speaker, settings?.ownerName),
+                title: meeting.title,
+                people: meeting.people,
+                recent: transcriptText(lines.slice(-RECENT_LINES))
+              },
+              signal
+            )
+            if (!signal.aborted) {
+              active.phase = 'thinking'
+              this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'thinking' })
+            }
+            return found
+          }
+        : null
       await this.deps.reply!(
         {
           colleague: { name: colleague.name, role: colleague.role, soul: colleague.soul },
-          ownerName: settings?.ownerName || 'my owner',
+          ownerName,
           productName: this.deps.productName,
           title: meeting.title,
           people: meeting.people,
@@ -267,7 +330,14 @@ export class VoiceDirector {
           speaker: pending.speaker,
           question: pending.text
         },
-        say,
+        {
+          onSentence: say,
+          onChecking: () => {
+            active.phase = 'checking'
+            this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'checking' })
+          },
+          lookup
+        },
         active.abort.signal
       )
     } catch (error) {
@@ -289,6 +359,18 @@ export class VoiceDirector {
       }
     }
   }
+}
+
+/** Whether a call display name and the owner's name share a first name ("Dana Kim (Acme)" and "Dana"). */
+export function sameFirstName(speaker: string, owner: string | undefined): boolean {
+  const first = (name: string) =>
+    name
+      .toLowerCase()
+      .replace(/\(.*?\)/g, ' ')
+      .trim()
+      .split(/[\s.@_-]+/)[0] ?? ''
+  const mine = owner ? first(owner) : ''
+  return mine.length > 1 && first(speaker) === mine
 }
 
 function toBase64(bytes: ArrayBuffer): string {

@@ -70,9 +70,17 @@ export function LiveMeetingCard({
                 ? t('bots.meetings.voiceThinking', '{{name}} is thinking of an answer', {
                     name: bot.name
                   })
-                : t('bots.meetings.voiceSpeaking', '{{name}} is answering out loud', {
-                    name: bot.name
-                  })}
+                : live.voice === 'checking'
+                  ? t(
+                      'bots.meetings.voiceChecking',
+                      '{{name}} is looking that up on this computer',
+                      {
+                        name: bot.name
+                      }
+                    )
+                  : t('bots.meetings.voiceSpeaking', '{{name}} is answering out loud', {
+                      name: bot.name
+                    })}
             </p>
           ) : live?.speaking.length ? (
             <p className="truncate text-xs text-muted-foreground">

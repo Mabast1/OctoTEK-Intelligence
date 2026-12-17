@@ -125,7 +125,7 @@ export function MeetingVoiceSettings({
       <p className="text-xs text-muted-foreground">
         {t(
           'bots.meetings.voiceHelp',
-          'Say “{{name}}, what did we decide?” and {{name}} answers out loud. Talk over it or say “{{name}}, stop” and it stops.',
+          'Say “{{name}}, what did we decide?” and {{name}} answers out loud. It can look things up while you wait, on the web or with its own tools on this computer. Talk over it or say “{{name}}, stop” and it stops.',
           { name: bot.name }
         )}
       </p>

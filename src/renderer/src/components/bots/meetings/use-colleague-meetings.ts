@@ -15,7 +15,7 @@ export type LiveTranscript = {
   partial: { speaker: string; text: string } | null
   speaking: string[]
   /** What the colleague itself is doing out loud. */
-  voice: 'thinking' | 'speaking' | 'idle'
+  voice: 'thinking' | 'checking' | 'speaking' | 'idle'
 }
 
 const EMPTY_LIVE: LiveTranscript = { lines: [], partial: null, speaking: [], voice: 'idle' }

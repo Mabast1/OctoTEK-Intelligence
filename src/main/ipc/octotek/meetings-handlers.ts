@@ -1,5 +1,5 @@
 // Pintella: IPC for a colleague's Meetings tab. Every argument is checked here; the service trusts it.
-import { app, type IpcMainInvokeEvent } from 'electron'
+import type { IpcMainInvokeEvent } from 'electron'
 import {
   isMeetingVoiceId,
   isSpeakingMode,
@@ -37,7 +37,7 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
     watching.set(sender.id, count + (on ? 1 : -1))
     meetings.watchMeetings(on)
   }
-  app.on('browser-window-focus', () => meetings.sweepMeetingNotes())
+  meetings.startMeetingsInBackground()
 
   ipc.handle('octotekMeetings:status', (_event, botId: unknown) => {
     const bot = id(botId)

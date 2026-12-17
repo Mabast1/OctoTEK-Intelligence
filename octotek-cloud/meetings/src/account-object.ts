@@ -13,13 +13,14 @@ import { signToken } from './tokens'
 import type { RecallTranscriptEvent } from './transcript'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting, MeetingDetail } from './types'
 import { VoiceDirector } from './voice'
+import { DesktopLookups, desktopMessage, type DesktopSocketAttachment } from './desktop-lookups'
 import { claudeReplyWriter, elevenLabsSpeaker } from './voice-speech'
 import type { AccountInput, ColleagueInput, JoinInput } from './validate'
 
 export type AccountContext = { account: string; config: ServiceConfig }
 
 type TileAttachment = { kind: 'tile'; meetingId: string; botId: string }
-type DesktopAttachment = { kind: 'desktop' }
+type DesktopAttachment = DesktopSocketAttachment
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string }
 
@@ -43,6 +44,15 @@ export class AccountObject extends DurableObject<Env> {
 
   private voiceDirector: VoiceDirector | null = null
 
+  private readonly lookups = new DesktopLookups(
+    () =>
+      this.ctx.getWebSockets('desktop').map((socket) => ({
+        attachment: socket.deserializeAttachment() as DesktopAttachment | null,
+        send: (frame: string) => socket.send(frame)
+      })),
+    () => crypto.randomUUID()
+  )
+
   /** Kept for the object's life: it holds who is mid-sentence and who is waiting for an answer. */
   private get voice(): VoiceDirector {
     this.voiceDirector ??= new VoiceDirector({
@@ -65,6 +75,7 @@ export class AccountObject extends DurableObject<Env> {
         await this.nudge()
       },
       send: (meetingId, event) => this.broadcast(meetingId, event),
+      desktop: (botId) => this.lookups.lookupFor(botId),
       keepAlive: (work) => this.ctx.waitUntil(work),
       log: (message, detail) => console.error(`[meetings] voice ${message}`, detail ?? '')
     })
@@ -207,8 +218,22 @@ export class AccountObject extends DurableObject<Env> {
     return new Response(null, { status: 101, webSocket: client })
   }
 
-  override async webSocketMessage(): Promise<void> {
-    // Sockets only listen; keepalives are answered without waking the object.
+  override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
+    // Keepalives are answered without waking the object; tiles only listen.
+    const attachment = socket.deserializeAttachment() as DesktopAttachment | TileAttachment | null
+    if (attachment?.kind !== 'desktop') {
+      return
+    }
+    const message = desktopMessage(raw)
+    if (message?.type === 'hello') {
+      socket.serializeAttachment({
+        kind: 'desktop',
+        bots: message.bots,
+        at: Date.now()
+      } satisfies DesktopAttachment)
+    } else if (message?.type === 'lookup-answer') {
+      this.lookups.answered(message.id, message.ok, message.text)
+    }
   }
 
   override async webSocketClose(socket: WebSocket, code: number): Promise<void> {

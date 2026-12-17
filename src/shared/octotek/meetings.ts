@@ -157,7 +157,7 @@ export type MeetingLiveEvent = { meetingId: string } & (
   | { type: 'partial'; speaker: string; text: string }
   | { type: 'speaking'; speaker: string; speaking: boolean }
   | { type: 'people'; people: string[] }
-  | { type: 'voice'; botId: string; state: 'thinking' | 'speaking' | 'idle' }
+  | { type: 'voice'; botId: string; state: 'thinking' | 'checking' | 'speaking' | 'idle' }
   | { type: 'hush'; botId: string }
 )
 

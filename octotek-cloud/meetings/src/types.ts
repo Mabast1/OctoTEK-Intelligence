@@ -120,7 +120,7 @@ export type LiveEvent =
   | { type: 'speaking'; speaker: string; speaking: boolean }
   | { type: 'people'; people: string[] }
   /** A colleague working on an answer, saying one, or done. */
-  | { type: 'voice'; botId: string; state: 'thinking' | 'speaking' | 'idle' }
+  | { type: 'voice'; botId: string; state: 'thinking' | 'checking' | 'speaking' | 'idle' }
   /** One spoken sentence for that colleague's tile to play (base64 MP3); never sent to the desktop. */
   | { type: 'say'; botId: string; answer: string; seq: number; text: string; audio: string }
   /** Stop talking now: someone else started speaking, or it was told to. */

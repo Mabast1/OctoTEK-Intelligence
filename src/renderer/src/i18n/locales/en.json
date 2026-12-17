@@ -35091,7 +35091,7 @@
       "title": "Meetings",
       "tab": "Meetings",
       "voiceTitle": "Voice in calls",
-      "voiceHelp": "Say “{{name}}, what did we decide?” and {{name}} answers out loud. Talk over it or say “{{name}}, stop” and it stops.",
+      "voiceHelp": "Say “{{name}}, what did we decide?” and {{name}} answers out loud. It can look things up while you wait, on the web or with its own tools on this computer. Talk over it or say “{{name}}, stop” and it stops.",
       "speaksWhen": "Speaks in calls",
       "voice": "Voice",
       "voicePlay": "Hear this voice",
@@ -35117,7 +35117,8 @@
         "warm_uk_m": "Warm · British man",
         "confident_uk_f": "Confident · British woman",
         "natural_au_m": "Natural · Australian man"
-      }
+      },
+      "voiceChecking": "{{name}} is looking that up on this computer"
     }
   },
   "plugins": {
