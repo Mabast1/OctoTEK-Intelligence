@@ -20,7 +20,11 @@ from Recall.ai; nothing in the call shows Recall branding.
    page `/tile/<signed token>` (name, role, avatar, speaking state; nothing else).
 4. Recall posts status changes to `/v1/recall/status` and live words to
    `/v1/recall/realtime/<signed token>`. The desktop app watches `/v1/meetings/live`.
-5. When the call ends, Claude writes notes (summary, decisions, action items, open questions).
+5. Someone says the colleague's name ("Nova, what did we decide?"). Claude writes a short
+   spoken answer, ElevenLabs reads it in the colleague's voice, and the tile plays it into the
+   call with a caption. Talking over it, or "Nova, stop", cuts it off; "Nova, you can leave"
+   ends its visit. Each colleague picks one of 12 voices and can be set to never speak.
+6. When the call ends, Claude writes notes (summary, decisions, action items, open questions).
    The app files them in the colleague's memory as `memory/meetings/<date>-<title>.md`.
 
 Only the transcript is kept. Recall media is deleted after the call.
@@ -31,6 +35,7 @@ Only the transcript is kept. Recall media is deleted after the call.
 | -------------------------------------------------------------------------------------------------------------------------------------------- | ----------------- |
 | `GET/PUT /v1/meetings/account`, `GET /v1/meetings/colleagues`, `PUT/DELETE /v1/meetings/colleagues/:botId`, `PUT .../avatar`                 | desktop app       |
 | `GET/POST /v1/meetings`, `GET/DELETE /v1/meetings/:id`, `POST /v1/meetings/:id/leave\|approve\|decline`, `GET /v1/meetings/live` (WebSocket) | desktop app       |
+| `GET /v1/meetings/voices/:voiceId/preview?name=` (sample clip)                                                                               | desktop app       |
 | `GET /tile/:token`, `/tile/:token/avatar`, `/tile/:token/live`, `/tile/font.woff2`                                                           | Recall bot camera |
 | `POST /v1/recall/status`, `POST /v1/recall/realtime/:token`                                                                                  | Recall            |
 | email to `*@meet.pintella.ai`                                                                                                                | calendar invites  |
@@ -41,7 +46,8 @@ Only the transcript is kept. Recall media is deleted after the call.
    endpoint `https://meet.pintella.ai/v1/recall/status` for bot status events and copy its
    signing secret (`whsec_...`).
 2. Secrets: `npx wrangler secret put` for `RECALL_API_KEY`, `RECALL_WEBHOOK_SECRET`,
-   `TILE_SECRET` (any random 32+ characters) and `ANTHROPIC_API_KEY`.
+   `TILE_SECRET` (any random 32+ characters), `ANTHROPIC_API_KEY` and `ELEVENLABS_API_KEY`
+   (needs text to speech access; without it colleagues stay silent and only take notes).
 3. Deploy: Cloudflare Workers Builds project `octotek-meetings` (root directory
    `/octotek-cloud/meetings`, build `npm ci`, deploy `npx wrangler deploy`) deploys on each push
    to its production branch. By hand: `npm ci && npx wrangler deploy` from this folder. Either
