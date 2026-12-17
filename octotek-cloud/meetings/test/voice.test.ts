@@ -3,7 +3,7 @@ import { isOwnerSpeaker } from '../src/owner'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting } from '../src/types'
 import { ANSWER_AFTER_QUIET_MS, VoiceDirector } from '../src/voice'
 import { addressedTo } from '../src/voice-addressing'
-import { takeSentences } from '../src/voice-speech'
+import { takeFirstClause, takeSentences } from '../src/voice-speech'
 
 const NOVA = { botId: 'bot-nova', name: 'Nova' }
 const MISO = { botId: 'bot-miso', name: 'Miso' }
@@ -22,8 +22,23 @@ describe('addressedTo', () => {
     expect(addressedTo('I think Nova sent the deck this morning', team)).toBeNull()
     expect(addressedTo('Miso, you can leave now', team)?.intent).toBe('leave')
     expect(addressedTo('Miso, stop talking', team)?.intent).toBe('quiet')
+    expect(addressedTo('Miso, can you remove yourself from the meeting', team)?.intent).toBe(
+      'leave'
+    )
+    expect(addressedTo('Miso, please drop off now', team)?.intent).toBe('leave')
+    expect(addressedTo('Miso, can you drop off the notes later?', team)?.intent).toBe('ask')
     // Short names must be heard exactly.
     expect(addressedTo('Hey Al, thoughts?', [{ botId: 'b', name: 'Ali' }])).toBeNull()
+  })
+})
+
+describe('takeFirstClause', () => {
+  it('cuts the first long enough clause so the voice can start, and keeps the rest', () => {
+    expect(takeFirstClause('Sure, the deck went out Friday, and Sam has it')).toEqual({
+      clause: 'Sure, the deck went out Friday,',
+      rest: 'and Sam has it'
+    })
+    expect(takeFirstClause('Yes, so')).toBeNull()
   })
 })
 

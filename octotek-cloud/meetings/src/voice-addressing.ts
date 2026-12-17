@@ -161,11 +161,21 @@ export function addressedTo(text: string, colleagues: Addressee[]): Addressing |
 
 function intentOf(rest: string[]): Addressing['intent'] {
   const said = ` ${rest.join(' ')} `
+  if (
+    rest.length <= 14 &&
+    / (remove yourself|leave (the|this) (call|meeting)|head out|hang up|exit (the|this) (call|meeting)|(drop|get) (off|out)( of)?( (the|this) (call|meeting)| now)? $)/.test(
+      said
+    )
+  ) {
+    return 'leave'
+  }
   if (rest.length <= 8) {
-    if (/ (please )?(leave|go|drop|hop)( off| now| the call| the meeting)? /.test(said)) {
+    if (
+      / (please )?(leave|go|drop off|hop off)( now| the call| the meeting)?( please)? $/.test(said)
+    ) {
       return 'leave'
     }
-    if (/ you can (go|leave|drop off) /.test(said)) {
+    if (/ you can (go|leave|drop off)( now)? $/.test(said)) {
       return 'leave'
     }
     if (

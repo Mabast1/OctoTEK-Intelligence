@@ -56,7 +56,7 @@ body.away .avatar{opacity:.55;filter:saturate(.4)}
 const SCRIPT = `
 var body=document.body,canvas=document.querySelector('.avatar canvas'),bars=[].slice.call(document.querySelectorAll('.bars i'));
 var statusEl=document.getElementById('status'),captionEl=document.querySelector('.caption');
-var quiet=null,speakers={},tries=0,inCall=false,thinking=false;
+var quiet=null,speakers={},tries=0,inCall=false,thinking=false,voice='idle';
 var audio=null,analyser=null,levels=null,wave=null,peak=.05,playing=[],endsAt=0,captionTimer=null;
 var face=null,picture=null,shownOpen=-1,shownBlink=-1,blinkAt=Date.now()+2500,mouthOpen=0;
 function label(){statusEl.textContent=!inCall?statusEl.dataset.away:body.classList.contains('speaking')?'Speaking':body.classList.contains('checking')?'Checking':thinking?'Thinking':body.classList.contains('listening')?'Listening':'Taking notes'}
@@ -72,7 +72,9 @@ function ensureAudio(){
  levels=new Uint8Array(analyser.frequencyBinCount);return audio;
 }
 function bytes(b64){var s=atob(b64),out=new Uint8Array(s.length);for(var i=0;i<s.length;i++)out[i]=s.charCodeAt(i);return out.buffer}
-function speaking(on){body.classList.toggle('speaking',on);if(!on){bars.forEach(function(b){b.style.height=''})}label()}
+function speaking(on){body.classList.toggle('speaking',on);if(!on){bars.forEach(function(b){b.style.height=''})}mood()}
+// Between its sentences and until its answer is done, it still shows it is working on it.
+function mood(){var quietNow=!playing.length;thinking=quietNow&&(voice==='thinking'||voice==='speaking');body.classList.toggle('thinking',thinking);body.classList.toggle('checking',quietNow&&voice==='checking');label()}
 function say(e){
  var ctx=ensureAudio();if(ctx.state==='suspended')ctx.resume();
  ctx.decodeAudioData(bytes(e.audio)).then(function(buffer){
@@ -80,11 +82,11 @@ function say(e){
   var at=Math.max(ctx.currentTime+.05,endsAt);source.start(at);endsAt=at+buffer.duration;playing.push(source);
   setTimeout(function(){caption(e.text,buffer.duration)},Math.max(0,(at-ctx.currentTime)*1000));
   source.onended=function(){playing=playing.filter(function(p){return p!==source});if(!playing.length){speaking(false);captionTimer=setTimeout(function(){body.classList.remove('captioned')},900)}};
-  thinking=false;body.classList.remove('thinking');body.classList.remove('checking');speaking(true);
+  speaking(true);
  }).catch(function(){});
 }
 function caption(text,seconds){clearTimeout(captionTimer);captionEl.textContent=text;body.classList.add('captioned')}
-function hush(){playing.forEach(function(p){try{p.stop()}catch(_){}});playing=[];endsAt=0;speaking(false);body.classList.remove('captioned')}
+function hush(){voice='idle';playing.forEach(function(p){try{p.stop()}catch(_){}});playing=[];endsAt=0;speaking(false);body.classList.remove('captioned')}
 function frame(){
  var target=0;
  if(analyser&&playing.length){
@@ -107,7 +109,7 @@ requestAnimationFrame(frame);
 function onEvent(e){
  if(e.type==='speaking'){if(e.speaking){speakers[e.speaker]=1}else{delete speakers[e.speaker]}listening(Object.keys(speakers).length>0)}
  else if(e.type==='partial'){listening(true);listening(false)}
- else if(e.type==='voice'){thinking=e.state==='thinking';body.classList.toggle('thinking',thinking);body.classList.toggle('checking',e.state==='checking');label()}
+ else if(e.type==='voice'){voice=e.state;mood()}
  else if(e.type==='say'&&e.audio){say(e)}
  else if(e.type==='hush'){hush()}
  else if(e.type==='meeting'&&e.meeting){var s=e.meeting.state;inCall=s==='in_call';statusEl.dataset.away=s==='waiting_room'?'Waiting to be let in':'Joining';body.classList.toggle('away',!inCall);label()}

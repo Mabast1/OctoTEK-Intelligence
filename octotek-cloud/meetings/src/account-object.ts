@@ -77,7 +77,11 @@ export class AccountObject extends DurableObject<Env> {
       send: (meetingId, event) => this.broadcast(meetingId, event),
       desktop: (botId) => this.lookups.lookupFor(botId),
       keepAlive: (work) => this.ctx.waitUntil(work),
-      log: (message, detail) => console.error(`[meetings] voice ${message}`, detail ?? '')
+      log: (message, detail) =>
+        (message === 'timing' ? console.log : console.error)(
+          `[meetings] voice ${message}`,
+          detail ?? ''
+        )
     })
     return this.voiceDirector
   }

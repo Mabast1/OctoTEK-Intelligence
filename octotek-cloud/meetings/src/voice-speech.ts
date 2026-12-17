@@ -25,6 +25,8 @@ export type ReplyHooks = {
   /** Runs a lookup on the owner's computer, where the colleague has its own tools; null when no
    *  computer of the owner's is connected. Resolves with what it found, in words. */
   lookup: ((request: string, signal: AbortSignal) => Promise<string>) | null
+  /** Leaves the call after the goodbye is heard; null when this speaker can't send it away. */
+  leave: (() => Promise<void>) | null
 }
 
 export type ReplyWriter = (
@@ -61,7 +63,8 @@ function systemPrompt(input: ReplyInput): string {
       '- Everyone in the call hears you. Share only what suits everyone present. Lookups only read: never change, send or create anything during the call; offer to do it afterward.',
       '- If the question is unclear, ask one short clarifying question.',
       "- Never read out links, IDs or long numbers digit by digit. Don't greet again or say your own name unless asked.",
-      '- Use American English and never use em dashes.'
+      '- Use American English and never use em dashes.',
+      '- If you are asked to leave, drop off or remove yourself from the call, call leave_call and say nothing else.'
     ].join('\n')
   ]
     .filter(Boolean)
@@ -113,10 +116,32 @@ export function takeSentences(
 }
 
 const LOOKUP_TOOL = 'ask_my_computer'
+const LEAVE_TOOL = 'leave_call'
+const GOODBYE = "Sure thing. I'll head out now and send the notes after the call."
+/** The first words are spoken as soon as a clause this long is written, not a whole sentence. */
+const FIRST_CLAUSE_CHARS = 24
 const MAX_ROUNDS = 5
 const FILLER = 'One sec, let me check.'
 
-function tools(input: ReplyInput, withLookup: boolean) {
+/** The first clause of a reply, cut at a comma, so the voice starts sooner. */
+export function takeFirstClause(buffer: string): { clause: string; rest: string } | null {
+  const comma = /[,;:]\s+(?=\S)/g
+  for (let match = comma.exec(buffer); match; match = comma.exec(buffer)) {
+    const end = match.index + match[0].length
+    if (buffer.slice(0, end).trim().length >= FIRST_CLAUSE_CHARS) {
+      return { clause: buffer.slice(0, end).trim(), rest: buffer.slice(end) }
+    }
+  }
+  return null
+}
+
+function tools(input: ReplyInput, withLookup: boolean, withLeave: boolean) {
+  const leave = {
+    name: LEAVE_TOOL,
+    description:
+      'Leaves this call, after a short goodbye. Use it only when you are asked to leave, drop off or remove yourself.',
+    input_schema: { type: 'object' as const, properties: {} }
+  }
   const lookup = {
     name: LOOKUP_TOOL,
     description: `Hands a lookup to your full self on ${input.ownerName}'s computer, where you have your files, memory, notes from past meetings, repos and every connected app (Jira, Slack, GitHub, email, calendar and more). Use it whenever the answer lives in ${input.ownerName}'s or the team's own information. It takes 15 to 60 seconds and only reads. Write the request so it stands on its own: what to find and any names, keys or dates mentioned in the call.`,
@@ -132,7 +157,8 @@ function tools(input: ReplyInput, withLookup: boolean) {
   return [
     { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 },
     { type: 'web_fetch_20260318' as const, name: 'web_fetch' as const, max_uses: 3 },
-    ...(withLookup ? [lookup] : [])
+    ...(withLookup ? [lookup] : []),
+    ...(withLeave ? [leave] : [])
   ]
 }
 
@@ -153,8 +179,15 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
       betas: ['server-side-fallback-2026-07-01'],
       fallbacks: 'default' as const,
       output_config: { effort: 'low' as const },
-      system: systemPrompt(input),
-      tools: tools(input, hooks.lookup !== null)
+      // The colleague's own words stay the same all call: cached, each answer starts sooner.
+      system: [
+        {
+          type: 'text' as const,
+          text: systemPrompt(input),
+          cache_control: { type: 'ephemeral' as const }
+        }
+      ],
+      tools: tools(input, hooks.lookup !== null, hooks.leave !== null)
     }
     const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [
       { role: 'user', content: userPrompt(input) }
@@ -205,6 +238,14 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
           }
           reply.gate = 'open'
         }
+        if (!saidAny) {
+          const first = takeFirstClause(buffer)
+          if (first && !/[.!?]\s/.test(first.clause)) {
+            saidThisRound = true
+            say(first.clause)
+            buffer = first.rest
+          }
+        }
         const { sentences, rest } = takeSentences(buffer, false)
         buffer = rest
         for (const sentence of sentences) {
@@ -241,6 +282,12 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
       }
       // Reaching for a tool means it decided to answer.
       reply.gate = 'open'
+      if (hooks.leave && uses.some((use) => use.name === LEAVE_TOOL)) {
+        say(GOODBYE)
+        await spoken
+        await hooks.leave()
+        return
+      }
       if (!saidThisRound) {
         say(FILLER)
       }

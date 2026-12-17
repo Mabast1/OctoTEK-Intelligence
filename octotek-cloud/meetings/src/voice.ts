@@ -28,8 +28,11 @@ export type VoiceDeps = {
   log: (message: string, detail?: unknown) => void
 }
 
-/** How long a speaker must stay quiet before a colleague answers them. */
-export const ANSWER_AFTER_QUIET_MS = 900
+/** How long a speaker must stay quiet before a colleague answers them. The transcript only
+ *  arrives once the speech service heard them stop, so this is on top of that pause. */
+export const ANSWER_AFTER_QUIET_MS = 600
+/** A finished question needs less waiting: they are done asking. */
+export const ANSWER_QUESTION_AFTER_MS = 250
 /** After it is spoken to or answers, a colleague stays in the conversation this long: whatever
  *  is said next may be for it without its name, and it decides whether to answer. */
 const ENGAGED_MS = 90_000
@@ -214,16 +217,18 @@ export class VoiceDirector {
       room.turns.delete(speaker)
       return
     }
-    this.queue(meetingId, asked, ANSWER_AFTER_QUIET_MS)
+    this.queue(
+      meetingId,
+      asked,
+      /[?]\s*$/.test(turn) ? ANSWER_QUESTION_AFTER_MS : ANSWER_AFTER_QUIET_MS
+    )
   }
 
   private queue(meetingId: string, asked: Asked, delayMs: number): void {
     const room = this.room(meetingId)
     this.clearPending(room)
     room.pending = { ...asked, timer: setTimeout(() => this.fire(meetingId), delayMs) }
-    if (!asked.maybe) {
-      this.deps.send(meetingId, { type: 'voice', botId: asked.botId, state: 'thinking' })
-    }
+    this.deps.send(meetingId, { type: 'voice', botId: asked.botId, state: 'thinking' })
     this.deps.keepAlive(new Promise((resolve) => setTimeout(resolve, delayMs + 50)))
   }
 
@@ -319,10 +324,13 @@ export class VoiceDirector {
     const voiceId = colleague.voiceId ?? defaultVoiceFor(colleague.botId)
     const said: string[] = []
     /** `aside`: a word while it keeps checking, which leaves it checking. */
+    const startedAt = this.deps.now()
+    let wroteAt = 0
     const say = async (sentence: string, aside = false): Promise<void> => {
       if (active.abort.signal.aborted) {
         return
       }
+      wroteAt ||= this.deps.now()
       const audio = await this.deps.speak!(sentence, voiceId, {
         previous: said.at(-1),
         signal: active.abort.signal
@@ -344,6 +352,14 @@ export class VoiceDirector {
         text: sentence,
         audio: toBase64(audio)
       })
+      if (said.length === 0) {
+        // Where the wait goes: writing the first words, then voicing them.
+        this.deps.log('timing', {
+          written: wroteAt - startedAt,
+          voiced: this.deps.now() - wroteAt,
+          total: this.deps.now() - startedAt
+        })
+      }
       said.push(sentence)
     }
 
@@ -400,6 +416,10 @@ export class VoiceDirector {
         },
         {
           onSentence: (sentence) => say(sentence),
+          leave: async () => {
+            await new Promise((resolve) => setTimeout(resolve, LEAVE_AFTER_GOODBYE_MS))
+            await this.deps.leave(meetingId, pending.botId)
+          },
           onChecking: () => {
             active.phase = 'checking'
             this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'checking' })
