@@ -53,11 +53,17 @@ describe('VoiceDirector', () => {
     const nova = { ...NOVA, role: 'Designer', soul: '', speaking } as unknown as ColleagueProfile
     const sent: LiveEvent[] = []
     const spoken: string[] = []
+    const asked: { question: string; maybe: boolean }[] = []
     let release: () => void = () => {}
     const director = new VoiceDirector({
       now: () => Date.now(),
       productName: 'Pintella™',
       reply: async (input, hooks, signal) => {
+        asked.push({ question: input.question, maybe: input.maybe ?? false })
+        // Not meant for it: stays quiet, as the real writer does on SKIP.
+        if (input.maybe && !input.question.includes('?')) {
+          return
+        }
         await hooks.onSentence(`About ${input.question}.`)
         if (checks && hooks.lookup) {
           hooks.onChecking()
@@ -86,7 +92,7 @@ describe('VoiceDirector', () => {
       keepAlive: () => {},
       log: () => {}
     })
-    return { director, sent, spoken, finish: () => release() }
+    return { director, sent, spoken, asked, finish: () => release() }
   }
 
   it('answers only after the speaker pauses, and stops when someone talks over it', async () => {
@@ -130,5 +136,63 @@ describe('VoiceDirector', () => {
       'Found the plan.'
     ])
     expect(spoken).toEqual(['About Nova, what is the plan?. Found the plan.'])
+  })
+
+  it('keeps answering follow-ups without its name, and stays quiet for talk not meant for it', async () => {
+    const { director, sent, asked, finish } = setup('addressed', true)
+    await director.heard('m1', 'Sam', 'Nova, what is the plan?')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
+    finish()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(sent.at(-1)).toEqual({ type: 'voice', botId: 'bot-nova', state: 'idle' })
+
+    // A minute later, no name: still part of the conversation.
+    await vi.advanceTimersByTimeAsync(60_000)
+    await director.heard('m1', 'Sam', 'what happened to the octopus?')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
+    finish()
+    await vi.advanceTimersByTimeAsync(5_000)
+    await director.heard('m1', 'Alex', 'I can take that one.')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
+    expect(asked).toEqual([
+      { question: 'Nova, what is the plan?', maybe: false },
+      { question: 'what happened to the octopus?', maybe: false },
+      { question: 'I can take that one.', maybe: true }
+    ])
+    const says = sent.filter((event) => event.type === 'say').map((event) => event.text)
+    expect(says.at(-1)).toBe('Found the plan.')
+    expect(says).toHaveLength(4)
+
+    // Long after the last word, a bare question is the room's again.
+    await vi.advanceTimersByTimeAsync(120_000)
+    await director.heard('m1', 'Sam', 'what is for lunch?')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS * 2)
+    expect(asked).toHaveLength(3)
+  })
+
+  it('answers a question asked while it is still checking right after, without dropping either', async () => {
+    const { director, sent, asked, finish } = setup('addressed', true)
+    await director.heard('m1', 'Sam', 'Nova, what is the plan?')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
+    expect(sent.at(-1)).toEqual({ type: 'voice', botId: 'bot-nova', state: 'checking' })
+    await vi.advanceTimersByTimeAsync(5_000)
+    await director.heard('m1', 'Sam', 'can you take a look at what we spoke about last?')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS * 2)
+    expect(sent.some((event) => event.type === 'hush')).toBe(false)
+    expect(asked).toHaveLength(1)
+    finish()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(asked.map((entry) => entry.question)).toEqual([
+      'Nova, what is the plan?',
+      'can you take a look at what we spoke about last?'
+    ])
+    finish()
+    await vi.advanceTimersByTimeAsync(10_000)
+    expect(sent.filter((event) => event.type === 'say').map((event) => event.text)).toEqual([
+      'About Nova, what is the plan?.',
+      'Found the plan.',
+      'About can you take a look at what we spoke about last?.',
+      'Found the plan.'
+    ])
   })
 })

@@ -12,6 +12,8 @@ export type ReplyInput = {
   transcript: string
   speaker: string
   question: string
+  /** They didn't say the name: the colleague decides whether this was meant for it. */
+  maybe?: boolean
 }
 
 /** What an answer may do besides talk. */
@@ -38,11 +40,15 @@ export type Speaker = (
 ) => Promise<ArrayBuffer>
 
 const MAX_TRANSCRIPT_CHARS = 24_000
+const SKIP = 'SKIP'
 
 function systemPrompt(input: ReplyInput): string {
   const soul = input.colleague.soul.trim()
   return [
-    `You are ${input.colleague.name}, ${input.ownerName}'s ${input.colleague.role || 'colleague'}, a ${input.productName} colleague attending a live video call. Someone in the call just spoke to you by name, and what you write is spoken aloud in your voice right away.`,
+    `You are ${input.colleague.name}, ${input.ownerName}'s ${input.colleague.role || 'colleague'}, a ${input.productName} colleague attending a live video call. ${input.maybe ? 'You are already talking with people in the call, and someone just spoke again without saying your name.' : 'Someone in the call just spoke to you by name.'} What you write is spoken aloud in your voice right away.`,
+    input.maybe
+      ? `If what they said was meant for someone else in the call, or needs no answer from you, reply with exactly ${SKIP} and nothing else. If it is a follow-up, a question for the room you can help with, or a request to you, answer it.`
+      : '',
     soul ? `Who you are, in your own words:\n${soul.slice(0, 4000)}` : '',
     [
       'How to answer:',
@@ -73,7 +79,7 @@ function userPrompt(input: ReplyInput): string {
     '<call_so_far>',
     transcript || '(nothing yet)',
     '</call_so_far>',
-    `${input.speaker} just said to you: "${input.question}"`,
+    `${input.speaker} just said${input.maybe ? '' : ' to you'}: "${input.question}"`,
     'Your spoken reply:'
   ]
     .filter(Boolean)
@@ -156,6 +162,10 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
     let fast = true
     let spoken = Promise.resolve()
     let saidAny = false
+    // Unaddressed lines start undecided: a reply of SKIP means stay quiet.
+    const reply: { gate: 'undecided' | 'open' | 'skipped' } = {
+      gate: input.maybe ? 'undecided' : 'open'
+    }
     const say = (sentence: string) => {
       saidAny = true
       spoken = spoken.then(() => hooks.onSentence(sentence))
@@ -179,7 +189,22 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
       let buffer = ''
       let saidThisRound = false
       stream.on('text', (delta) => {
+        if (reply.gate === 'skipped') {
+          return
+        }
         buffer += delta
+        if (reply.gate === 'undecided') {
+          const head = buffer.trimStart()
+          if (head.length < SKIP.length && SKIP.startsWith(head)) {
+            return
+          }
+          if (head.startsWith(SKIP)) {
+            reply.gate = 'skipped'
+            buffer = ''
+            return
+          }
+          reply.gate = 'open'
+        }
         const { sentences, rest } = takeSentences(buffer, false)
         buffer = rest
         for (const sentence of sentences) {
@@ -188,9 +213,17 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
         }
       })
       const message = await stream.finalMessage()
+      if (reply.gate === 'skipped') {
+        return
+      }
       if (message.stop_reason === 'refusal') {
-        say("Sorry, I can't help with that one.")
+        if (reply.gate !== 'undecided') {
+          say("Sorry, I can't help with that one.")
+        }
         break
+      }
+      if (reply.gate === 'undecided' && buffer.trim() === SKIP) {
+        return
       }
       for (const sentence of takeSentences(buffer, true).sentences) {
         saidThisRound = true
@@ -206,6 +239,8 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
       if (message.stop_reason !== 'tool_use' || uses.length === 0) {
         break
       }
+      // Reaching for a tool means it decided to answer.
+      reply.gate = 'open'
       if (!saidThisRound) {
         say(FILLER)
       }
@@ -239,7 +274,7 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
       }
       messages.push({ role: 'user', content: results })
     }
-    if (!saidAny) {
+    if (!saidAny && !input.maybe) {
       say("Sorry, I didn't catch an answer for that one.")
     }
     await spoken

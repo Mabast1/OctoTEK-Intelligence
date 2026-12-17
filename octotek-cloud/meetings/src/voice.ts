@@ -29,8 +29,11 @@ export type VoiceDeps = {
 
 /** How long a speaker must stay quiet before a colleague answers them. */
 export const ANSWER_AFTER_QUIET_MS = 900
-/** After answering, the same person may ask a follow-up without the name this long. */
-const FOLLOW_UP_MS = 30_000
+/** After it is spoken to or answers, a colleague stays in the conversation this long: whatever
+ *  is said next may be for it without its name, and it decides whether to answer. */
+const ENGAGED_MS = 90_000
+/** A lookup still running this long gets a short word in the call, so nobody thinks it froze. */
+const STILL_CHECKING_MS = 20_000
 /** Words someone must say over a colleague before it stops talking. */
 const BARGE_IN_WORDS = 3
 const CONTEXT_LINES = 80
@@ -60,8 +63,12 @@ type Pending = {
   speaker: string
   text: string
   intent: Addressing['intent']
+  /** Said without its name while it is in the conversation: it answers only if it was meant for it. */
+  maybe: boolean
   timer: ReturnType<typeof setTimeout>
 }
+
+type Asked = Omit<Pending, 'timer'>
 
 type Active = {
   botId: string
@@ -71,12 +78,16 @@ type Active = {
   phase: 'thinking' | 'checking' | 'speaking'
   /** When the audio sent so far should have finished playing. */
   audibleUntil: number
+  /** It already looked something up: talk in the room no longer throws that work away. */
+  looked: boolean
 }
 
 type Room = {
   pending?: Pending
   active?: Active
-  followUp?: { botId: string; speaker: string; until: number }
+  engaged?: { botId: string; speaker: string; until: number }
+  /** Said to a colleague while it was still working on its last answer; answered right after it. */
+  queued?: Asked
   /** What each person has said since they last paused, so a name and its question join up. */
   turns: Map<string, { text: string; at: number }>
 }
@@ -129,16 +140,20 @@ export class VoiceDirector {
 
     const colleagues = await this.speakers(meeting)
     let addressing = addressedTo(turn, colleagues)
+    let maybe = false
     if (!addressing && room.pending?.speaker === speaker) {
       addressing = { botId: room.pending.botId, intent: room.pending.intent }
+      maybe = room.pending.maybe
     }
+    const engaged = room.engaged
     if (
       !addressing &&
-      room.followUp?.speaker === speaker &&
-      room.followUp.until > now &&
-      isQuestion(text)
+      engaged &&
+      engaged.until > now &&
+      colleagues.some((entry) => entry.botId === engaged.botId)
     ) {
-      addressing = { botId: room.followUp.botId, intent: 'ask' }
+      addressing = { botId: engaged.botId, intent: 'ask' }
+      maybe = !(engaged.speaker === speaker && isQuestion(text))
     }
     if (!addressing) {
       this.wait(meetingId)
@@ -150,22 +165,45 @@ export class VoiceDirector {
     }
     if (addressing.intent === 'quiet') {
       this.hush(meetingId, addressing.botId)
-      room.followUp = undefined
+      room.queued = undefined
       room.turns.delete(speaker)
       this.clearPending(room)
       return
     }
-    this.clearPending(room)
-    const pending: Pending = {
+    if (!maybe) {
+      room.engaged = { botId: addressing.botId, speaker, until: now + ENGAGED_MS }
+    }
+    const asked: Asked = {
       botId: addressing.botId,
       speaker,
       text: turn,
       intent: addressing.intent,
-      timer: setTimeout(() => this.fire(meetingId), ANSWER_AFTER_QUIET_MS)
+      maybe
     }
-    room.pending = pending
-    this.deps.send(meetingId, { type: 'voice', botId: addressing.botId, state: 'thinking' })
-    this.deps.keepAlive(new Promise((resolve) => setTimeout(resolve, ANSWER_AFTER_QUIET_MS + 50)))
+    // Still thinking or checking for this colleague: never cut that short, answer this next.
+    const active = room.active
+    if (
+      active?.botId === addressing.botId &&
+      active.phase !== 'speaking' &&
+      addressing.intent === 'ask'
+    ) {
+      if (!maybe || !room.queued || room.queued.maybe) {
+        room.queued = asked
+      }
+      room.turns.delete(speaker)
+      return
+    }
+    this.queue(meetingId, asked, ANSWER_AFTER_QUIET_MS)
+  }
+
+  private queue(meetingId: string, asked: Asked, delayMs: number): void {
+    const room = this.room(meetingId)
+    this.clearPending(room)
+    room.pending = { ...asked, timer: setTimeout(() => this.fire(meetingId), delayMs) }
+    if (!asked.maybe) {
+      this.deps.send(meetingId, { type: 'voice', botId: asked.botId, state: 'thinking' })
+    }
+    this.deps.keepAlive(new Promise((resolve) => setTimeout(resolve, delayMs + 50)))
   }
 
   /** Someone is still talking: an answer waits, and one being said stops if they talk over it. */
@@ -178,7 +216,7 @@ export class VoiceDirector {
     const words = text.trim().split(/\s+/).filter(Boolean).length
     const active = room.active
     const talking =
-      active?.phase === 'thinking' ||
+      (active?.phase === 'thinking' && !active.looked) ||
       (active?.phase === 'speaking' && active.audibleUntil > this.deps.now())
     if (active && talking && words >= BARGE_IN_WORDS && speaker) {
       this.hush(meetingId, active.botId)
@@ -253,12 +291,14 @@ export class VoiceDirector {
       answer: `a${++this.answers}`,
       abort: new AbortController(),
       phase: 'thinking',
-      audibleUntil: 0
+      audibleUntil: 0,
+      looked: false
     }
     room.active = active
     const voiceId = colleague.voiceId ?? defaultVoiceFor(colleague.botId)
     const said: string[] = []
-    const say = async (sentence: string): Promise<void> => {
+    /** `aside`: a word while it keeps checking, which leaves it checking. */
+    const say = async (sentence: string, aside = false): Promise<void> => {
       if (active.abort.signal.aborted) {
         return
       }
@@ -269,7 +309,7 @@ export class VoiceDirector {
       if (active.abort.signal.aborted) {
         return
       }
-      if (active.phase !== 'speaking') {
+      if (!aside && active.phase !== 'speaking') {
         active.phase = 'speaking'
         this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'speaking' })
       }
@@ -299,6 +339,11 @@ export class VoiceDirector {
       const desktop = this.deps.desktop(pending.botId)
       const lookup = desktop
         ? async (request: string, signal: AbortSignal): Promise<string> => {
+            const still = setTimeout(() => {
+              if (active.phase === 'checking' && !signal.aborted) {
+                void say('Still checking, give me a moment.', true).catch(() => undefined)
+              }
+            }, STILL_CHECKING_MS)
             const found = await desktop(
               {
                 meetingId,
@@ -311,8 +356,9 @@ export class VoiceDirector {
                 recent: transcriptText(lines.slice(-RECENT_LINES))
               },
               signal
-            )
+            ).finally(() => clearTimeout(still))
             if (!signal.aborted) {
+              active.looked = true
               active.phase = 'thinking'
               this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'thinking' })
             }
@@ -328,10 +374,11 @@ export class VoiceDirector {
           people: meeting.people,
           transcript: transcriptText(lines),
           speaker: pending.speaker,
-          question: pending.text
+          question: pending.text,
+          maybe: pending.maybe
         },
         {
-          onSentence: say,
+          onSentence: (sentence) => say(sentence),
           onChecking: () => {
             active.phase = 'checking'
             this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'checking' })
@@ -345,17 +392,25 @@ export class VoiceDirector {
         throw error
       }
     } finally {
-      if (room.active === active) {
+      const current = room.active === active
+      if (current) {
         room.active = undefined
-        room.followUp = {
-          botId: pending.botId,
-          speaker: pending.speaker,
-          until: this.deps.now() + FOLLOW_UP_MS
+        if (said.length > 0 || !pending.maybe) {
+          room.engaged = {
+            botId: pending.botId,
+            speaker: pending.speaker,
+            until: this.deps.now() + ENGAGED_MS
+          }
         }
         this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'idle' })
       }
       if (said.length > 0) {
         await this.deps.addSpokenLine(meetingId, pending.botId, colleague.name, said.join(' '))
+      }
+      const next = room.queued
+      if (current && next && !room.active && !room.pending && this.rooms.get(meetingId) === room) {
+        room.queued = undefined
+        this.queue(meetingId, next, 0)
       }
     }
   }
