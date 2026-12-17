@@ -42,8 +42,10 @@ Only the transcript is kept. Recall media is deleted after the call.
    signing secret (`whsec_...`).
 2. Secrets: `npx wrangler secret put` for `RECALL_API_KEY`, `RECALL_WEBHOOK_SECRET`,
    `TILE_SECRET` (any random 32+ characters) and `ANTHROPIC_API_KEY`.
-3. Deploy: `npm ci && npx wrangler deploy` from this folder. That adds the
-   `meet.pintella.ai` custom domain (pintella.ai must be a zone in the same Cloudflare account).
+3. Deploy: Cloudflare Workers Builds project `octotek-meetings` (root directory
+   `/octotek-cloud/meetings`, build `npm ci`, deploy `npx wrangler deploy`) deploys on each push
+   to its production branch. By hand: `npm ci && npx wrangler deploy` from this folder. Either
+   adds the `meet.pintella.ai` custom domain (pintella.ai is a zone in the same account).
 4. Email: in Cloudflare Email Routing for `meet.pintella.ai`, turn routing on and send the
    catch-all address to the Worker `octotek-meetings`.
 5. Check: `curl https://meet.pintella.ai/v1/health`.
