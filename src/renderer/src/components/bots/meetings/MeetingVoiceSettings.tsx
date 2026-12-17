@@ -106,7 +106,7 @@ export function MeetingVoiceSettings({
           toast.error(
             answer.error === 'voice_not_configured' || answer.error === 'failed'
               ? t('bots.meetings.voiceUnavailable', 'Voices aren’t available yet. Try again later.')
-              : t('bots.meetings.error', 'Something went wrong. Try again.')
+              : t('bots.meetings.error.failed', 'Something went wrong. Try again.')
           )
           return
         }

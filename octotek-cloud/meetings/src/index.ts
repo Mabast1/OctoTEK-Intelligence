@@ -274,7 +274,11 @@ async function voicePreview(env: Env, voiceId: string, rawName: string): Promise
   if (!isVoiceId(voiceId)) {
     return json(404, { error: 'unknown_voice' })
   }
-  const name = rawName.replace(/[^\p{L}\p{N} '.-]/gu, '').trim().slice(0, 40) || 'your colleague'
+  const name =
+    rawName
+      .replace(/[^\p{L}\p{N} '.-]/gu, '')
+      .trim()
+      .slice(0, 40) || 'your colleague'
   const key = new Request(`https://voice-preview.invalid/${voiceId}/${encodeURIComponent(name)}`)
   const cache = (caches as unknown as { default: Cache }).default
   const cached = await cache.match(key)
