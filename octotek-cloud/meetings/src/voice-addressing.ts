@@ -1,0 +1,189 @@
+// Whether a spoken line talks to one of the colleagues in the call, and what it wants. Speech to text
+// spells names loosely ("Miso" heard as "Meso" or "Mi so"), so names match within one letter.
+
+export type Addressee = { botId: string; name: string }
+
+export type Addressing = {
+  botId: string
+  /** What to answer: leave the call, go quiet, or reply to the question. */
+  intent: 'leave' | 'quiet' | 'ask'
+}
+
+const REQUEST = new Set([
+  'what',
+  'whats',
+  "what's",
+  'why',
+  'how',
+  'when',
+  'where',
+  'who',
+  'which',
+  'can',
+  'could',
+  'would',
+  'will',
+  'do',
+  'does',
+  'did',
+  'is',
+  'are',
+  'should',
+  'tell',
+  'give',
+  'summarize',
+  'recap',
+  'remind',
+  'explain',
+  'please',
+  'any',
+  'leave',
+  'stop',
+  'you'
+])
+
+const FILLERS = new Set([
+  'hey',
+  'hi',
+  'hello',
+  'ok',
+  'okay',
+  'so',
+  'and',
+  'um',
+  'uh',
+  'yo',
+  'well',
+  'right',
+  'alright',
+  'now',
+  'oh',
+  'but'
+])
+
+function words(text: string): string[] {
+  return text
+    .toLowerCase()
+    .normalize('NFKD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .split(/[^a-z0-9']+/)
+    .filter(Boolean)
+}
+
+function editDistanceAtMostOne(a: string, b: string): boolean {
+  if (a === b) {
+    return true
+  }
+  if (Math.abs(a.length - b.length) > 1) {
+    return false
+  }
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++
+      j++
+      continue
+    }
+    if (++edits > 1) {
+      return false
+    }
+    if (a.length > b.length) {
+      i++
+    } else if (b.length > a.length) {
+      j++
+    } else {
+      i++
+      j++
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1
+}
+
+/** One heard word (or two run together) against a name: short names must match exactly. */
+function sounds(heard: string[], at: number, name: string): number {
+  const one = heard[at]
+  if (!one) {
+    return 0
+  }
+  const close = (candidate: string) =>
+    candidate === name || (name.length >= 4 && editDistanceAtMostOne(candidate, name))
+  if (close(one)) {
+    return 1
+  }
+  const two = heard[at + 1]
+  return two && close(one + two) ? 2 : 0
+}
+
+function nameKey(name: string): string {
+  return words(name)[0] ?? ''
+}
+
+/**
+ * The colleague a line speaks to, when its name opens the line (after a "hey" or "okay") and is
+ * followed by a pause or a request, or closes it ("what do you think, Nova?").
+ */
+export function addressedTo(text: string, colleagues: Addressee[]): Addressing | null {
+  const heard = words(text)
+  if (heard.length === 0) {
+    return null
+  }
+  let start = 0
+  while (start < heard.length - 1 && start < 2 && FILLERS.has(heard[start]!)) {
+    start++
+  }
+  for (const colleague of colleagues) {
+    const name = nameKey(colleague.name)
+    if (!name) {
+      continue
+    }
+    const opening = sounds(heard, start, name)
+    const closingAt = Math.max(start + 1, heard.length - 2)
+    let closing = 0
+    for (let at = closingAt; at < heard.length && !closing; at++) {
+      const span = sounds(heard, at, name)
+      closing = span && at + span >= heard.length ? span : 0
+    }
+    // An opening name needs a pause after it or a request behind it: "Nova sent the deck" is news.
+    const asked =
+      opening &&
+      (/[,!?:.]$/.test(text.trim().split(/\s+/)[start + opening - 1] ?? '') ||
+        REQUEST.has(heard[start + opening] ?? ''))
+    if (!asked && !closing) {
+      continue
+    }
+    const rest = asked ? heard.slice(start + opening) : heard.slice(0, heard.length - closing)
+    return { botId: colleague.botId, intent: intentOf(rest) }
+  }
+  return null
+}
+
+function intentOf(rest: string[]): Addressing['intent'] {
+  const said = ` ${rest.join(' ')} `
+  if (rest.length <= 8) {
+    if (/ (please )?(leave|go|drop|hop)( off| now| the call| the meeting)? /.test(said)) {
+      return 'leave'
+    }
+    if (/ you can (go|leave|drop off) /.test(said)) {
+      return 'leave'
+    }
+    if (
+      / (stop talking|be quiet|quiet|hush|shush|stop|mute|stay quiet|that's enough) /.test(said)
+    ) {
+      return 'quiet'
+    }
+  }
+  return 'ask'
+}
+
+/** A line that clearly asks something, for follow-ups that skip the name. */
+export function isQuestion(text: string): boolean {
+  const trimmed = text.trim()
+  if (trimmed.endsWith('?')) {
+    return true
+  }
+  return /^(what|why|how|when|where|who|which|can|could|would|will|do|does|did|is|are|should|tell me|any)\b/i.test(
+    trimmed
+  )
+}

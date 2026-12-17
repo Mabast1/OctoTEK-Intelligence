@@ -1,6 +1,7 @@
-// The page a colleague's bot shows as its camera (1280x720, about 15 fps, no WebGL): its avatar,
-// alive. It floats while idle, leans in and glows while people talk, and says plainly that it is
-// taking notes. Everything is drawn here; nothing from the meeting service shows.
+// The page a colleague's bot shows as its camera (1280x720): its avatar, alive. It floats while idle,
+// leans in while people talk, thinks when asked something, and speaks: the page plays the answer's
+// audio (which the call hears as the bot's voice), moves with it and captions it. Drawn for video:
+// flat color fields and few moving pixels, since noise and big animated glows blur in the call.
 
 export type TileView = {
   name: string
@@ -18,6 +19,107 @@ function escapeHtml(text: string): string {
 
 const SAFE_COLOR = /^#[0-9a-f]{6}$/i
 
+const STYLE = `
+*{box-sizing:border-box;margin:0}
+html,body{width:1280px;height:720px;overflow:hidden;background:#101018;font-family:Outfit,system-ui,sans-serif;color:#f6f4fa}
+.stage{position:absolute;inset:0;background:radial-gradient(70% 90% at 50% 58%,color-mix(in srgb,var(--c) 30%,#101018) 0%,#101018 72%)}
+.halo{position:absolute;left:50%;top:50%;width:600px;height:600px;margin:-300px 0 0 -300px;border-radius:50%;
+ background:radial-gradient(circle,color-mix(in srgb,var(--c) 42%,transparent) 0%,transparent 68%);opacity:.45;transition:opacity .5s ease}
+.avatar{position:absolute;left:50%;top:50%;width:512px;height:512px;margin:-268px 0 0 -256px;transition:transform .6s cubic-bezier(.3,1.4,.5,1);transform-origin:50% 85%}
+.float{width:100%;height:100%;animation:float 6s ease-in-out infinite}
+.voice{width:100%;height:100%;transform-origin:50% 90%;will-change:transform}
+.avatar img{display:block;width:512px;height:512px;object-fit:contain;filter:drop-shadow(0 26px 34px rgba(0,0,0,.42))}
+.initial{width:100%;height:100%;border-radius:50%;display:grid;place-items:center;font-size:210px;font-weight:700;
+ background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--c) 70%,#fff),var(--c));box-shadow:0 30px 60px rgba(0,0,0,.38)}
+.pill{position:absolute;top:34px;right:38px;display:flex;align-items:center;gap:12px;padding:12px 22px 12px 18px;
+ border-radius:999px;background:#1b1b26;border:1px solid rgba(255,255,255,.1);font-size:23px;font-weight:500}
+.dot{width:12px;height:12px;border-radius:50%;background:#ff4d6d}
+body.thinking .dot{background:#ffc24b}
+body.speaking .dot{background:color-mix(in srgb,var(--c) 70%,#fff)}
+.plate{position:absolute;left:42px;bottom:36px;display:flex;flex-direction:column;gap:2px}
+.plate b{font-size:42px;font-weight:700;letter-spacing:-.01em}
+.plate span{font-size:23px;font-weight:400;opacity:.7}
+.bars{position:absolute;right:46px;bottom:48px;display:flex;gap:7px;align-items:flex-end;height:40px;opacity:0;transition:opacity .3s}
+.bars i{display:block;width:8px;border-radius:4px;background:color-mix(in srgb,var(--c) 75%,#fff);height:8px}
+body.listening .bars,body.speaking .bars{opacity:1}
+body.listening .bars i{animation:bars 1.1s ease-in-out infinite}
+.bars i:nth-child(2){animation-delay:.15s}.bars i:nth-child(3){animation-delay:.3s}.bars i:nth-child(4){animation-delay:.45s}
+body.listening .avatar{transform:rotate(-3deg)}
+body.listening .halo{opacity:.7}
+body.thinking .avatar{transform:rotate(4deg) translateY(-6px)}
+body.thinking .halo{opacity:.75}
+body.speaking .halo{opacity:.9}
+.think{position:absolute;left:50%;top:92px;transform:translateX(-50%);display:flex;gap:12px;opacity:0;transition:opacity .3s}
+.think i{width:16px;height:16px;border-radius:50%;background:#fff;opacity:.35}
+body.thinking .think{opacity:1}
+body.thinking .think i{animation:think 1.2s ease-in-out infinite}
+.think i:nth-child(2){animation-delay:.2s}.think i:nth-child(3){animation-delay:.4s}
+.caption{position:absolute;left:50%;bottom:30px;transform:translateX(-50%);width:max-content;max-width:700px;padding:14px 24px;border-radius:18px;
+ background:#16161f;border:1px solid rgba(255,255,255,.08);font-size:26px;line-height:1.3;font-weight:500;text-align:center;
+ opacity:0;transition:opacity .25s}
+body.captioned .caption{opacity:1}
+body.captioned .avatar{margin-top:-292px}
+body.away .avatar{opacity:.55;filter:saturate(.4)}
+@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-10px)}}
+@keyframes bars{0%,100%{height:8px}50%{height:34px}}
+@keyframes think{0%,100%{opacity:.3;transform:translateY(0)}50%{opacity:1;transform:translateY(-8px)}}
+`
+
+// Plain ES5-style script: it runs in the bot's browser with nothing loaded around it.
+const SCRIPT = `
+var body=document.body,voice=document.querySelector('.voice'),bars=[].slice.call(document.querySelectorAll('.bars i'));
+var statusEl=document.getElementById('status'),captionEl=document.querySelector('.caption');
+var quiet=null,speakers={},tries=0,inCall=false,thinking=false;
+var audio=null,analyser=null,levels=null,playing=[],endsAt=0,captionTimer=null;
+function label(){statusEl.textContent=!inCall?statusEl.dataset.away:body.classList.contains('speaking')?'Speaking':thinking?'Thinking':body.classList.contains('listening')?'Listening':'Taking notes'}
+function listening(on){clearTimeout(quiet);if(on){body.classList.add('listening');label()}else{quiet=setTimeout(function(){body.classList.remove('listening');label()},1400)}}
+function ensureAudio(){
+ if(audio)return audio;
+ var Ctx=window.AudioContext||window.webkitAudioContext;audio=new Ctx();
+ analyser=audio.createAnalyser();analyser.fftSize=256;analyser.smoothingTimeConstant=.55;analyser.connect(audio.destination);
+ levels=new Uint8Array(analyser.frequencyBinCount);return audio;
+}
+function bytes(b64){var s=atob(b64),out=new Uint8Array(s.length);for(var i=0;i<s.length;i++)out[i]=s.charCodeAt(i);return out.buffer}
+function speaking(on){body.classList.toggle('speaking',on);if(!on){voice.style.transform='';bars.forEach(function(b){b.style.height=''})}label()}
+function say(e){
+ var ctx=ensureAudio();if(ctx.state==='suspended')ctx.resume();
+ ctx.decodeAudioData(bytes(e.audio)).then(function(buffer){
+  var source=ctx.createBufferSource();source.buffer=buffer;source.connect(analyser);
+  var at=Math.max(ctx.currentTime+.05,endsAt);source.start(at);endsAt=at+buffer.duration;playing.push(source);
+  setTimeout(function(){caption(e.text,buffer.duration)},Math.max(0,(at-ctx.currentTime)*1000));
+  source.onended=function(){playing=playing.filter(function(p){return p!==source});if(!playing.length){speaking(false);captionTimer=setTimeout(function(){body.classList.remove('captioned')},900)}};
+  thinking=false;body.classList.remove('thinking');speaking(true);
+ }).catch(function(){});
+}
+function caption(text,seconds){clearTimeout(captionTimer);captionEl.textContent=text;body.classList.add('captioned')}
+function hush(){playing.forEach(function(p){try{p.stop()}catch(_){}});playing=[];endsAt=0;speaking(false);body.classList.remove('captioned')}
+function frame(){
+ if(analyser&&playing.length){
+  analyser.getByteFrequencyData(levels);var sum=0;for(var i=2;i<40;i++)sum+=levels[i];var level=Math.min(1,sum/(38*150));
+  voice.style.transform='translateY('+(-level*14).toFixed(1)+'px) scale('+(1+level*.05).toFixed(3)+','+(1+level*.07).toFixed(3)+')';
+  bars.forEach(function(b,k){var v=levels[4+k*7]/255;b.style.height=(8+v*30).toFixed(0)+'px'});
+ }
+ requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+function onEvent(e){
+ if(e.type==='speaking'){if(e.speaking){speakers[e.speaker]=1}else{delete speakers[e.speaker]}listening(Object.keys(speakers).length>0)}
+ else if(e.type==='partial'){listening(true);listening(false)}
+ else if(e.type==='voice'){thinking=e.state==='thinking';body.classList.toggle('thinking',thinking);label()}
+ else if(e.type==='say'&&e.audio){say(e)}
+ else if(e.type==='hush'){hush()}
+ else if(e.type==='meeting'&&e.meeting){var s=e.meeting.state;inCall=s==='in_call';statusEl.dataset.away=s==='waiting_room'?'Waiting to be let in':'Joining';body.classList.toggle('away',!inCall);label()}
+}
+function connect(){
+ var ws;try{ws=new WebSocket(CONFIG.live)}catch(_){return retry()}
+ ws.onopen=function(){tries=0};
+ ws.onmessage=function(m){try{onEvent(JSON.parse(m.data))}catch(_){}};
+ ws.onclose=retry;
+}
+function retry(){tries++;setTimeout(connect,Math.min(15000,500*Math.pow(2,tries)))}
+connect();
+`
+
 export function tilePage(view: TileView): Response {
   const color = SAFE_COLOR.test(view.color) ? view.color : '#ff5c8a'
   const initial = escapeHtml((view.name.trim()[0] ?? '?').toUpperCase())
@@ -28,77 +130,21 @@ export function tilePage(view: TileView): Response {
 <style>
 @font-face{font-family:Outfit;src:url(${escapeHtml(view.fontUrl)}) format("woff2");font-weight:300 800;font-display:block}
 :root{--c:${color}}
-*{box-sizing:border-box;margin:0}
-html,body{width:1280px;height:720px;overflow:hidden;background:#0d0d14;font-family:Outfit,system-ui,sans-serif;color:#f4f2f8}
-.stage{position:absolute;inset:0;background:
- radial-gradient(60% 75% at 50% 62%,color-mix(in srgb,var(--c) 34%,transparent) 0%,transparent 70%),
- radial-gradient(120% 90% at 50% 120%,color-mix(in srgb,var(--c) 22%,#0d0d14) 0%,#0d0d14 60%)}
-.grain{position:absolute;inset:0;opacity:.05;background-image:radial-gradient(#fff 1px,transparent 1px);background-size:3px 3px}
-.aura{position:absolute;left:50%;top:54%;width:520px;height:520px;margin:-260px 0 0 -260px;border-radius:50%;
- background:radial-gradient(circle,color-mix(in srgb,var(--c) 55%,transparent) 0%,transparent 66%);
- opacity:.35;transform:scale(.9);transition:opacity .6s ease,transform .6s ease;animation:breathe 5.5s ease-in-out infinite}
-.ring{position:absolute;left:50%;top:54%;width:470px;height:470px;margin:-235px 0 0 -235px;border-radius:50%;
- border:3px solid color-mix(in srgb,var(--c) 70%,#fff);opacity:0;transform:scale(.92)}
-.avatar{position:absolute;left:50%;top:54%;width:440px;height:440px;margin:-220px 0 0 -220px;
- transition:transform .7s cubic-bezier(.3,1.4,.5,1);transform-origin:50% 80%}
-.float{width:100%;height:100%;animation:float 4.8s ease-in-out infinite}
-.avatar img{width:100%;height:100%;object-fit:contain;filter:drop-shadow(0 28px 40px rgba(0,0,0,.45));animation:squash 4.8s ease-in-out infinite;transform-origin:50% 90%}
-.initial{width:100%;height:100%;border-radius:50%;display:grid;place-items:center;font-size:190px;font-weight:700;
- background:radial-gradient(circle at 35% 30%,color-mix(in srgb,var(--c) 75%,#fff),var(--c));box-shadow:0 30px 60px rgba(0,0,0,.4)}
-.shadow{position:absolute;left:50%;top:86%;width:300px;height:36px;margin-left:-150px;border-radius:50%;
- background:radial-gradient(closest-side,rgba(0,0,0,.55),transparent);animation:shadow 4.8s ease-in-out infinite}
-.pill{position:absolute;top:34px;right:38px;display:flex;align-items:center;gap:12px;padding:11px 20px 11px 16px;
- border-radius:999px;background:rgba(13,13,20,.62);backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,.12);
- font-size:22px;font-weight:500;letter-spacing:.01em}
-.dot{width:12px;height:12px;border-radius:50%;background:#ff4d6d;box-shadow:0 0 0 0 rgba(255,77,109,.6);animation:pulse 2s infinite}
-.plate{position:absolute;left:40px;bottom:34px;display:flex;flex-direction:column;gap:2px}
-.plate b{font-size:40px;font-weight:700;letter-spacing:-.01em}
-.plate span{font-size:22px;font-weight:400;opacity:.72}
-.hear{position:absolute;left:50%;bottom:40px;transform:translateX(-50%);display:flex;gap:7px;align-items:flex-end;height:34px;opacity:0;transition:opacity .4s}
-.hear i{display:block;width:7px;border-radius:4px;background:color-mix(in srgb,var(--c) 80%,#fff);height:8px}
-body.listening .aura{opacity:.85;transform:scale(1.04)}
-body.listening .ring{animation:ripple 1.6s ease-out infinite}
-body.listening .avatar{transform:rotate(-4deg) scale(1.03)}
-body.listening .hear{opacity:1}
-body.listening .hear i{animation:bars 1s ease-in-out infinite}
-.hear i:nth-child(2){animation-delay:.15s!important}.hear i:nth-child(3){animation-delay:.3s!important}.hear i:nth-child(4){animation-delay:.45s!important}
-body.away .avatar{opacity:.55;filter:saturate(.4)}
-@keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-16px)}}
-@keyframes squash{0%,100%{transform:scale(1,1)}50%{transform:scale(1.015,.985)}}
-@keyframes shadow{0%,100%{transform:scale(1);opacity:1}50%{transform:scale(.86);opacity:.7}}
-@keyframes breathe{0%,100%{filter:brightness(1)}50%{filter:brightness(1.25)}}
-@keyframes ripple{0%{opacity:.7;transform:scale(.92)}100%{opacity:0;transform:scale(1.18)}}
-@keyframes pulse{0%{box-shadow:0 0 0 0 rgba(255,77,109,.6)}70%{box-shadow:0 0 0 12px rgba(255,77,109,0)}100%{box-shadow:0 0 0 0 rgba(255,77,109,0)}}
-@keyframes bars{0%,100%{height:8px}50%{height:30px}}
+${STYLE}
 </style></head><body>
-<div class="stage"></div><div class="grain"></div>
-<div class="aura"></div><div class="ring"></div><div class="shadow"></div>
-<div class="avatar"><div class="float">${
+<div class="stage"></div><div class="halo"></div>
+<div class="think"><i></i><i></i><i></i></div>
+<div class="avatar"><div class="float"><div class="voice">${
     view.avatarUrl
       ? `<img src="${escapeHtml(view.avatarUrl)}" alt="">`
       : `<div class="initial">${initial}</div>`
-  }</div></div>
-<div class="pill"><span class="dot"></span><span id="status">Taking notes</span></div>
+  }</div></div></div>
+<div class="pill"><span class="dot"></span><span id="status" data-away="Joining">Joining</span></div>
+<div class="caption"></div>
 <div class="plate"><b>${escapeHtml(view.name)}</b><span>${escapeHtml([view.role, view.productName].filter(Boolean).join(' · '))}</span></div>
-<div class="hear"><i></i><i></i><i></i><i></i></div>
+<div class="bars"><i></i><i></i><i></i><i></i></div>
 <script>
-(function(){
-var cfg=${config};var body=document.body;var quiet=null;var speakers={};var tries=0;
-function listening(on){if(on){clearTimeout(quiet);body.classList.add('listening')}else{clearTimeout(quiet);quiet=setTimeout(function(){body.classList.remove('listening')},1400)}}
-function onEvent(e){
- if(e.type==='speaking'){if(e.speaking){speakers[e.speaker]=1}else{delete speakers[e.speaker]}listening(Object.keys(speakers).length>0)}
- else if(e.type==='partial'||e.type==='line'){listening(true);listening(false)}
- else if(e.type==='meeting'&&e.meeting){var s=e.meeting.state;document.getElementById('status').textContent=s==='in_call'?'Taking notes':s==='waiting_room'?'Waiting to be let in':'Joining';body.classList.toggle('away',s!=='in_call')}
-}
-function connect(){
- var ws;try{ws=new WebSocket(cfg.live)}catch(_){return retry()}
- ws.onopen=function(){tries=0};
- ws.onmessage=function(m){try{onEvent(JSON.parse(m.data))}catch(_){}};
- ws.onclose=retry;
-}
-function retry(){tries++;setTimeout(connect,Math.min(15000,500*Math.pow(2,tries)))}
-connect();
-})();
+(function(){var CONFIG=${config};${SCRIPT}})();
 </script></body></html>`
   return new Response(html, {
     headers: {

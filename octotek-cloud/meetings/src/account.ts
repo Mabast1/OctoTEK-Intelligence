@@ -44,6 +44,11 @@ export type AccountDeps = {
   realtimeUrl: (meetingId: string) => Promise<string>
   notes: NotesWriter | null
   broadcast: (meetingId: string, event: LiveEvent) => void
+  /** Hears the call for colleagues that answer out loud. */
+  voice?: {
+    heard: (meetingId: string, speaker: string, text: string) => Promise<void>
+    partial: (meetingId: string, speaker: string, text: string) => void
+  }
 }
 
 /** Bots are booked this far ahead; further-out invites wait in the schedule. */
@@ -769,12 +774,18 @@ export class MeetingsAccount {
           await this.kv.put(KEY.meeting(meetingId), meeting)
         }
         this.deps.broadcast(meetingId, { type: 'line', line, replace: merged.replace })
+        if (this.deps.voice && !(await this.isColleagueName(meeting, utterance.speaker))) {
+          await this.deps.voice.heard(meetingId, utterance.speaker, utterance.text)
+        }
         return
       }
       case 'transcript.partial_data': {
         const utterance = utteranceOf(event)
         if (utterance) {
           this.deps.broadcast(meetingId, { type: 'partial', speaker, text: utterance.text })
+          if (this.deps.voice && !(await this.isColleagueName(meeting, speaker))) {
+            this.deps.voice.partial(meetingId, speaker, utterance.text)
+          }
         }
         return
       }
@@ -806,6 +817,30 @@ export class MeetingsAccount {
         return
       }
     }
+  }
+
+  /** What a colleague said out loud, kept in the transcript so the notes and the app include it. */
+  async addSpokenLine(meetingId: string, botId: string, name: string, text: string): Promise<void> {
+    const meeting = await this.meeting(meetingId)
+    if (!meeting || !text.trim()) {
+      return
+    }
+    const lastSeq = meeting.transcriptLines - 1
+    const last =
+      lastSeq >= 0 ? await this.kv.get<TranscriptLine>(KEY.line(meetingId, lastSeq)) : undefined
+    const at = last?.end ?? 0
+    const line: TranscriptLine = {
+      seq: meeting.transcriptLines,
+      speaker: name,
+      speakerId: `colleague:${botId}`,
+      start: at,
+      end: at,
+      text: text.trim()
+    }
+    await this.kv.put(KEY.line(meetingId, line.seq), line)
+    meeting.transcriptLines++
+    await this.kv.put(KEY.meeting(meetingId), meeting)
+    this.deps.broadcast(meetingId, { type: 'line', line, replace: false })
   }
 
   private async isColleagueName(meeting: Meeting, name: string): Promise<boolean> {

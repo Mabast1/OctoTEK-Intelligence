@@ -11,6 +11,8 @@ import { tilePage } from './tile-page'
 import { readToken, type RealtimeClaims, type TileClaims } from './tokens'
 import type { RecallTranscriptEvent } from './transcript'
 import { isBotId, parseAccountInput, parseColleagueInput, parseJoinInput } from './validate'
+import { elevenLabsSpeaker } from './voice-speech'
+import { isVoiceId } from './voices'
 
 /** Tokens the login service gives the desktop for the cloud connectors. */
 const DESKTOP_AUDIENCE = 'orca-connector'
@@ -108,6 +110,10 @@ async function desktopRoute(
         ? json(200, await stub.saveAccount(context, input.value))
         : json(400, { error: input.error })
     }
+  }
+  const voice = /^\/voices\/([\w]+)\/preview$/.exec(path)
+  if (voice && method === 'GET') {
+    return voicePreview(env, voice[1]!, url.searchParams.get('name') ?? '')
   }
   if (path === '/colleagues' && method === 'GET') {
     return json(200, { colleagues: await stub.colleagues(context) })
@@ -260,6 +266,33 @@ async function recallStatus(env: Env, request: Request): Promise<Response> {
   return json(200, { ok: true })
 }
 
+/** A colleague introducing itself in a voice, so its owner can hear it before choosing. */
+async function voicePreview(env: Env, voiceId: string, rawName: string): Promise<Response> {
+  if (!env.ELEVENLABS_API_KEY) {
+    return json(503, { error: 'voice_not_configured' })
+  }
+  if (!isVoiceId(voiceId)) {
+    return json(404, { error: 'unknown_voice' })
+  }
+  const name = rawName.replace(/[^\p{L}\p{N} '.-]/gu, '').trim().slice(0, 40) || 'your colleague'
+  const key = new Request(`https://voice-preview.invalid/${voiceId}/${encodeURIComponent(name)}`)
+  const cache = (caches as unknown as { default: Cache }).default
+  const cached = await cache.match(key)
+  if (cached) {
+    return cached
+  }
+  const audio = await elevenLabsSpeaker(env.ELEVENLABS_API_KEY, env.VOICE_MODEL || undefined)(
+    `Hi, I'm ${name}. I'll take notes in your calls, and when you ask me something by name, I'll answer right there in the meeting.`,
+    voiceId,
+    {}
+  )
+  const response = new Response(audio, {
+    headers: { 'content-type': 'audio/mpeg', 'cache-control': 'private, max-age=604800' }
+  })
+  await cache.put(key, response.clone())
+  return response
+}
+
 /** The per-meeting real-time endpoint: transcript, partial words, who speaks, chat. */
 async function recallRealtime(env: Env, request: Request, token: string): Promise<Response> {
   const claims = env.TILE_SECRET ? await readToken<RealtimeClaims>(env.TILE_SECRET, token) : null
@@ -314,7 +347,8 @@ export default {
           ok: true,
           recall: !!env.RECALL_API_KEY && !!env.RECALL_WEBHOOK_SECRET,
           tiles: !!env.TILE_SECRET,
-          notes: !!env.ANTHROPIC_API_KEY
+          notes: !!env.ANTHROPIC_API_KEY,
+          voice: !!env.ELEVENLABS_API_KEY && !!env.ANTHROPIC_API_KEY
         })
       }
       if (url.pathname === '/v1/meetings' || url.pathname.startsWith('/v1/meetings/')) {

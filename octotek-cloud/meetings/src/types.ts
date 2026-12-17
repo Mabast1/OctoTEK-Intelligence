@@ -20,8 +20,14 @@ export type ColleagueProfile = {
   joinMessage?: string
   language: string
   invitePolicy: InvitePolicy
+  /** Its voice in calls; absent picks one from its id. */
+  voiceId?: string
+  /** 'addressed' answers out loud when spoken to by name; 'off' only listens. Absent is 'addressed'. */
+  speaking?: SpeakingMode
   updatedAt: number
 }
+
+export type SpeakingMode = 'addressed' | 'off'
 
 export type AccountSettings = {
   /** The owner's part of every colleague address (nova.<handle>@…). */
@@ -113,5 +119,11 @@ export type LiveEvent =
   | { type: 'partial'; speaker: string; text: string }
   | { type: 'speaking'; speaker: string; speaking: boolean }
   | { type: 'people'; people: string[] }
+  /** A colleague working on an answer, saying one, or done. */
+  | { type: 'voice'; botId: string; state: 'thinking' | 'speaking' | 'idle' }
+  /** One spoken sentence for that colleague's tile to play (base64 MP3); never sent to the desktop. */
+  | { type: 'say'; botId: string; answer: string; seq: number; text: string; audio: string }
+  /** Stop talking now: someone else started speaking, or it was told to. */
+  | { type: 'hush'; botId: string }
 
 export type MeetingDetail = Meeting & { transcript: TranscriptLine[] }

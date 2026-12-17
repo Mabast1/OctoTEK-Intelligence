@@ -18,6 +18,10 @@ export type Env = {
   TILE_SECRET?: string
   ANTHROPIC_API_KEY?: string
   NOTES_MODEL?: string
+  /** Speech for colleagues that answer out loud in calls. */
+  ELEVENLABS_API_KEY?: string
+  VOICE_MODEL?: string
+  REPLY_MODEL?: string
 }
 
 export type ServiceConfig = {

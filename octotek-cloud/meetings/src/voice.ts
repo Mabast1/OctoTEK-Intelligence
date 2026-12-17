@@ -1,0 +1,301 @@
+// A colleague speaking in a call: it hears its name, waits for the speaker to finish, thinks, and
+// answers out loud through its tile, one sentence at a time. Hard rules: it only talks when spoken
+// to, one answer at a time, and it stops the moment someone else talks over it.
+import { transcriptText, type TranscriptLine } from './transcript'
+import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting } from './types'
+import { addressedTo, isQuestion, type Addressing } from './voice-addressing'
+import type { ReplyWriter, Speaker } from './voice-speech'
+import { defaultVoiceFor } from './voices'
+
+export type VoiceDeps = {
+  now: () => number
+  productName: string
+  reply: ReplyWriter | null
+  speak: Speaker | null
+  meeting: (id: string) => Promise<Meeting | undefined>
+  colleague: (botId: string) => Promise<ColleagueProfile | undefined>
+  settings: () => Promise<AccountSettings | undefined>
+  transcript: (meetingId: string) => Promise<TranscriptLine[]>
+  addSpokenLine: (meetingId: string, botId: string, name: string, text: string) => Promise<void>
+  leave: (meetingId: string, botId: string) => Promise<void>
+  send: (meetingId: string, event: LiveEvent) => void
+  /** Keeps the object awake for work that outlives the request that started it. */
+  keepAlive: (work: Promise<unknown>) => void
+  log: (message: string, detail?: unknown) => void
+}
+
+/** How long a speaker must stay quiet before a colleague answers them. */
+export const ANSWER_AFTER_QUIET_MS = 900
+/** After answering, the same person may ask a follow-up without the name this long. */
+const FOLLOW_UP_MS = 30_000
+/** Words someone must say over a colleague before it stops talking. */
+const BARGE_IN_WORDS = 3
+const CONTEXT_LINES = 80
+const LEAVE_AFTER_GOODBYE_MS = 4_500
+
+type Pending = {
+  botId: string
+  speaker: string
+  text: string
+  intent: Addressing['intent']
+  timer: ReturnType<typeof setTimeout>
+}
+
+type Active = { botId: string; answer: string; abort: AbortController }
+
+type Room = {
+  pending?: Pending
+  active?: Active
+  followUp?: { botId: string; speaker: string; until: number }
+  /** What each person has said since they last paused, so a name and its question join up. */
+  turns: Map<string, { text: string; at: number }>
+}
+
+export class VoiceDirector {
+  private readonly rooms = new Map<string, Room>()
+  private answers = 0
+
+  constructor(private readonly deps: VoiceDeps) {}
+
+  private room(meetingId: string): Room {
+    let room = this.rooms.get(meetingId)
+    if (!room) {
+      room = { turns: new Map() }
+      this.rooms.set(meetingId, room)
+    }
+    return room
+  }
+
+  /** The colleagues in this call that may answer out loud. */
+  private async speakers(meeting: Meeting): Promise<ColleagueProfile[]> {
+    const found: ColleagueProfile[] = []
+    for (const attendance of meeting.colleagues) {
+      if (attendance.state !== 'in_call') {
+        continue
+      }
+      const colleague = await this.deps.colleague(attendance.botId)
+      if (colleague) {
+        found.push(colleague)
+      }
+    }
+    return found
+  }
+
+  /** A finished stretch of speech from a person in the call. */
+  async heard(meetingId: string, speaker: string, text: string): Promise<void> {
+    if (!this.deps.reply || !this.deps.speak) {
+      return
+    }
+    const meeting = await this.deps.meeting(meetingId)
+    if (!meeting || meeting.state !== 'in_call') {
+      return
+    }
+    const room = this.room(meetingId)
+    const now = this.deps.now()
+    const previous = room.turns.get(speaker)
+    const turn =
+      previous && now - previous.at < 6_000 ? `${previous.text} ${text}`.slice(-600) : text
+    room.turns.set(speaker, { text: turn, at: now })
+
+    const colleagues = await this.speakers(meeting)
+    let addressing = addressedTo(turn, colleagues)
+    if (!addressing && room.pending?.speaker === speaker) {
+      addressing = { botId: room.pending.botId, intent: room.pending.intent }
+    }
+    if (
+      !addressing &&
+      room.followUp?.speaker === speaker &&
+      room.followUp.until > now &&
+      isQuestion(text)
+    ) {
+      addressing = { botId: room.followUp.botId, intent: 'ask' }
+    }
+    if (!addressing) {
+      this.wait(meetingId)
+      return
+    }
+    const target = colleagues.find((entry) => entry.botId === addressing.botId)
+    if (addressing.intent === 'ask' && target?.speaking === 'off') {
+      return
+    }
+    if (addressing.intent === 'quiet') {
+      this.hush(meetingId, addressing.botId)
+      room.followUp = undefined
+      room.turns.delete(speaker)
+      this.clearPending(room)
+      return
+    }
+    this.clearPending(room)
+    const pending: Pending = {
+      botId: addressing.botId,
+      speaker,
+      text: turn,
+      intent: addressing.intent,
+      timer: setTimeout(() => this.fire(meetingId), ANSWER_AFTER_QUIET_MS)
+    }
+    room.pending = pending
+    this.deps.send(meetingId, { type: 'voice', botId: addressing.botId, state: 'thinking' })
+    this.deps.keepAlive(new Promise((resolve) => setTimeout(resolve, ANSWER_AFTER_QUIET_MS + 50)))
+  }
+
+  /** Someone is still talking: an answer waits, and one being said stops if they talk over it. */
+  partial(meetingId: string, speaker: string, text: string): void {
+    const room = this.rooms.get(meetingId)
+    if (!room) {
+      return
+    }
+    this.wait(meetingId)
+    const words = text.trim().split(/\s+/).filter(Boolean).length
+    if (room.active && words >= BARGE_IN_WORDS && speaker) {
+      this.hush(meetingId, room.active.botId)
+    }
+  }
+
+  /** The call ended or the colleague left: nothing more is said. */
+  forget(meetingId: string): void {
+    const room = this.rooms.get(meetingId)
+    if (room) {
+      this.clearPending(room)
+      room.active?.abort.abort()
+      this.rooms.delete(meetingId)
+    }
+  }
+
+  private wait(meetingId: string): void {
+    const pending = this.rooms.get(meetingId)?.pending
+    if (pending) {
+      clearTimeout(pending.timer)
+      pending.timer = setTimeout(() => this.fire(meetingId), ANSWER_AFTER_QUIET_MS)
+    }
+  }
+
+  private clearPending(room: Room): void {
+    if (room.pending) {
+      clearTimeout(room.pending.timer)
+      room.pending = undefined
+    }
+  }
+
+  private hush(meetingId: string, botId: string): void {
+    const room = this.rooms.get(meetingId)
+    if (room?.active?.botId === botId) {
+      room.active.abort.abort()
+      room.active = undefined
+    }
+    this.deps.send(meetingId, { type: 'hush', botId })
+    this.deps.send(meetingId, { type: 'voice', botId, state: 'idle' })
+  }
+
+  private fire(meetingId: string): void {
+    const room = this.rooms.get(meetingId)
+    const pending = room?.pending
+    if (!room || !pending) {
+      return
+    }
+    room.pending = undefined
+    room.turns.delete(pending.speaker)
+    this.deps.keepAlive(
+      this.answer(meetingId, pending).catch((error) => {
+        this.deps.log('answer failed', error instanceof Error ? error.message : error)
+        this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'idle' })
+      })
+    )
+  }
+
+  private async answer(meetingId: string, pending: Pending): Promise<void> {
+    const room = this.room(meetingId)
+    const colleague = await this.deps.colleague(pending.botId)
+    const meeting = await this.deps.meeting(meetingId)
+    if (!colleague || !meeting || meeting.state !== 'in_call') {
+      return
+    }
+    if (pending.intent !== 'leave' && colleague.speaking === 'off') {
+      this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'idle' })
+      return
+    }
+    room.active?.abort.abort()
+    const active: Active = {
+      botId: pending.botId,
+      answer: `a${++this.answers}`,
+      abort: new AbortController()
+    }
+    room.active = active
+    const voiceId = colleague.voiceId ?? defaultVoiceFor(colleague.botId)
+    const said: string[] = []
+    const say = async (sentence: string): Promise<void> => {
+      if (active.abort.signal.aborted) {
+        return
+      }
+      const audio = await this.deps.speak!(sentence, voiceId, {
+        previous: said.at(-1),
+        signal: active.abort.signal
+      })
+      if (active.abort.signal.aborted) {
+        return
+      }
+      if (said.length === 0) {
+        this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'speaking' })
+      }
+      this.deps.send(meetingId, {
+        type: 'say',
+        botId: pending.botId,
+        answer: active.answer,
+        seq: said.length,
+        text: sentence,
+        audio: toBase64(audio)
+      })
+      said.push(sentence)
+    }
+
+    try {
+      if (pending.intent === 'leave') {
+        await say("Sure thing. I'll head out now and send the notes after the call.")
+        await new Promise((resolve) => setTimeout(resolve, LEAVE_AFTER_GOODBYE_MS))
+        await this.deps.leave(meetingId, pending.botId)
+        return
+      }
+      const settings = await this.deps.settings()
+      const lines = (await this.deps.transcript(meetingId)).slice(-CONTEXT_LINES)
+      await this.deps.reply!(
+        {
+          colleague: { name: colleague.name, role: colleague.role, soul: colleague.soul },
+          ownerName: settings?.ownerName || 'my owner',
+          productName: this.deps.productName,
+          title: meeting.title,
+          people: meeting.people,
+          transcript: transcriptText(lines),
+          speaker: pending.speaker,
+          question: pending.text
+        },
+        say,
+        active.abort.signal
+      )
+    } catch (error) {
+      if (!active.abort.signal.aborted) {
+        throw error
+      }
+    } finally {
+      if (room.active === active) {
+        room.active = undefined
+        room.followUp = {
+          botId: pending.botId,
+          speaker: pending.speaker,
+          until: this.deps.now() + FOLLOW_UP_MS
+        }
+        this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'idle' })
+      }
+      if (said.length > 0) {
+        await this.deps.addSpokenLine(meetingId, pending.botId, colleague.name, said.join(' '))
+      }
+    }
+  }
+}
+
+function toBase64(bytes: ArrayBuffer): string {
+  const view = new Uint8Array(bytes)
+  let binary = ''
+  for (let index = 0; index < view.length; index += 0x8000) {
+    binary += String.fromCharCode(...view.subarray(index, index + 0x8000))
+  }
+  return btoa(binary)
+}

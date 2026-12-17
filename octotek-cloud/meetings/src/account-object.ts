@@ -12,6 +12,8 @@ import { RecallClient } from './recall'
 import { signToken } from './tokens'
 import type { RecallTranscriptEvent } from './transcript'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting, MeetingDetail } from './types'
+import { VoiceDirector } from './voice'
+import { claudeReplyWriter, elevenLabsSpeaker } from './voice-speech'
 import type { AccountInput, ColleagueInput, JoinInput } from './validate'
 
 export type AccountContext = { account: string; config: ServiceConfig }
@@ -37,6 +39,36 @@ export class AccountObject extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env)
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair(KEEPALIVE, KEEPALIVE_ACK))
+  }
+
+  private voiceDirector: VoiceDirector | null = null
+
+  /** Kept for the object's life: it holds who is mid-sentence and who is waiting for an answer. */
+  private get voice(): VoiceDirector {
+    this.voiceDirector ??= new VoiceDirector({
+      now: () => Date.now(),
+      productName: PRODUCT_NAME,
+      reply: this.env.ANTHROPIC_API_KEY
+        ? claudeReplyWriter(this.env.ANTHROPIC_API_KEY, this.env.REPLY_MODEL || undefined)
+        : null,
+      speak: this.env.ELEVENLABS_API_KEY
+        ? elevenLabsSpeaker(this.env.ELEVENLABS_API_KEY, this.env.VOICE_MODEL || undefined)
+        : null,
+      meeting: (id) => this.kv.get<Meeting>(`meeting:${id}`),
+      colleague: (botId) => this.kv.get<ColleagueProfile>(`colleague:${botId}`),
+      settings: () => this.kv.get<AccountSettings>('settings'),
+      transcript: async (meetingId) => (await this.core())?.transcript(meetingId) ?? [],
+      addSpokenLine: async (meetingId, botId, name, text) =>
+        (await this.core())?.addSpokenLine(meetingId, botId, name, text),
+      leave: async (meetingId, botId) => {
+        await (await this.core())?.leave(meetingId, botId)
+        await this.nudge()
+      },
+      send: (meetingId, event) => this.broadcast(meetingId, event),
+      keepAlive: (work) => this.ctx.waitUntil(work),
+      log: (message, detail) => console.error(`[meetings] voice ${message}`, detail ?? '')
+    })
+    return this.voiceDirector
   }
 
   private get kv(): Kv {
@@ -90,7 +122,11 @@ export class AccountObject extends DurableObject<Env> {
       notes: this.env.ANTHROPIC_API_KEY
         ? claudeNotesWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
         : null,
-      broadcast: (meetingId, event) => this.broadcast(meetingId, event)
+      broadcast: (meetingId, event) => this.broadcast(meetingId, event),
+      voice: {
+        heard: (meetingId, speaker, text) => this.voice.heard(meetingId, speaker, text),
+        partial: (meetingId, speaker, text) => this.voice.partial(meetingId, speaker, text)
+      }
     })
   }
 
@@ -123,12 +159,14 @@ export class AccountObject extends DurableObject<Env> {
   // ---- live sockets ------------------------------------------------------------------------
 
   private broadcast(meetingId: string, event: LiveEvent): void {
-    const frame = JSON.stringify({ meetingId, ...event })
-    for (const socket of this.ctx.getWebSockets('desktop')) {
-      try {
-        socket.send(frame)
-      } catch {
-        // Closing as we send; the desktop reconnects and reloads.
+    const frame = event.type === 'say' ? null : JSON.stringify({ meetingId, ...event })
+    if (frame) {
+      for (const socket of this.ctx.getWebSockets('desktop')) {
+        try {
+          socket.send(frame)
+        } catch {
+          // Closing as we send; the desktop reconnects and reloads.
+        }
       }
     }
     for (const socket of this.ctx.getWebSockets(`m:${meetingId}`)) {
@@ -228,6 +266,8 @@ export class AccountObject extends DurableObject<Env> {
       ...(input.joinMessage ? { joinMessage: input.joinMessage } : {}),
       language: input.language,
       invitePolicy: input.invitePolicy,
+      ...(input.voiceId ? { voiceId: input.voiceId } : {}),
+      ...(input.speaking ? { speaking: input.speaking } : {}),
       updatedAt: Date.now()
     }
     await core.saveColleague(profile)
@@ -380,6 +420,10 @@ export function tileEvent(event: LiveEvent, botId: string): Record<string, unkno
     case 'partial':
     case 'line':
       return { type: 'partial' }
+    case 'voice':
+    case 'hush':
+    case 'say':
+      return event.botId === botId ? event : null
     default:
       return null
   }
