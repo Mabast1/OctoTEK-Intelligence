@@ -26,7 +26,12 @@ export class MeetingsClient {
     private readonly token: () => Promise<string | null>
   ) {}
 
-  async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+  private async request(
+    method: string,
+    path: string,
+    body: unknown,
+    accept: string
+  ): Promise<Response> {
     const token = await this.token()
     if (!token) {
       throw new MeetingsRequestError(401, 'signed_out')
@@ -37,7 +42,7 @@ export class MeetingsClient {
         method,
         headers: {
           authorization: `Bearer ${token}`,
-          accept: 'application/json',
+          accept,
           ...(body === undefined
             ? {}
             : { 'content-type': body instanceof Uint8Array ? 'image/png' : 'application/json' })
@@ -51,6 +56,11 @@ export class MeetingsClient {
     } catch {
       throw new MeetingsRequestError(null, 'offline')
     }
+    return response
+  }
+
+  async call<T>(method: string, path: string, body?: unknown): Promise<T> {
+    const response = await this.request(method, path, body, 'application/json')
     const text = await response.text().catch(() => '')
     let parsed: unknown = undefined
     try {
@@ -67,6 +77,15 @@ export class MeetingsClient {
     }
     // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: our own service's typed JSON contract
     return parsed as T
+  }
+
+  /** Spoken audio from the service, as base64 MP3. */
+  async audio(path: string): Promise<string> {
+    const response = await this.request('GET', path, undefined, 'audio/mpeg')
+    if (!response.ok) {
+      throw new MeetingsRequestError(response.status, 'failed')
+    }
+    return Buffer.from(await response.arrayBuffer()).toString('base64')
   }
 
   liveUrl(token: string): string {

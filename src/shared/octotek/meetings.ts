@@ -11,6 +11,7 @@ export const OCTOTEK_MEETINGS_IPC_CHANNELS = [
   'octotekMeetings:decline',
   'octotekMeetings:remove',
   'octotekMeetings:saveColleague',
+  'octotekMeetings:previewVoice',
   'octotekMeetings:watch'
 ] as const
 
@@ -93,6 +94,44 @@ export type MeetingSummary = {
 
 export type MeetingDetail = MeetingSummary & { notes?: MeetingNotes; transcript: TranscriptLine[] }
 
+/** 'addressed' answers out loud when spoken to by name; 'off' only listens and takes notes. */
+export type SpeakingMode = 'addressed' | 'off'
+
+export function isSpeakingMode(value: unknown): value is SpeakingMode {
+  return value === 'addressed' || value === 'off'
+}
+
+/** The voices a colleague can speak with; the meetings service lists the same ids. */
+export const MEETING_VOICES = [
+  { id: 'XrExE9yKIg1WjnnlVkGX', key: 'friendly_us_f' },
+  { id: 'cjVigY5qzO86Huf0OWal', key: 'friendly_us_m' },
+  { id: 'FGY2WhTYpPnrIDTdsKH5', key: 'upbeat_us_f' },
+  { id: 'bIHbv24MWmeRgasZH58o', key: 'easygoing_us_m' },
+  { id: 'cgSgspJ2msm6clMCkdW9', key: 'expressive_us_f' },
+  { id: 'iP95p4xoKVk53GoZ742B', key: 'casual_us_m' },
+  { id: 'EXAVITQu4vr4xnSDxMaL', key: 'soft_us_f' },
+  { id: 'TX3LPaxmHKxFdv7VOQHJ', key: 'clear_us_m' },
+  { id: 'pFZP5JQG7iQjIQuC4Bku', key: 'warm_uk_f' },
+  { id: 'JBFqnCBsd6RMkjVDRZzb', key: 'warm_uk_m' },
+  { id: 'Xb7hH8MSUJpSbSDYk0k2', key: 'confident_uk_f' },
+  { id: 'IKne3meq5aSn9XLyUdCD', key: 'natural_au_m' }
+] as const
+
+export type MeetingVoiceKey = (typeof MEETING_VOICES)[number]['key']
+
+export function isMeetingVoiceId(value: unknown): value is string {
+  return MEETING_VOICES.some((voice) => voice.id === value)
+}
+
+/** The voice a colleague has until its owner picks one: the service makes the same pick. */
+export function defaultMeetingVoice(botId: string): string {
+  let hash = 2166136261
+  for (let index = 0; index < botId.length; index++) {
+    hash = Math.imul(hash ^ botId.charCodeAt(index), 16777619)
+  }
+  return MEETING_VOICES[(hash >>> 0) % MEETING_VOICES.length]!.id
+}
+
 /** What a colleague's Meetings tab shows. */
 export type ColleagueMeetingsStatus =
   | { available: false; reason: 'signed-out' | 'unavailable' | 'offline' | 'unsupported' }
@@ -101,6 +140,9 @@ export type ColleagueMeetingsStatus =
       address: string
       invitePolicy: InvitePolicy
       joinMessage: string
+      /** Its chosen voice; null lets the service pick one that stays the same every call. */
+      voiceId: string | null
+      speaking: SpeakingMode
       meetings: MeetingSummary[]
     }
 
@@ -115,6 +157,8 @@ export type MeetingLiveEvent = { meetingId: string } & (
   | { type: 'partial'; speaker: string; text: string }
   | { type: 'speaking'; speaker: string; speaking: boolean }
   | { type: 'people'; people: string[] }
+  | { type: 'voice'; botId: string; state: 'thinking' | 'speaking' | 'idle' }
+  | { type: 'hush'; botId: string }
 )
 
 const ACTIVE: ReadonlySet<MeetingState> = new Set(['joining', 'waiting_room', 'in_call'])

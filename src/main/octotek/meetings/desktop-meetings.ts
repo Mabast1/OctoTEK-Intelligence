@@ -4,7 +4,6 @@
 import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
 import type {
   ColleagueMeetingsStatus,
-  InvitePolicy,
   MeetingDetail,
   MeetingsActionResult,
   MeetingSummary
@@ -18,7 +17,7 @@ import {
   meetings,
   signedInAccount
 } from './meetings-session'
-import { pushColleague } from './meetings-colleague-profile'
+import { pushColleague, type ColleagueMeetingSettings } from './meetings-colleague-profile'
 import { sweepNotesSoon } from './meetings-notes'
 import { setMeetingsWatched } from './meetings-live'
 
@@ -45,6 +44,8 @@ export async function colleagueMeetingsStatus(botId: string): Promise<ColleagueM
       address: colleague.address,
       invitePolicy: colleague.invitePolicy,
       joinMessage: colleague.joinMessage ?? '',
+      voiceId: colleague.voiceId ?? null,
+      speaking: colleague.speaking ?? 'addressed',
       meetings: list.filter((meeting) => meeting.colleagues.some((entry) => entry.botId === botId))
     }
   } catch (error) {
@@ -133,7 +134,7 @@ export async function removeMeeting(id: string): Promise<MeetingsActionResult<tr
 
 export async function saveColleagueMeetingSettings(
   botId: string,
-  settings: { invitePolicy?: InvitePolicy; joinMessage?: string }
+  settings: ColleagueMeetingSettings
 ): Promise<ColleagueMeetingsStatus> {
   const bot = localBot(botId)
   if (bot) {
@@ -145,6 +146,24 @@ export async function saveColleagueMeetingSettings(
     }
   }
   return colleagueMeetingsStatus(botId)
+}
+
+/** A colleague introducing itself in a voice, as base64 MP3, so its owner can hear it first. */
+export async function previewVoice(
+  voiceId: string,
+  name: string
+): Promise<MeetingsActionResult<string>> {
+  try {
+    const query = new URLSearchParams({ name })
+    return {
+      ok: true,
+      value: await meetings().audio(
+        `/v1/meetings/voices/${encodeURIComponent(voiceId)}/preview?${query.toString()}`
+      )
+    }
+  } catch (error) {
+    return failure(error)
+  }
 }
 
 /** A window opened (true) or closed (false) a Meetings tab. */

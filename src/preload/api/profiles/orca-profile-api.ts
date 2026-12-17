@@ -3,7 +3,8 @@ import type {
   InvitePolicy,
   MeetingDetail,
   MeetingLiveEvent,
-  MeetingsActionResult
+  MeetingsActionResult,
+  SpeakingMode
 } from '../../../shared/octotek/meetings'
 import type {
   AccountDeletionPreviewResult,
@@ -88,8 +89,14 @@ export type OrcaProfileApi = {
   removeMeeting: (meetingId: string) => Promise<MeetingsActionResult<true>>
   saveColleagueMeetings: (
     botId: string,
-    settings: { invitePolicy?: InvitePolicy; joinMessage?: string }
+    settings: {
+      invitePolicy?: InvitePolicy
+      joinMessage?: string
+      voiceId?: string | null
+      speaking?: SpeakingMode
+    }
   ) => Promise<ColleagueMeetingsStatus>
+  previewMeetingVoice: (voiceId: string, name: string) => Promise<MeetingsActionResult<string>>
   watchMeetings: (on: boolean) => Promise<void>
   onMeetingEvent: (callback: (event: MeetingLiveEvent) => void) => () => void
 }

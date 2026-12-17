@@ -5,7 +5,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { isUploadAvatar } from '../../../shared/bot-avatar'
 import { soulDescription } from '../../../shared/bot-soul'
 import { botRoleColor, botRoleLabel } from '../../../shared/branding/octotek-bot-role'
-import type { InvitePolicy } from '../../../shared/octotek/meetings'
+import type { InvitePolicy, SpeakingMode } from '../../../shared/octotek/meetings'
 import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import { MeetingsRequestError } from './meetings-client'
@@ -32,6 +32,13 @@ const ROLE_HEX: Record<string, string> = {
 const AVATAR_SIZE = 512
 const SOUL_MAX = 12_000
 
+function voiceIdOf(
+  settings: ColleagueMeetingSettings | undefined,
+  current: CloudColleague | undefined
+): string | undefined {
+  return settings?.voiceId === null ? undefined : (settings?.voiceId ?? current?.voiceId)
+}
+
 async function colleaguePicture(bot: Bot): Promise<Buffer | null> {
   const controller = state.core.runtime?.bots
   if (!controller) {
@@ -53,10 +60,18 @@ async function colleaguePicture(bot: Bot): Promise<Buffer | null> {
     : image.resize({ width: AVATAR_SIZE, height: AVATAR_SIZE, quality: 'best' }).toPNG()
 }
 
+export type ColleagueMeetingSettings = {
+  invitePolicy?: InvitePolicy
+  joinMessage?: string
+  /** null goes back to the voice the service picks. */
+  voiceId?: string | null
+  speaking?: SpeakingMode
+}
+
 /** Sends a colleague's look and words to the service when they changed since the last send. */
 export async function pushColleague(
   bot: Bot,
-  settings?: { invitePolicy?: InvitePolicy; joinMessage?: string },
+  settings?: ColleagueMeetingSettings,
   current?: CloudColleague
 ): Promise<CloudColleague> {
   const account = await signedInAccount()
@@ -79,7 +94,9 @@ export async function pushColleague(
     ...((settings?.joinMessage ?? current?.joinMessage)
       ? { joinMessage: settings?.joinMessage ?? current?.joinMessage }
       : {}),
-    language: (app.getLocale() || 'en').split('-')[0] || 'en'
+    language: (app.getLocale() || 'en').split('-')[0] || 'en',
+    ...(voiceIdOf(settings, current) ? { voiceId: voiceIdOf(settings, current) } : {}),
+    speaking: settings?.speaking ?? current?.speaking ?? 'addressed'
   }
   let saved = current
   const profileHash = hash(profile)

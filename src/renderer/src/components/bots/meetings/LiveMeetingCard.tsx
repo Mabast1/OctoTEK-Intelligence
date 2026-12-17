@@ -64,7 +64,17 @@ export function LiveMeetingCard({
           <p className="truncate text-xs text-muted-foreground">
             {platformName(meeting.platform, t)} · {meetingStateText(meeting, bot.id, t)}
           </p>
-          {live?.speaking.length ? (
+          {live && live.voice !== 'idle' ? (
+            <p className="truncate text-xs text-foreground">
+              {live.voice === 'thinking'
+                ? t('bots.meetings.voiceThinking', '{{name}} is thinking of an answer', {
+                    name: bot.name
+                  })
+                : t('bots.meetings.voiceSpeaking', '{{name}} is answering out loud', {
+                    name: bot.name
+                  })}
+            </p>
+          ) : live?.speaking.length ? (
             <p className="truncate text-xs text-muted-foreground">
               {t('bots.meetings.speaking', 'Speaking: {{names}}', {
                 names: live.speaking.join(', ')

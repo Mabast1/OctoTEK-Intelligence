@@ -1,6 +1,10 @@
 // Pintella: IPC for a colleague's Meetings tab. Every argument is checked here; the service trusts it.
 import { app, type IpcMainInvokeEvent } from 'electron'
-import type { InvitePolicy } from '../../../shared/octotek/meetings'
+import {
+  isMeetingVoiceId,
+  isSpeakingMode,
+  type InvitePolicy
+} from '../../../shared/octotek/meetings'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import * as meetings from '../../octotek/meetings/desktop-meetings'
 
@@ -82,8 +86,16 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
       typeof input.joinMessage === 'string' ? input.joinMessage.trim().slice(0, 500) : undefined
     return meetings.saveColleagueMeetingSettings(bot, {
       ...(invitePolicy ? { invitePolicy } : {}),
-      ...(joinMessage !== undefined ? { joinMessage } : {})
+      ...(joinMessage !== undefined ? { joinMessage } : {}),
+      ...(input.voiceId === null || isMeetingVoiceId(input.voiceId)
+        ? { voiceId: input.voiceId }
+        : {}),
+      ...(isSpeakingMode(input.speaking) ? { speaking: input.speaking } : {})
     })
+  })
+  ipc.handle('octotekMeetings:previewVoice', (_event, voiceId: unknown, name: unknown) => {
+    const label = typeof name === 'string' ? name.trim().slice(0, 40) : ''
+    return isMeetingVoiceId(voiceId) ? meetings.previewVoice(voiceId, label) : bad
   })
   ipc.handle('octotekMeetings:watch', (event, on: unknown) => watch(event, on === true))
 }

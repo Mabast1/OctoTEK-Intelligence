@@ -79,6 +79,8 @@ const status: ColleagueMeetingsStatus = {
   address: 'nova.sam-lee@meet.pintella.ai',
   invitePolicy: 'my_domain',
   joinMessage: '',
+  voiceId: null,
+  speaking: 'addressed',
   meetings: [live, approval, upcoming, past, failed]
 }
 
@@ -108,7 +110,15 @@ const details: Record<string, MeetingDetail> = {
         speakerId: '1',
         start: 27,
         end: 34,
-        text: 'Great. Then we ship the short version and keep the tour optional.'
+        text: 'Great. Then we ship the short version and keep the tour optional. Nova, anything we missed?'
+      },
+      {
+        seq: 3,
+        speaker: 'Nova',
+        speakerId: 'colleague:bot-nova',
+        start: 35,
+        end: 35,
+        text: "Just one thing: Priya's test had no one on mobile, so it's worth one quick phone check before Friday."
       }
     ]
   },
@@ -137,6 +147,7 @@ function setup(): void {
     meetingDetail: async (id: string) =>
       details[id] ? { ok: true, value: details[id] } : { ok: false, error: 'not_found' },
     watchMeetings: async () => undefined,
+    previewMeetingVoice: async () => ({ ok: false, error: 'voice_not_configured' }),
     onMeetingEvent: () => () => {}
   })
   useAppStore.setState({

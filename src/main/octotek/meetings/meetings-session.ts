@@ -8,6 +8,7 @@ import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
 import {
   OCTOTEK_MEETINGS_EVENT_CHANNEL,
   type InvitePolicy,
+  type SpeakingMode,
   type MeetingLiveEvent,
   type MeetingSummary
 } from '../../../shared/octotek/meetings'
@@ -27,6 +28,8 @@ export type CloudColleague = {
   address: string
   invitePolicy: InvitePolicy
   joinMessage?: string
+  voiceId?: string
+  speaking?: SpeakingMode
   avatarRev?: number
 }
 

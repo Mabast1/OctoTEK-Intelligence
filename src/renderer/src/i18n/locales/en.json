@@ -35089,7 +35089,35 @@
         "failed": "Could not join"
       },
       "title": "Meetings",
-      "tab": "Meetings"
+      "tab": "Meetings",
+      "voiceTitle": "Voice in calls",
+      "voiceHelp": "Say “{{name}}, what did we decide?” and {{name}} answers out loud. Talk over it or say “{{name}}, stop” and it stops.",
+      "speaksWhen": "Speaks in calls",
+      "voice": "Voice",
+      "voicePlay": "Hear this voice",
+      "voiceStop": "Stop",
+      "voiceSample": "Hear it",
+      "voiceUnavailable": "Voices aren’t available yet. Try again later.",
+      "voiceThinking": "{{name}} is thinking of an answer",
+      "voiceSpeaking": "{{name}} is answering out loud",
+      "speaksMode": {
+        "addressed": "When someone says its name",
+        "off": "Never, only takes notes"
+      },
+      "voices": {
+        "friendly_us_f": "Friendly · American woman",
+        "friendly_us_m": "Friendly · American man",
+        "upbeat_us_f": "Upbeat · American woman",
+        "easygoing_us_m": "Easygoing · American man",
+        "expressive_us_f": "Expressive · American woman",
+        "casual_us_m": "Casual · American man",
+        "soft_us_f": "Soft · American woman",
+        "clear_us_m": "Clear · American man",
+        "warm_uk_f": "Warm · British woman",
+        "warm_uk_m": "Warm · British man",
+        "confident_uk_f": "Confident · British woman",
+        "natural_au_m": "Natural · Australian man"
+      }
     }
   },
   "plugins": {
