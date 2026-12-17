@@ -86,6 +86,9 @@ const KEY = {
   line: (id: string, seq: number) => `line:${id}:${String(seq).padStart(8, '0')}`
 }
 
+/** Enough for a laptop, a phone and a room or two. */
+const MAX_CALL_NAMES = 12
+
 export class MeetingsAccount {
   constructor(
     private readonly kv: Kv,
@@ -343,6 +346,31 @@ export class MeetingsAccount {
       if ((!botId || attendance.botId === botId) && isActive(attendance.state)) {
         await this.cancelAttendance(meeting, attendance, 'Removed from the app.')
       }
+    }
+    await this.saveMeeting(meeting)
+    return meeting
+  }
+
+  /** The owner says a name in the call is them, or isn't; remembered for later calls too. */
+  async claimOwner(
+    meetingId: string,
+    speaker: string,
+    mine: boolean
+  ): Promise<Meeting | undefined> {
+    const meeting = await this.meeting(meetingId)
+    if (!meeting) {
+      return undefined
+    }
+    const name = speaker.trim().slice(0, 120)
+    const others = (names: string[] | undefined) => (names ?? []).filter((entry) => entry !== name)
+    meeting.ownerSpeakers = mine
+      ? [...others(meeting.ownerSpeakers), name]
+      : others(meeting.ownerSpeakers)
+    const settings = await this.settings()
+    if (settings) {
+      const remembered = others(settings.ownerCallNames)
+      settings.ownerCallNames = (mine ? [name, ...remembered] : remembered).slice(0, MAX_CALL_NAMES)
+      await this.saveSettings(settings)
     }
     await this.saveMeeting(meeting)
     return meeting

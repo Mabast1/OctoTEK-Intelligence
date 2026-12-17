@@ -16,9 +16,17 @@ export type LiveTranscript = {
   speaking: string[]
   /** What the colleague itself is doing out loud. */
   voice: 'thinking' | 'checking' | 'speaking' | 'idle'
+  /** Who has joined, newer than the meeting's own list; null until someone joins. */
+  people: string[] | null
 }
 
-const EMPTY_LIVE: LiveTranscript = { lines: [], partial: null, speaking: [], voice: 'idle' }
+const EMPTY_LIVE: LiveTranscript = {
+  lines: [],
+  partial: null,
+  speaking: [],
+  voice: 'idle',
+  people: null
+}
 
 function upsert(list: MeetingSummary[], meeting: MeetingSummary): MeetingSummary[] {
   const index = list.findIndex((entry) => entry.id === meeting.id)
@@ -102,8 +110,7 @@ export function useColleagueMeetings(botId: string): {
             }
           }
           case 'people':
-            // The people list shows on the meeting itself, which a 'meeting' event refreshes.
-            return current
+            return { ...current, [event.meetingId]: { ...entry, people: event.people } }
           case 'voice':
             return event.botId === botId
               ? { ...current, [event.meetingId]: { ...entry, voice: event.state } }

@@ -249,11 +249,13 @@ export class AccountObject extends DurableObject<Env> {
   async saveAccount(context: AccountContext, input: AccountInput): Promise<AccountSettings> {
     const core = await this.must(context)
     const handle = await this.directory.claimHandle(context.account, input.handle)
+    const previous = await core.settings()
     const settings: AccountSettings = {
       handle,
       ownerName: input.ownerName,
       ownerEmails: input.ownerEmails,
-      timeZone: input.timeZone
+      timeZone: input.timeZone,
+      ...(previous?.ownerCallNames?.length ? { ownerCallNames: previous.ownerCallNames } : {})
     }
     await core.saveSettings(settings)
     return settings
@@ -293,6 +295,7 @@ export class AccountObject extends DurableObject<Env> {
       invitePolicy: input.invitePolicy,
       ...(input.voiceId ? { voiceId: input.voiceId } : {}),
       ...(input.speaking ? { speaking: input.speaking } : {}),
+      ...(input.answers ? { answers: input.answers } : {}),
       updatedAt: Date.now()
     }
     await core.saveColleague(profile)
@@ -359,6 +362,15 @@ export class AccountObject extends DurableObject<Env> {
     const meeting = await (await this.must(context)).leave(id, botId)
     await this.nudge()
     return meeting ?? null
+  }
+
+  async claimOwner(
+    context: AccountContext,
+    id: string,
+    speaker: string,
+    mine: boolean
+  ): Promise<Meeting | null> {
+    return (await (await this.must(context)).claimOwner(id, speaker, mine)) ?? null
   }
 
   async approve(context: AccountContext, id: string): Promise<Meeting | null> {

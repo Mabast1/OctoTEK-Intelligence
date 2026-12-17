@@ -12,6 +12,7 @@ import { transcriptClock, type MeetingSummary } from '../../../../../shared/octo
 import { meetingStateText, platformName } from './MeetingRow'
 import type { LiveTranscript } from './use-colleague-meetings'
 import { joinErrorText } from './BotMeetingsPanel'
+import { CallPeople } from './CallPeople'
 
 export function LiveMeetingCard({
   bot,
@@ -104,6 +105,13 @@ export function LiveMeetingCard({
           </Button>
         </div>
       </header>
+      {inCall ? (
+        <CallPeople
+          meeting={meeting}
+          people={live?.people ?? meeting.people}
+          onChanged={onChanged}
+        />
+      ) : null}
       <div
         ref={scroller}
         className="scrollbar-sleek flex max-h-72 min-h-24 flex-col gap-2 overflow-y-auto px-3 py-2.5"

@@ -35091,7 +35091,7 @@
       "title": "Meetings",
       "tab": "Meetings",
       "voiceTitle": "Voice in calls",
-      "voiceHelp": "Say “{{name}}, what did we decide?” and {{name}} answers out loud. It can look things up while you wait, on the web or with its own tools on this computer. Talk over it or say “{{name}}, stop” and it stops.",
+      "voiceHelp": "Say “{{name}}, what did we decide?” and {{name}} answers out loud, then follows the conversation without its name. It can look things up while you wait, on the web or with its own tools on this computer. Talk over it or say “{{name}}, stop” and it stops.",
       "speaksWhen": "Speaks in calls",
       "voice": "Voice",
       "voicePlay": "Hear this voice",
@@ -35118,7 +35118,17 @@
         "confident_uk_f": "Confident · British woman",
         "natural_au_m": "Natural · Australian man"
       },
-      "voiceChecking": "{{name}} is looking that up on this computer"
+      "voiceChecking": "{{name}} is looking that up on this computer",
+      "answersWho": "Answers",
+      "answersMode": {
+        "owner": "Only me",
+        "anyone": "Anyone in the call"
+      },
+      "answersOwnerHelp": "It knows you by your name in the call. If it shows up differently, tap “This is me” on the live call.",
+      "inCall": "In the call",
+      "notMe": "Tap if this isn’t you",
+      "thisIsMe": "This is me",
+      "personIsMe": "{{name}} (me)"
     }
   },
   "plugins": {

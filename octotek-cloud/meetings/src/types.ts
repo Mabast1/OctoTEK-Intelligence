@@ -24,10 +24,13 @@ export type ColleagueProfile = {
   voiceId?: string
   /** 'addressed' answers out loud when spoken to by name; 'off' only listens. Absent is 'addressed'. */
   speaking?: SpeakingMode
+  /** Whose questions it answers out loud. Absent is 'owner'. */
+  answers?: AnswersMode
   updatedAt: number
 }
 
 export type SpeakingMode = 'addressed' | 'off'
+export type AnswersMode = 'owner' | 'anyone'
 
 export type AccountSettings = {
   /** The owner's part of every colleague address (nova.<handle>@…). */
@@ -36,6 +39,8 @@ export type AccountSettings = {
   /** Invites from these addresses are the owner's own. */
   ownerEmails: string[]
   timeZone: string
+  /** Names the owner showed up as in past calls and said "this is me" to, newest first. */
+  ownerCallNames?: string[]
 }
 
 export type AttendanceState =
@@ -92,6 +97,8 @@ export type Meeting = {
   problem?: string
   /** Names of the people seen in the call. */
   people: string[]
+  /** The names in this call the owner said are them. */
+  ownerSpeakers?: string[]
   notes?: MeetingNotes
   notesAttempts: number
   transcriptLines: number

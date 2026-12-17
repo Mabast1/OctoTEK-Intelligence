@@ -15,8 +15,10 @@ import {
 import type { Bot } from '../../../../../shared/bot-types'
 import {
   defaultMeetingVoice,
+  isAnswersMode,
   isMeetingVoiceId,
   isSpeakingMode,
+  type AnswersMode,
   MEETING_VOICES,
   type ColleagueMeetingsStatus,
   type MeetingVoiceKey
@@ -75,7 +77,11 @@ export function MeetingVoiceSettings({
     []
   )
 
-  const save = (settings: { voiceId?: string; speaking?: 'addressed' | 'off' }) => {
+  const save = (settings: {
+    voiceId?: string
+    speaking?: 'addressed' | 'off'
+    answers?: AnswersMode
+  }) => {
     setSaving(true)
     void window.api.orcaProfiles
       .saveColleagueMeetings(bot.id, settings)
@@ -125,7 +131,7 @@ export function MeetingVoiceSettings({
       <p className="text-xs text-muted-foreground">
         {t(
           'bots.meetings.voiceHelp',
-          'Say “{{name}}, what did we decide?” and {{name}} answers out loud. It can look things up while you wait, on the web or with its own tools on this computer. Talk over it or say “{{name}}, stop” and it stops.',
+          'Say “{{name}}, what did we decide?” and {{name}} answers out loud, then follows the conversation without its name. It can look things up while you wait, on the web or with its own tools on this computer. Talk over it or say “{{name}}, stop” and it stops.',
           { name: bot.name }
         )}
       </p>
@@ -152,6 +158,36 @@ export function MeetingVoiceSettings({
             </SelectItem>
           </SelectContent>
         </Select>
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <span className="text-xs">{t('bots.meetings.answersWho', 'Answers')}</span>
+        <Select
+          value={status.answers}
+          onValueChange={(value) => {
+            if (isAnswersMode(value)) {
+              save({ answers: value })
+            }
+          }}
+          disabled={saving || !speaks}
+        >
+          <SelectTrigger size="sm" className="w-full">
+            <SelectValue />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="owner">{t('bots.meetings.answersMode.owner', 'Only me')}</SelectItem>
+            <SelectItem value="anyone">
+              {t('bots.meetings.answersMode.anyone', 'Anyone in the call')}
+            </SelectItem>
+          </SelectContent>
+        </Select>
+        {status.answers === 'owner' && speaks ? (
+          <p className="text-xs text-muted-foreground">
+            {t(
+              'bots.meetings.answersOwnerHelp',
+              'It knows you by your name in the call. If it shows up differently, tap “This is me” on the live call.'
+            )}
+          </p>
+        ) : null}
       </div>
       <div className="flex flex-col gap-1.5">
         <span className="text-xs">{t('bots.meetings.voice', 'Voice')}</span>

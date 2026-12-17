@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import type { ColleagueProfile, LiveEvent, Meeting } from '../src/types'
+import { isOwnerSpeaker } from '../src/owner'
+import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting } from '../src/types'
 import { ANSWER_AFTER_QUIET_MS, VoiceDirector } from '../src/voice'
 import { addressedTo } from '../src/voice-addressing'
 import { takeSentences } from '../src/voice-speech'
@@ -41,16 +42,26 @@ describe('takeSentences', () => {
 describe('VoiceDirector', () => {
   afterEach(() => vi.useRealTimers())
 
-  function setup(speaking: ColleagueProfile['speaking'] = 'addressed', checks = false) {
+  function setup(
+    speaking: ColleagueProfile['speaking'] = 'addressed',
+    checks = false,
+    answers: ColleagueProfile['answers'] = 'owner'
+  ) {
     vi.useFakeTimers()
     const meeting = {
       id: 'm1',
       title: 'Weekly',
       state: 'in_call',
-      people: ['Sam'],
+      people: ['Sam Lee', 'Alex'],
       colleagues: [{ botId: 'bot-nova', state: 'in_call', primary: true, attempts: 0 }]
     } as unknown as Meeting
-    const nova = { ...NOVA, role: 'Designer', soul: '', speaking } as unknown as ColleagueProfile
+    const nova = {
+      ...NOVA,
+      role: 'Designer',
+      soul: '',
+      speaking,
+      answers
+    } as unknown as ColleagueProfile
     const sent: LiveEvent[] = []
     const spoken: string[] = []
     const asked: { question: string; maybe: boolean }[] = []
@@ -84,7 +95,8 @@ describe('VoiceDirector', () => {
       speak: async () => new Uint8Array([1, 2, 3]).buffer,
       meeting: async () => meeting,
       colleague: async () => nova,
-      settings: async () => undefined,
+      settings: async () =>
+        ({ ownerName: 'Sam', ownerEmails: [], handle: 'sam', timeZone: 'UTC' }) as AccountSettings,
       transcript: async () => [],
       addSpokenLine: async (_m, _b, _n, text) => void spoken.push(text),
       leave: async () => {},
@@ -139,7 +151,7 @@ describe('VoiceDirector', () => {
   })
 
   it('keeps answering follow-ups without its name, and stays quiet for talk not meant for it', async () => {
-    const { director, sent, asked, finish } = setup('addressed', true)
+    const { director, sent, asked, finish } = setup('addressed', true, 'anyone')
     await director.heard('m1', 'Sam', 'Nova, what is the plan?')
     await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
     finish()
@@ -194,5 +206,40 @@ describe('VoiceDirector', () => {
       'About can you take a look at what we spoke about last?.',
       'Found the plan.'
     ])
+  })
+
+  it('answers only its owner unless set to answer anyone', async () => {
+    const { director, sent, asked, finish } = setup('addressed', true)
+    await director.heard('m1', 'Alex', 'Nova, what is the plan?')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS * 2)
+    expect(asked).toEqual([])
+    expect(sent).toEqual([])
+    await director.heard('m1', 'Sam Lee', 'Nova, what is the plan?')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
+    finish()
+    await vi.advanceTimersByTimeAsync(5_000)
+    expect(asked.map((entry) => entry.question)).toEqual(['Nova, what is the plan?'])
+    // Anyone may still tell it to be quiet.
+    await director.heard('m1', 'Alex', 'Nova, stop talking')
+    expect(sent.at(-1)).toEqual({ type: 'voice', botId: 'bot-nova', state: 'idle' })
+  })
+})
+
+describe('isOwnerSpeaker', () => {
+  const hints = { ownerName: 'Mabast N', claimed: [], remembered: [], people: [] as string[] }
+
+  it('knows the owner by full name, a lone first name, or a name they claimed', () => {
+    expect(isOwnerSpeaker('Mabast N', hints)).toBe(true)
+    expect(isOwnerSpeaker('mabast (OctoTEK)', hints)).toBe(true)
+    expect(isOwnerSpeaker('Sam', hints)).toBe(false)
+    // Two people named Mabast: a first name alone is not enough.
+    expect(isOwnerSpeaker('Mabast', { ...hints, people: ['Mabast', 'Mabast Ali'] })).toBe(false)
+    expect(isOwnerSpeaker('Mabast N', { ...hints, people: ['Mabast N', 'Mabast Ali'] })).toBe(true)
+    expect(isOwnerSpeaker("Mabast's iPhone", { ...hints, remembered: ["Mabast's iPhone"] })).toBe(
+      true
+    )
+    expect(isOwnerSpeaker('Boardroom', { ...hints, claimed: ['Boardroom'] })).toBe(true)
+    // Once they pointed themselves out, nobody else passes on their name alone.
+    expect(isOwnerSpeaker('Mabast N', { ...hints, claimed: ['Boardroom'] })).toBe(false)
   })
 })

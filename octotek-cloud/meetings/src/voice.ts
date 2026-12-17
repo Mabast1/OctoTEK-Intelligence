@@ -1,6 +1,7 @@
 // A colleague speaking in a call: it hears its name, waits for the speaker to finish, thinks, and
 // answers out loud through its tile, one sentence at a time. Hard rules: it only talks when spoken
 // to, one answer at a time, and it stops the moment someone else talks over it.
+import { isOwnerSpeaker } from './owner'
 import { transcriptText, type TranscriptLine } from './transcript'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting } from './types'
 import { addressedTo, isQuestion, type Addressing } from './voice-addressing'
@@ -122,6 +123,16 @@ export class VoiceDirector {
     return found
   }
 
+  private async isOwner(meeting: Meeting, speaker: string): Promise<boolean> {
+    const settings = await this.deps.settings()
+    return isOwnerSpeaker(speaker, {
+      ownerName: settings?.ownerName,
+      claimed: meeting.ownerSpeakers ?? [],
+      remembered: settings?.ownerCallNames ?? [],
+      people: meeting.people
+    })
+  }
+
   /** A finished stretch of speech from a person in the call. */
   async heard(meetingId: string, speaker: string, text: string): Promise<void> {
     if (!this.deps.reply || !this.deps.speak) {
@@ -161,6 +172,16 @@ export class VoiceDirector {
     }
     const target = colleagues.find((entry) => entry.botId === addressing.botId)
     if (addressing.intent === 'ask' && target?.speaking === 'off') {
+      return
+    }
+    // Anyone may tell it to be quiet; only its owner gets answers, unless it answers anyone.
+    if (
+      addressing.intent !== 'quiet' &&
+      target?.answers !== 'anyone' &&
+      !(await this.isOwner(meeting, speaker))
+    ) {
+      room.turns.delete(speaker)
+      this.wait(meetingId)
       return
     }
     if (addressing.intent === 'quiet') {
@@ -350,7 +371,7 @@ export class VoiceDirector {
                 botId: pending.botId,
                 request,
                 speaker: pending.speaker,
-                asOwner: sameFirstName(pending.speaker, settings?.ownerName),
+                asOwner: await this.isOwner(meeting, pending.speaker),
                 title: meeting.title,
                 people: meeting.people,
                 recent: transcriptText(lines.slice(-RECENT_LINES))
@@ -414,18 +435,6 @@ export class VoiceDirector {
       }
     }
   }
-}
-
-/** Whether a call display name and the owner's name share a first name ("Dana Kim (Acme)" and "Dana"). */
-export function sameFirstName(speaker: string, owner: string | undefined): boolean {
-  const first = (name: string) =>
-    name
-      .toLowerCase()
-      .replace(/\(.*?\)/g, ' ')
-      .trim()
-      .split(/[\s.@_-]+/)[0] ?? ''
-  const mine = owner ? first(owner) : ''
-  return mine.length > 1 && first(speaker) === mine
 }
 
 function toBase64(bytes: ArrayBuffer): string {

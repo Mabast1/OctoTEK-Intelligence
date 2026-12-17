@@ -5,7 +5,7 @@ import type { Bot } from '../../../shared/bot-types'
 import { isUploadAvatar } from '../../../shared/bot-avatar'
 import { soulDescription } from '../../../shared/bot-soul'
 import { botRoleColor, botRoleLabel } from '../../../shared/branding/octotek-bot-role'
-import type { InvitePolicy, SpeakingMode } from '../../../shared/octotek/meetings'
+import type { AnswersMode, InvitePolicy, SpeakingMode } from '../../../shared/octotek/meetings'
 import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
 import { mainProcessState as state } from '../../startup/main-process-state'
 import { MeetingsRequestError } from './meetings-client'
@@ -66,6 +66,7 @@ export type ColleagueMeetingSettings = {
   /** null goes back to the voice the service picks. */
   voiceId?: string | null
   speaking?: SpeakingMode
+  answers?: AnswersMode
 }
 
 /** Sends a colleague's look and words to the service when they changed since the last send. */
@@ -96,7 +97,8 @@ export async function pushColleague(
       : {}),
     language: (app.getLocale() || 'en').split('-')[0] || 'en',
     ...(voiceIdOf(settings, current) ? { voiceId: voiceIdOf(settings, current) } : {}),
-    speaking: settings?.speaking ?? current?.speaking ?? 'addressed'
+    speaking: settings?.speaking ?? current?.speaking ?? 'addressed',
+    answers: settings?.answers ?? current?.answers ?? 'owner'
   }
   let saved = current
   const profileHash = hash(profile)

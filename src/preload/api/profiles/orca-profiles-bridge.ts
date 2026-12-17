@@ -86,6 +86,8 @@ export const orcaProfilesApi = {
   meetingDetail: (meetingId) => ipcRenderer.invoke('octotekMeetings:detail', meetingId),
   joinMeeting: (input) => ipcRenderer.invoke('octotekMeetings:join', input),
   leaveMeeting: (meetingId, botId) => ipcRenderer.invoke('octotekMeetings:leave', meetingId, botId),
+  claimMeetingOwner: (meetingId, speaker, mine) =>
+    ipcRenderer.invoke('octotekMeetings:claimOwner', meetingId, speaker, mine),
   approveMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:approve', meetingId),
   declineMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:decline', meetingId),
   removeMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:remove', meetingId),

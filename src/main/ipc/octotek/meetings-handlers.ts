@@ -2,6 +2,7 @@
 import type { IpcMainInvokeEvent } from 'electron'
 import {
   isMeetingVoiceId,
+  isAnswersMode,
   isSpeakingMode,
   type InvitePolicy
 } from '../../../shared/octotek/meetings'
@@ -63,6 +64,14 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
     const meeting = id(meetingId)
     return meeting ? meetings.leaveMeeting(meeting, id(botId) ?? undefined) : bad
   })
+  ipc.handle(
+    'octotekMeetings:claimOwner',
+    (_event, meetingId: unknown, speaker: unknown, mine: unknown) => {
+      const meeting = id(meetingId)
+      const name = typeof speaker === 'string' ? speaker.trim().slice(0, 120) : ''
+      return meeting && name ? meetings.claimOwner(meeting, name, mine !== false) : bad
+    }
+  )
   ipc.handle('octotekMeetings:approve', (_event, meetingId: unknown) => {
     const meeting = id(meetingId)
     return meeting ? meetings.approveMeeting(meeting) : bad
@@ -90,7 +99,8 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
       ...(input.voiceId === null || isMeetingVoiceId(input.voiceId)
         ? { voiceId: input.voiceId }
         : {}),
-      ...(isSpeakingMode(input.speaking) ? { speaking: input.speaking } : {})
+      ...(isSpeakingMode(input.speaking) ? { speaking: input.speaking } : {}),
+      ...(isAnswersMode(input.answers) ? { answers: input.answers } : {})
     })
   })
   ipc.handle('octotekMeetings:previewVoice', (_event, voiceId: unknown, name: unknown) => {

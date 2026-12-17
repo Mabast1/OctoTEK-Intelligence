@@ -85,6 +85,7 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       meetingDetail: async () => ({ ok: false, error: MEETINGS_OFF }),
       joinMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
       leaveMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
+      claimMeetingOwner: async () => ({ ok: false, error: MEETINGS_OFF }),
       approveMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
       declineMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
       removeMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),

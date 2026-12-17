@@ -1,6 +1,6 @@
 // What the desktop may send, checked and trimmed before anything is stored.
 import { findMeetingLink, type MeetingLink } from './meeting-links'
-import type { InvitePolicy, SpeakingMode } from './types'
+import type { AnswersMode, InvitePolicy, SpeakingMode } from './types'
 import { isVoiceId } from './voices'
 
 type Result<T> = { ok: true; value: T } | { ok: false; error: string }
@@ -67,6 +67,7 @@ export type ColleagueInput = {
   invitePolicy: InvitePolicy
   voiceId?: string
   speaking?: SpeakingMode
+  answers?: AnswersMode
 }
 
 export function parseColleagueInput(body: unknown): Result<ColleagueInput> {
@@ -94,7 +95,8 @@ export function parseColleagueInput(body: unknown): Result<ColleagueInput> {
         : {}),
       ...(input.speaking === 'off' || input.speaking === 'addressed'
         ? { speaking: input.speaking }
-        : {})
+        : {}),
+      ...(input.answers === 'owner' || input.answers === 'anyone' ? { answers: input.answers } : {})
     }
   }
 }

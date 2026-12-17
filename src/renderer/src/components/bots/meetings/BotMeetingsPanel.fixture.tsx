@@ -81,6 +81,7 @@ const status: ColleagueMeetingsStatus = {
   joinMessage: '',
   voiceId: null,
   speaking: 'addressed',
+  answers: 'owner',
   meetings: [live, approval, upcoming, past, failed]
 }
 

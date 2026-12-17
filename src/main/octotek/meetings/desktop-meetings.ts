@@ -48,6 +48,7 @@ export async function colleagueMeetingsStatus(botId: string): Promise<ColleagueM
       joinMessage: colleague.joinMessage ?? '',
       voiceId: colleague.voiceId ?? null,
       speaking: colleague.speaking ?? 'addressed',
+      answers: colleague.answers ?? 'owner',
       meetings: list.filter((meeting) => meeting.colleagues.some((entry) => entry.botId === botId))
     }
   } catch (error) {
@@ -103,7 +104,7 @@ export async function joinMeeting(input: {
 
 async function meetingAction(
   id: string,
-  action: 'leave' | 'approve' | 'decline',
+  action: 'leave' | 'approve' | 'decline' | 'me',
   body?: unknown
 ): Promise<MeetingsActionResult> {
   try {
@@ -122,6 +123,9 @@ async function meetingAction(
 
 export const leaveMeeting = (id: string, botId?: string) =>
   meetingAction(id, 'leave', botId ? { botId } : {})
+/** The owner says a name in the call is them (or isn't), so their colleagues answer them. */
+export const claimOwner = (id: string, speaker: string, mine: boolean) =>
+  meetingAction(id, 'me', { speaker, mine })
 export const approveMeeting = (id: string) => meetingAction(id, 'approve')
 export const declineMeeting = (id: string) => meetingAction(id, 'decline')
 

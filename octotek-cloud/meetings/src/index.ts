@@ -151,7 +151,7 @@ async function desktopRoute(
       ? answer(await stub.join(context, input.value))
       : json(400, { error: input.error })
   }
-  const meeting = /^\/([\w-]{8,64})(?:\/(leave|approve|decline))?$/.exec(path)
+  const meeting = /^\/([\w-]{8,64})(?:\/(leave|approve|decline|me))?$/.exec(path)
   if (meeting) {
     const id = meeting[1]!
     const action = meeting[2]
@@ -164,6 +164,13 @@ async function desktopRoute(
       const body = (await readJson(request)) as { botId?: unknown } | undefined
       const botId = typeof body?.botId === 'string' && isBotId(body.botId) ? body.botId : undefined
       result = await stub.leave(context, id, botId)
+    } else if (action === 'me' && method === 'POST') {
+      const body = (await readJson(request)) as { speaker?: unknown; mine?: unknown } | undefined
+      const speaker = typeof body?.speaker === 'string' ? body.speaker.trim() : ''
+      if (!speaker) {
+        return json(400, { error: 'speaker_required' })
+      }
+      result = await stub.claimOwner(context, id, speaker, body?.mine !== false)
     } else if (action === 'approve' && method === 'POST') {
       result = await stub.approve(context, id)
     } else if (action === 'decline' && method === 'POST') {

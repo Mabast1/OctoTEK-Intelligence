@@ -7,6 +7,7 @@ export const OCTOTEK_MEETINGS_IPC_CHANNELS = [
   'octotekMeetings:detail',
   'octotekMeetings:join',
   'octotekMeetings:leave',
+  'octotekMeetings:claimOwner',
   'octotekMeetings:approve',
   'octotekMeetings:decline',
   'octotekMeetings:remove',
@@ -85,6 +86,8 @@ export type MeetingSummary = {
   state: MeetingState
   problem?: string
   people: string[]
+  /** The names in this call the owner said are them. */
+  ownerSpeakers?: string[]
   transcriptLines: number
   hasNotes?: boolean
   createdAt: number
@@ -99,6 +102,13 @@ export type SpeakingMode = 'addressed' | 'off'
 
 export function isSpeakingMode(value: unknown): value is SpeakingMode {
   return value === 'addressed' || value === 'off'
+}
+
+/** Whose questions a colleague answers out loud: only its owner's, or anyone's in the call. */
+export type AnswersMode = 'owner' | 'anyone'
+
+export function isAnswersMode(value: unknown): value is AnswersMode {
+  return value === 'owner' || value === 'anyone'
 }
 
 /** The voices a colleague can speak with; the meetings service lists the same ids. */
@@ -143,6 +153,7 @@ export type ColleagueMeetingsStatus =
       /** Its chosen voice; null lets the service pick one that stays the same every call. */
       voiceId: string | null
       speaking: SpeakingMode
+      answers: AnswersMode
       meetings: MeetingSummary[]
     }
 

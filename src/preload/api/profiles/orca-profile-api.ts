@@ -4,7 +4,8 @@ import type {
   MeetingDetail,
   MeetingLiveEvent,
   MeetingsActionResult,
-  SpeakingMode
+  SpeakingMode,
+  AnswersMode
 } from '../../../shared/octotek/meetings'
 import type {
   AccountDeletionPreviewResult,
@@ -84,6 +85,11 @@ export type OrcaProfileApi = {
     title?: string
   }) => Promise<MeetingsActionResult>
   leaveMeeting: (meetingId: string, botId?: string) => Promise<MeetingsActionResult>
+  claimMeetingOwner: (
+    meetingId: string,
+    speaker: string,
+    mine: boolean
+  ) => Promise<MeetingsActionResult>
   approveMeeting: (meetingId: string) => Promise<MeetingsActionResult>
   declineMeeting: (meetingId: string) => Promise<MeetingsActionResult>
   removeMeeting: (meetingId: string) => Promise<MeetingsActionResult<true>>
@@ -94,6 +100,7 @@ export type OrcaProfileApi = {
       joinMessage?: string
       voiceId?: string | null
       speaking?: SpeakingMode
+      answers?: AnswersMode
     }
   ) => Promise<ColleagueMeetingsStatus>
   previewMeetingVoice: (voiceId: string, name: string) => Promise<MeetingsActionResult<string>>
