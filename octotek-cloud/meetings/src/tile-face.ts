@@ -60,7 +60,12 @@ function findTentacles(data,w,h,face){
  for(var y=0;y<h;y++){for(var x=0;x<w;x+=2){if(data[(y*w+x)*4+3]>200){if(top<0)top=y;bottom=y;break}}}
  if(top<0)return null;
  var from=face?face.screen.y+face.screen.h:top+(bottom-top)*.55;
- return{top:from+(bottom-from)*.3,bottom:bottom,size:w};
+ // Its color and reach, for the arms it types with: the average of the band, and its left and right edges.
+ var r=0,g=0,b=0,k=0,left=w,right=0,y0=Math.floor(from+(bottom-from)*.25),y1=Math.floor(from+(bottom-from)*.75);
+ for(var yy=y0;yy<=y1;yy+=2)for(var xx=0;xx<w;xx+=2){var i=(yy*w+xx)*4;if(data[i+3]<200)continue;
+  r+=data[i];g+=data[i+1];b+=data[i+2];k++;if(xx<left)left=xx;if(xx>right)right=xx}
+ var tint=k?[r/k,g/k,b/k]:[230,120,150];
+ return{top:from+(bottom-from)*.3,bottom:bottom,size:w,from:from,left:left,right:right,tint:tint};
 }
 function rounded(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function patch(ctx,b,k,pad,color){ctx.save();ctx.filter='blur('+(3.5*k).toFixed(1)+'px)';ctx.fillStyle=color;
