@@ -131,13 +131,12 @@ export function MeetingNextSteps({
           ) : null}
           <Input
             aria-label={t('bots.meetings.followUpSubject', 'Subject')}
-            className="h-7 text-xs"
             value={draft.subject}
             onChange={(event) => setDraft({ ...draft, subject: event.target.value })}
           />
           <Textarea
             aria-label={t('bots.meetings.followUpBody', 'Email')}
-            className="min-h-40 text-xs leading-relaxed"
+            className="min-h-40"
             value={draft.body}
             onChange={(event) => setDraft({ ...draft, body: event.target.value })}
           />
