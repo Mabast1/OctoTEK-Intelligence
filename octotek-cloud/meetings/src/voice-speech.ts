@@ -14,6 +14,8 @@ export type ReplyInput = {
   question: string
   /** They didn't say the name: the colleague decides whether this was meant for it. */
   maybe?: boolean
+  /** What it gathered as it joined: the calendar, the people, the topic. */
+  brief?: string
 }
 
 /** What an answer may do besides talk. */
@@ -57,6 +59,7 @@ function systemPrompt(input: ReplyInput): string {
       '- Speak like a warm, sharp teammate: natural spoken English, contractions, no lists, no markdown, no emoji, no stage directions.',
       '- Keep it short: one to three sentences, under 60 words, unless asked for more detail. Lead with the answer.',
       '- Answer only from the call so far and what you know about your role. Never invent numbers, names, dates or commitments.',
+      '- What you looked up when you joined is fresh: answer from it right away when it covers the question, and only look up what it does not cover.',
       '- You can look things up right now, during the call. Use web_search and web_fetch for public facts. Use ask_my_computer for anything in your own world: files, repos, memory, past meetings, and connected apps like Jira, Slack, GitHub, email or calendar.',
       '- Before any lookup, say one short line out loud first, like "Let me check Jira." Then answer from what you found. Never pretend you looked, and never promise to check later when you can check now.',
       '- If a lookup fails or finds nothing, say so in a sentence and offer to follow up after the call.',
@@ -79,6 +82,7 @@ function userPrompt(input: ReplyInput): string {
   return [
     `Meeting: ${input.title}`,
     input.people.length ? `People in the call: ${input.people.join(', ')}` : '',
+    input.brief ? `<looked_up_when_you_joined>\n${input.brief}\n</looked_up_when_you_joined>` : '',
     '<call_so_far>',
     transcript || '(nothing yet)',
     '</call_so_far>',

@@ -3,8 +3,9 @@
 // to, one answer at a time, and it stops the moment someone else talks over it.
 import { isOwnerSpeaker } from './owner'
 import { transcriptText, type TranscriptLine } from './transcript'
+import type { Kv } from './kv'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting } from './types'
-import { addressedTo, isQuestion, type Addressing } from './voice-addressing'
+import { addressedTo, callsSomeone, isQuestion, type Addressing } from './voice-addressing'
 import type { ReplyWriter, Speaker } from './voice-speech'
 import { defaultVoiceFor } from './voices'
 
@@ -25,6 +26,8 @@ export type VoiceDeps = {
   desktop: (botId: string) => DesktopLookup | null
   /** Keeps the object awake for work that outlives the request that started it. */
   keepAlive: (work: Promise<unknown>) => void
+  /** Lasting storage: the object can sleep between two lines of a call, which empties its memory. */
+  store: Kv
   log: (message: string, detail?: unknown) => void
 }
 
@@ -54,6 +57,22 @@ export type LookupRequest = {
   people: string[]
   /** The last stretch of the call, "Name: words" per line. */
   recent: string
+  /** 'brief': getting ready as it joins, before anyone asks anything. */
+  purpose?: 'brief'
+}
+
+type Engaged = { botId: string; speaker: string; until: number }
+
+const engagedKey = (meetingId: string) => `voice-engaged:${meetingId}`
+const briefKey = (meetingId: string, botId: string) => `voice-brief:${meetingId}:${botId}`
+
+/** What a colleague gathers as it joins, so the questions it is likely to get need no lookup. */
+function briefRequest(ownerName: string, meeting: Meeting): string {
+  return [
+    `You just joined the call "${meeting.title}"${meeting.people.length ? ` with ${meeting.people.join(', ')}` : ''}. Before anyone asks you anything, get ready for what you are most likely to be asked.`,
+    `Gather: ${ownerName}'s calendar for today and tomorrow (times, titles, who), what you know about the people in this call and the topic, and open items about it in your files, notes from past meetings and connected apps.`,
+    'Reply with plain facts only, under 250 words. Skip anything you could not find.'
+  ].join(' ')
 }
 
 export type DesktopLookup = (request: LookupRequest, signal: AbortSignal) => Promise<string>
@@ -89,7 +108,9 @@ type Active = {
 type Room = {
   pending?: Pending
   active?: Active
-  engaged?: { botId: string; speaker: string; until: number }
+  engaged?: Engaged
+  /** Colleagues already getting ready for this call. */
+  prepared: Set<string>
   /** Said to a colleague while it was still working on its last answer; answered right after it. */
   queued?: Asked
   /** What each person has said since they last paused, so a name and its question join up. */
@@ -105,7 +126,7 @@ export class VoiceDirector {
   private room(meetingId: string): Room {
     let room = this.rooms.get(meetingId)
     if (!room) {
-      room = { turns: new Map() }
+      room = { turns: new Map(), prepared: new Set() }
       this.rooms.set(meetingId, room)
     }
     return room
@@ -136,6 +157,59 @@ export class VoiceDirector {
     })
   }
 
+  /** A colleague is in the call: it gathers what it will likely be asked, once per call. */
+  async joined(meetingId: string, botId: string): Promise<void> {
+    const room = this.room(meetingId)
+    if (room.prepared.has(botId)) {
+      return
+    }
+    room.prepared.add(botId)
+    const [meeting, colleague, settings, done] = await Promise.all([
+      this.deps.meeting(meetingId),
+      this.deps.colleague(botId),
+      this.deps.settings(),
+      this.deps.store.get<{ text: string }>(briefKey(meetingId, botId))
+    ])
+    const desktop = this.deps.desktop(botId)
+    if (!meeting || !colleague || colleague.speaking === 'off' || done || !desktop) {
+      if (!desktop) {
+        // No computer yet: try again when someone next speaks.
+        room.prepared.delete(botId)
+      }
+      return
+    }
+    const ownerName = settings?.ownerName || 'your owner'
+    this.deps.keepAlive(
+      desktop(
+        {
+          meetingId,
+          botId,
+          request: briefRequest(ownerName, meeting),
+          speaker: ownerName,
+          asOwner: true,
+          title: meeting.title,
+          people: meeting.people,
+          recent: '',
+          purpose: 'brief'
+        },
+        new AbortController().signal
+      )
+        .then((text) =>
+          text.trim()
+            ? this.deps.store.put(briefKey(meetingId, botId), { text: text.slice(0, 6000) })
+            : undefined
+        )
+        .catch((error) =>
+          this.deps.log('brief failed', error instanceof Error ? error.message : error)
+        )
+    )
+  }
+
+  private engage(meetingId: string, room: Room, engaged: Engaged): void {
+    room.engaged = engaged
+    void this.deps.store.put(engagedKey(meetingId), engaged).catch(() => undefined)
+  }
+
   /** A finished stretch of speech from a person in the call. */
   async heard(meetingId: string, speaker: string, text: string): Promise<void> {
     if (!this.deps.reply || !this.deps.speak) {
@@ -153,6 +227,12 @@ export class VoiceDirector {
     room.turns.set(speaker, { text: turn, at: now })
 
     const colleagues = await this.speakers(meeting)
+    for (const colleague of colleagues) {
+      if (!room.prepared.has(colleague.botId)) {
+        void this.joined(meetingId, colleague.botId)
+      }
+    }
+    room.engaged ??= await this.deps.store.get<Engaged>(engagedKey(meetingId))
     let addressing = addressedTo(turn, colleagues)
     let maybe = false
     if (!addressing && room.pending?.speaker === speaker) {
@@ -168,6 +248,16 @@ export class VoiceDirector {
     ) {
       addressing = { botId: engaged.botId, intent: 'ask' }
       maybe = !(engaged.speaker === speaker && isQuestion(text))
+    }
+    // One colleague in the call and a line that calls a name nobody here has: likely its name,
+    // misheard. It answers only if the line was meant for it.
+    if (
+      !addressing &&
+      colleagues.length === 1 &&
+      callsSomeone(turn, [...meeting.people, ...colleagues.map((entry) => entry.name)])
+    ) {
+      addressing = { botId: colleagues[0]!.botId, intent: 'ask' }
+      maybe = true
     }
     if (!addressing) {
       this.wait(meetingId)
@@ -195,7 +285,7 @@ export class VoiceDirector {
       return
     }
     if (!maybe) {
-      room.engaged = { botId: addressing.botId, speaker, until: now + ENGAGED_MS }
+      this.engage(meetingId, room, { botId: addressing.botId, speaker, until: now + ENGAGED_MS })
     }
     const asked: Asked = {
       botId: addressing.botId,
@@ -412,7 +502,9 @@ export class VoiceDirector {
           transcript: transcriptText(lines),
           speaker: pending.speaker,
           question: pending.text,
-          maybe: pending.maybe
+          maybe: pending.maybe,
+          brief: (await this.deps.store.get<{ text: string }>(briefKey(meetingId, pending.botId)))
+            ?.text
         },
         {
           onSentence: (sentence) => say(sentence),
@@ -437,11 +529,11 @@ export class VoiceDirector {
       if (current) {
         room.active = undefined
         if (said.length > 0 || !pending.maybe) {
-          room.engaged = {
+          this.engage(meetingId, room, {
             botId: pending.botId,
             speaker: pending.speaker,
             until: this.deps.now() + ENGAGED_MS
-          }
+          })
         }
         this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'idle' })
       }

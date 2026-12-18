@@ -77,6 +77,7 @@ export class AccountObject extends DurableObject<Env> {
       send: (meetingId, event) => this.broadcast(meetingId, event),
       desktop: (botId) => this.lookups.lookupFor(botId),
       keepAlive: (work) => this.ctx.waitUntil(work),
+      store: this.kv,
       log: (message, detail) =>
         (message === 'timing' ? console.log : console.error)(
           `[meetings] voice ${message}`,
@@ -140,7 +141,8 @@ export class AccountObject extends DurableObject<Env> {
       broadcast: (meetingId, event) => this.broadcast(meetingId, event),
       voice: {
         heard: (meetingId, speaker, text) => this.voice.heard(meetingId, speaker, text),
-        partial: (meetingId, speaker, text) => this.voice.partial(meetingId, speaker, text)
+        partial: (meetingId, speaker, text) => this.voice.partial(meetingId, speaker, text),
+        joined: (meetingId, botId) => this.voice.joined(meetingId, botId)
       }
     })
   }

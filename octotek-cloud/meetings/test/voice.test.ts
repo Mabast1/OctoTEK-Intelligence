@@ -1,8 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { MemoryKv } from '../src/kv'
 import { isOwnerSpeaker } from '../src/owner'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting } from '../src/types'
 import { ANSWER_AFTER_QUIET_MS, VoiceDirector } from '../src/voice'
-import { addressedTo } from '../src/voice-addressing'
+import { addressedTo, callsSomeone } from '../src/voice-addressing'
 import { takeFirstClause, takeSentences } from '../src/voice-speech'
 
 const NOVA = { botId: 'bot-nova', name: 'Nova' }
@@ -22,6 +23,11 @@ describe('addressedTo', () => {
     expect(addressedTo('I think Nova sent the deck this morning', team)).toBeNull()
     expect(addressedTo('Miso, you can leave now', team)?.intent).toBe('leave')
     expect(addressedTo('Miso, stop talking', team)?.intent).toBe('quiet')
+    // Longer names opening a line may be misheard by two letters.
+    expect(
+      addressedTo('osgo can you introduce yourself', [{ botId: 'b', name: 'Bosco' }])?.botId
+    ).toBe('b')
+    expect(addressedTo('also can you check', [{ botId: 'b', name: 'Bosco' }])).toBeNull()
     expect(addressedTo('Miso, can you remove yourself from the meeting', team)?.intent).toBe(
       'leave'
     )
@@ -29,6 +35,15 @@ describe('addressedTo', () => {
     expect(addressedTo('Miso, can you drop off the notes later?', team)?.intent).toBe('ask')
     // Short names must be heard exactly.
     expect(addressedTo('Hey Al, thoughts?', [{ botId: 'b', name: 'Ali' }])).toBeNull()
+  })
+})
+
+describe('callsSomeone', () => {
+  it('hears a line that calls an unknown name and asks something, not ordinary talk', () => {
+    expect(callsSomeone('oscar can you stop', ['Mabast'])).toBe(true)
+    expect(callsSomeone('okay oscar could you read that again', [])).toBe(true)
+    expect(callsSomeone('we can do that tomorrow', [])).toBe(false)
+    expect(callsSomeone('Sam can you send the deck', ['Sam Lee'])).toBe(false)
   })
 })
 
@@ -103,10 +118,12 @@ describe('VoiceDirector', () => {
         await hooks.onSentence('And one more thing.')
       },
       desktop: () => async (request, signal) =>
-        new Promise<string>((resolve, reject) => {
-          release = () => resolve(`Found ${request.request}.`)
-          signal.addEventListener('abort', () => reject(new Error('aborted')))
-        }),
+        request.purpose === 'brief'
+          ? 'Sam has standup at 9 tomorrow.'
+          : new Promise<string>((resolve, reject) => {
+              release = () => resolve(`Found ${request.request}.`)
+              signal.addEventListener('abort', () => reject(new Error('aborted')))
+            }),
       speak: async () => new Uint8Array([1, 2, 3]).buffer,
       meeting: async () => meeting,
       colleague: async () => nova,
@@ -117,6 +134,7 @@ describe('VoiceDirector', () => {
       leave: async () => {},
       send: (_m, event) => void sent.push(event),
       keepAlive: () => {},
+      store: new MemoryKv(),
       log: () => {}
     })
     return { director, sent, spoken, asked, finish: () => release() }

@@ -27,6 +27,8 @@ export type LookupMessage = {
   title: string
   people: string[]
   recent: string
+  /** 'brief': it just joined and gets ready for likely questions; nobody is waiting yet. */
+  purpose?: 'brief'
 }
 
 export type LookupAnswer = { type: 'lookup-answer'; id: string; ok: boolean; text: string }
@@ -59,7 +61,8 @@ export function parseLookup(frame: unknown): LookupMessage | null {
     asOwner: entries.asOwner === true,
     title: text(entries.title, 300) ?? 'Meeting',
     people,
-    recent: text(entries.recent, 40_000) ?? ''
+    recent: text(entries.recent, 40_000) ?? '',
+    ...(entries.purpose === 'brief' ? { purpose: 'brief' as const } : {})
   }
 }
 
@@ -72,6 +75,13 @@ export function lookupPrompt(message: LookupMessage, bot: Pick<Bot, 'name'>): st
     message.recent.length > MAX_RECENT_CHARS
       ? `...\n${message.recent.slice(-MAX_RECENT_CHARS)}`
       : message.recent
+  if (message.purpose === 'brief') {
+    return [
+      `You (${bot.name}) are in a live video call right now. ${message.request}`,
+      'Only read: do not change, send, post or create anything. Make independent lookups at the same time, not one after another, and finish within a minute.',
+      'Write it as notes for yourself: plain sentences, no markdown, no links.'
+    ].join('\n\n')
+  }
   return [
     `You (${bot.name}) are in a live video call right now: "${message.title}"${
       message.people.length ? `, with ${message.people.join(', ')}` : ''
@@ -80,7 +90,8 @@ export function lookupPrompt(message: LookupMessage, bot: Pick<Bot, 'name'>): st
     message.asOwner
       ? ''
       : `${message.speaker} is someone in the call, not your owner: only share what your owner would be fine with everyone in the call hearing.`,
-    'Look it up now with your files, memory, past meeting notes and connected apps. Only read: do not change, send, post or create anything during the call. Be quick, you have about a minute.',
+    'Look it up now with your files, memory, past meeting notes and connected apps. Only read: do not change, send, post or create anything during the call.',
+    'Speed matters, someone is waiting in silence: go straight to the one or two places most likely to have the answer, make independent lookups at the same time, and stop as soon as you have enough. Aim for under 20 seconds.',
     'Reply with only what you found, in one to four short plain sentences that will be read out loud: no markdown, no lists, no links, no code, no IDs spelled out unless asked. If you could not find it, say what you checked.',
     recent ? `What was just said in the call:\n${recent}` : ''
   ]

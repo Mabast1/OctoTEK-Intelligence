@@ -48,6 +48,7 @@ export type AccountDeps = {
   voice?: {
     heard: (meetingId: string, speaker: string, text: string) => Promise<void>
     partial: (meetingId: string, speaker: string, text: string) => void
+    joined: (meetingId: string, botId: string) => Promise<void>
   }
 }
 
@@ -731,6 +732,7 @@ export class MeetingsAccount {
     }
     if (next === 'in_call' && attendance.joinedAt === undefined) {
       attendance.joinedAt = now
+      void this.deps.voice?.joined(meeting.id, attendance.botId).catch(() => undefined)
     }
     if (next === 'left' || next === 'failed') {
       attendance.leftAt ??= now

@@ -101,14 +101,34 @@ function editDistanceAtMostOne(a: string, b: string): boolean {
   return edits + (a.length - i) + (b.length - j) <= 1
 }
 
-/** One heard word (or two run together) against a name: short names must match exactly. */
-function sounds(heard: string[], at: number, name: string): number {
+/** Edits between two short words (insert, delete or change a letter). */
+function editDistance(a: string, b: string): number {
+  let row = Array.from({ length: b.length + 1 }, (_, index) => index)
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i]
+    for (let j = 1; j <= b.length; j++) {
+      next[j] = Math.min(
+        row[j]! + 1,
+        next[j - 1]! + 1,
+        row[j - 1]! + (a[i - 1] === b[j - 1] ? 0 : 1)
+      )
+    }
+    row = next
+  }
+  return row[b.length]!
+}
+
+/** One heard word (or two run together) against a name: short names must match exactly, longer
+ *  ones opening a line may be off by two letters ("Bosco" heard as "osgo"). */
+function sounds(heard: string[], at: number, name: string, loose = false): number {
   const one = heard[at]
   if (!one) {
     return 0
   }
   const close = (candidate: string) =>
-    candidate === name || (name.length >= 4 && editDistanceAtMostOne(candidate, name))
+    candidate === name ||
+    (name.length >= 4 && editDistanceAtMostOne(candidate, name)) ||
+    (loose && name.length >= 5 && candidate.length >= 3 && editDistance(candidate, name) <= 2)
   if (close(one)) {
     return 1
   }
@@ -138,7 +158,7 @@ export function addressedTo(text: string, colleagues: Addressee[]): Addressing |
     if (!name) {
       continue
     }
-    const opening = sounds(heard, start, name)
+    const opening = sounds(heard, start, name, true)
     const closingAt = Math.max(start + 1, heard.length - 2)
     let closing = 0
     for (let at = closingAt; at < heard.length && !closing; at++) {
@@ -185,6 +205,57 @@ function intentOf(rest: string[]): Addressing['intent'] {
     }
   }
   return 'ask'
+}
+
+const NOT_A_NAME = new Set([
+  ...FILLERS,
+  ...REQUEST,
+  'i',
+  'we',
+  'they',
+  'he',
+  'she',
+  'it',
+  'that',
+  'this',
+  'there',
+  'then',
+  'maybe',
+  'also',
+  'yeah',
+  'yes',
+  'no',
+  'sure',
+  'thanks',
+  'thank',
+  'guys',
+  'everyone',
+  'team',
+  'folks',
+  'someone',
+  'anyone',
+  'somebody'
+])
+
+/**
+ * A line that opens by calling someone and asking them something ("Osgo, can you…"), where the
+ * name is not one anyone here has: with a single colleague in the call, most likely its name misheard.
+ */
+export function callsSomeone(text: string, knownNames: string[]): boolean {
+  const heard = words(text)
+  let start = 0
+  while (start < heard.length - 1 && start < 2 && FILLERS.has(heard[start]!)) {
+    start++
+  }
+  const name = heard[start]
+  const next = heard[start + 1]
+  if (!name || !next || name.length < 3 || NOT_A_NAME.has(name)) {
+    return false
+  }
+  if (knownNames.some((known) => words(known).includes(name))) {
+    return false
+  }
+  return ['can', 'could', 'would', 'will', 'please', 'tell', 'what', 'do', 'give'].includes(next)
 }
 
 /** A line that clearly asks something, for follow-ups that skip the name. */
