@@ -49,6 +49,13 @@ body.thinking .think i,body.checking .think i{animation:think 1.2s ease-in-out i
 body.captioned .caption{opacity:1}
 body.captioned .avatar{margin-top:-350px}
 body.away .avatar{opacity:.55;filter:saturate(.4)}
+.desk{position:absolute;left:50%;bottom:28px;width:520px;margin-left:-260px;perspective:700px;opacity:0;transform:translateY(60px);transition:opacity .35s ease,transform .45s cubic-bezier(.2,1.4,.4,1)}
+body.checking .desk{opacity:1;transform:translateY(0)}
+.keyboard{display:grid;grid-template-columns:repeat(13,1fr);gap:7px;padding:16px 18px 18px;border-radius:22px;background:#262633;border:3px solid #3a3a4a;transform:rotateX(48deg);transform-origin:50% 100%}
+.keyboard i{height:26px;border-radius:7px;background:#3d3d4f;transition:background .09s linear,transform .09s linear}
+.keyboard i.s{grid-column:span 5}
+.keyboard i.on{background:var(--c);transform:translateY(3px)}
+body.checking.captioned .caption{bottom:190px}
 @keyframes think{0%,100%{opacity:.3}50%{opacity:1}}
 `
 
@@ -59,7 +66,8 @@ var statusEl=document.getElementById('status'),captionEl=document.querySelector(
 var quiet=null,speakers={},tries=0,inCall=false,thinking=false,voice='idle';
 var audio=null,analyser=null,levels=null,wave=null,peak=.05,playing=[],endsAt=0,captionTimer=null;
 var face=null,picture=null,shownOpen=-1,shownBlink=-1,blinkAt=Date.now()+2500,mouthOpen=0;
-var pose={lean:0,tilt:0,lift:0,hop:0},joinedAt=0,bodyEl=document.querySelector('.avatar canvas,.avatar .initial');
+var keys=[].slice.call(document.querySelectorAll('.keyboard i')),typedAt=0;
+var pose={lean:0,tilt:0,lift:0,hop:0,type:0},joinedAt=0,bodyEl=document.querySelector('.avatar canvas,.avatar .initial');
 function label(){statusEl.textContent=!inCall?statusEl.dataset.away:body.classList.contains('speaking')?'Speaking':body.classList.contains('checking')?'Checking':thinking?'Thinking':body.classList.contains('listening')?'Listening':'Taking notes'}
 if(canvas){picture=new Image();picture.onload=function(){
  try{var probe=document.createElement('canvas');probe.width=probe.height=512;var p=probe.getContext('2d');p.drawImage(picture,0,0,512,512);
@@ -114,16 +122,28 @@ requestAnimationFrame(frame);
 function moveBody(now){
  if(!bodyEl)return;
  var t=now/1000,ease=function(k,to,rate){pose[k]+=(to-pose[k])*rate};
- var talking=playing.length>0,thinkingNow=thinking||body.classList.contains('checking'),hearing=body.classList.contains('listening');
+ var talking=playing.length>0,checkingNow=body.classList.contains('checking'),hearing=body.classList.contains('listening');
+ var typing=checkingNow&&!talking;
  ease('lean',hearing&&!talking?1:0,.06);
- ease('tilt',thinkingNow?1:0,.05);
+ ease('tilt',thinking&&!talking?1:0,.05);
+ ease('type',typing?1:0,.08);
+ typeKeys(now,typing);
  ease('lift',talking?mouthOpen:0,.35);
  var hopT=joinedAt?(now-joinedAt)/1000:9,hop=hopT<1.4?Math.abs(Math.sin(hopT*Math.PI*2.1))*(1-hopT/1.4):0;
  var breathe=Math.sin(t*2*Math.PI/3.8),sway=Math.sin(t*2*Math.PI/6.4);
- var y=breathe*5-pose.lift*14-hop*36+pose.lean*6;
- var rot=sway*1.6-pose.tilt*5+pose.lift*Math.sin(t*9)*1.2;
+ var tap=pose.type*(Math.abs(Math.sin(t*13))*4+Math.sin(t*21)*1.5);
+ var y=tap+pose.type*10+breathe*5-pose.lift*14-hop*36+pose.lean*6;
+ var rot=sway*1.6-pose.tilt*5+pose.lift*Math.sin(t*9)*1.2+pose.type*Math.sin(t*5.5)*1.4;
  var sy=1+breathe*.012+pose.lift*.025+hop*.03,sx=1-breathe*.006+pose.lean*.02-hop*.015;
  bodyEl.style.transform='translate3d(0,'+y.toFixed(1)+'px,0) rotate('+rot.toFixed(2)+'deg) scale('+sx.toFixed(4)+','+(sy+pose.lean*.02).toFixed(4)+')';
+}
+// Hands busy on the keyboard while it looks something up: a few keys at a time, fast, like typing.
+function typeKeys(now,on){
+ if(!keys.length)return;
+ if(!on){if(typedAt){keys.forEach(function(k){k.classList.remove('on')});typedAt=0}return}
+ if(now-typedAt<90)return;typedAt=now;
+ keys.forEach(function(k){if(Math.random()<.5)k.classList.remove('on')});
+ var n=1+Math.floor(Math.random()*2);for(var i=0;i<n;i++){keys[Math.floor(Math.random()*keys.length)].classList.add('on')}
 }
 function onEvent(e){
  if(e.type==='speaking'){if(e.speaking){speakers[e.speaker]=1}else{delete speakers[e.speaker]}listening(Object.keys(speakers).length>0)}
@@ -161,6 +181,7 @@ ${STYLE}
       ? `<canvas width="600" height="600" data-src="${escapeHtml(view.avatarUrl)}"></canvas>`
       : `<div class="initial">${initial}</div>`
   }</div>
+<div class="desk"><div class="keyboard"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i class="s"></i><i></i><i></i><i></i><i></i></div></div>
 <div class="pill"><span class="dot"></span><span id="status" data-away="Joining">Joining</span></div>
 <div class="caption"></div>
 <div class="plate"><b>${escapeHtml(view.name)}</b><span>${escapeHtml([view.role, view.productName].filter(Boolean).join(' · '))}</span></div>
