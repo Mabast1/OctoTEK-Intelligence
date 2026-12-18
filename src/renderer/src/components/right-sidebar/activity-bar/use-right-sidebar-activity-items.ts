@@ -1,4 +1,6 @@
 import { useWorkModePolicy, withoutGitItemsUnless } from '@/work-mode/use-work-mode-policy'
+import { OCTOTEK_LOGIN_ACTIVE } from '../../../../../shared/branding/cloud-sign-in'
+import { LOCAL_EXECUTION_HOST_ID } from '../../../../../shared/execution-host/execution-host'
 import { useOriginalFolderProject } from '../folder-workspaces/use-original-folder-project'
 import { useMemo } from 'react'
 import { useAppStore } from '@/store'
@@ -77,9 +79,11 @@ export function useRightSidebarActivityBot(rightSidebarOpen: boolean): Bot | nul
 
 export function useRightSidebarActivityItems({
   rightSidebarOpen,
+  bot,
   botBadges = NO_BOT_BADGES
 }: {
   rightSidebarOpen: boolean
+  bot: Bot | null
   botBadges?: RightSidebarBotBadges
 }): RightSidebarActivityItems {
   const t = useTranslate()
@@ -106,7 +110,6 @@ export function useRightSidebarActivityItems({
   const isFolder =
     isFolderWorkspace || (activeRepo ? isFolderRepo(activeRepo) && !hasMultiRepoGitMembers : false)
   const hasProjectOverview = !!useOriginalFolderProject(activeRepo, activeWorktree)
-  const bot = useRightSidebarActivityBot(rightSidebarOpen)
   const isBot = bot !== null
   const group = useBotGroupForWorkspace(isFolderWorkspace ? physicalActiveWorktreeId : null)
   const isGroupHome = group !== null
@@ -117,6 +120,12 @@ export function useRightSidebarActivityItems({
   const needsYou = isGroupHome ? groupNeedsYou : botBadges.needsYou
   const showsHomeTab = isBot || isGroupHome
   const showsPeopleTab = useCanViewTeammates(bot)
+  // Pintella: only this computer's own colleagues go to calls; a shared agent's owner sends theirs.
+  const showsMeetingsTab =
+    OCTOTEK_LOGIN_ACTIVE &&
+    bot !== null &&
+    bot.hostId === LOCAL_EXECUTION_HOST_ID &&
+    !bot.shareViewer
   const connectorsNeedingOwner = botBadges.connectorsNeedingOwner
   // Creation shows neither the prior chat's workers nor polls for them.
   const hasChatWorkers =
@@ -161,7 +170,8 @@ export function useRightSidebarActivityItems({
       showsHomeTab,
       needsYou,
       connectorsNeedingOwner,
-      showsPeopleTab
+      showsPeopleTab,
+      showsMeetingsTab
     })
     return [
       ...builtInItems,
@@ -189,6 +199,7 @@ export function useRightSidebarActivityItems({
     needsYou,
     connectorsNeedingOwner,
     showsPeopleTab,
+    showsMeetingsTab,
     languageRevision,
     t
   ])

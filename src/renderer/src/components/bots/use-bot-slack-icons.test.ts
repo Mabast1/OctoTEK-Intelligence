@@ -3,7 +3,12 @@
 import { cleanup, renderHook } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import type { Bot } from '../../../../shared/bot-types'
-import { publishBotSlackIcon, useBotSlackIcons, withSlackIconPublish } from './use-bot-slack-icons'
+import {
+  drawBotIconForMeetings,
+  publishBotSlackIcon,
+  useBotSlackIcons,
+  withSlackIconPublish
+} from './use-bot-slack-icons'
 
 const upload = vi.fn<(bot: Bot, look: string) => Promise<boolean>>()
 let listed: Bot[] = []
@@ -26,9 +31,13 @@ vi.mock('@/lib/bot-catalog-snapshot', () => ({
   readHostBots: () => listed
 }))
 vi.mock('@/lib/bot-host-status', () => ({ botHostHas: () => true }))
-vi.mock('@/lib/bot-host-link-read', () => ({ onBotHostCameBack: () => () => {} }))
+vi.mock('@/lib/bot-host-link-read', () => ({
+  onBotHostCameBack: () => () => {}
+}))
 vi.mock('./bot-outfit-art', () => ({ allowOutfitReadsAgain: () => {} }))
-vi.mock('./bot-slack-icon-raster', () => ({ drawBotSlackIcon: async () => 'cG5n' }))
+vi.mock('./bot-slack-icon-raster', () => ({
+  drawBotSlackIcon: async () => 'cG5n'
+}))
 vi.mock('./bot-slack-icon-rpc', () => ({
   botSlackIconWanted: async () => ({ wanted: true, current: true }),
   uploadBotSlackIcon: (bot: Bot, look: string) => upload(bot, look)
@@ -69,9 +78,19 @@ it('never lets an older save of this window cancel the drawing of a newer look s
   upload.mockReset()
   upload.mockResolvedValue(true)
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-  const older = { ...fields, id: 'bot-2', avatar: 'mascot:A1', updatedAt: 1 } as unknown as Bot
+  const older = {
+    ...fields,
+    id: 'bot-2',
+    avatar: 'mascot:A1',
+    updatedAt: 1
+  } as unknown as Bot
   // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: as above.
-  const newer = { ...fields, id: 'bot-2', avatar: 'mascot:G1', updatedAt: 2 } as unknown as Bot
+  const newer = {
+    ...fields,
+    id: 'bot-2',
+    avatar: 'mascot:G1',
+    updatedAt: 2
+  } as unknown as Bot
   // A phone's save of G1 is listed (and asked for) while this window's save of A1 is still answering.
   listed = [newer]
   publishBotSlackIcon(newer)
@@ -122,4 +141,25 @@ it('draws and uploads icons for Discord-only entries and reacts when discordServ
   await vi.waitFor(() => expect(upload).toHaveBeenCalledTimes(1))
   expect(upload.mock.calls[0]?.[0].id).toBe('agent-discord-only')
   unmount()
+})
+
+it("draws a colleague's picture for its Meetings tab without a connector, then says so", async () => {
+  upload.mockReset()
+  upload.mockResolvedValue(true)
+  // oxlint-disable-next-line typescript/consistent-type-assertions -- SAFETY: the icon path reads only these fields.
+  const unlinked = {
+    ...fields,
+    id: 'agent-meetings',
+    slack: null,
+    github: null
+  } as unknown as Bot
+  publishBotSlackIcon(unlinked)
+  await new Promise((resolve) => setTimeout(resolve, 0))
+  expect(upload).not.toHaveBeenCalled()
+
+  const uploaded = vi.fn()
+  const stop = drawBotIconForMeetings(unlinked, uploaded)
+  await vi.waitFor(() => expect(uploaded).toHaveBeenCalledTimes(1))
+  expect(upload.mock.calls[0]?.[0].id).toBe('agent-meetings')
+  stop()
 })

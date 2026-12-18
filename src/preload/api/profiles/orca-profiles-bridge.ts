@@ -15,6 +15,10 @@ import {
   OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL,
   type OctotekSyncStatus
 } from '../../../shared/octotek/octotek-sync-status'
+import {
+  OCTOTEK_MEETINGS_EVENT_CHANNEL,
+  type MeetingLiveEvent
+} from '../../../shared/octotek/meetings'
 import { prepareAndInvokeAppRestart } from '../../renderer/restart/renderer-restart-wiring'
 import { awaitBeforeUnloadCheckpoint } from '../../renderer/renderer-runtime'
 
@@ -77,5 +81,24 @@ export const orcaProfilesApi = {
     const listener = (_event: unknown, status: OctotekSyncStatus): void => callback(status)
     ipcRenderer.on(OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL, listener)
     return () => ipcRenderer.removeListener(OCTOTEK_SYNC_STATUS_CHANGED_CHANNEL, listener)
+  },
+  meetingsStatus: (botId) => ipcRenderer.invoke('octotekMeetings:status', botId),
+  meetingDetail: (meetingId) => ipcRenderer.invoke('octotekMeetings:detail', meetingId),
+  joinMeeting: (input) => ipcRenderer.invoke('octotekMeetings:join', input),
+  leaveMeeting: (meetingId, botId) => ipcRenderer.invoke('octotekMeetings:leave', meetingId, botId),
+  claimMeetingOwner: (meetingId, speaker, mine) =>
+    ipcRenderer.invoke('octotekMeetings:claimOwner', meetingId, speaker, mine),
+  approveMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:approve', meetingId),
+  declineMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:decline', meetingId),
+  removeMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:remove', meetingId),
+  saveColleagueMeetings: (botId, settings) =>
+    ipcRenderer.invoke('octotekMeetings:saveColleague', botId, settings),
+  previewMeetingVoice: (voiceId, name) =>
+    ipcRenderer.invoke('octotekMeetings:previewVoice', voiceId, name),
+  watchMeetings: (on) => ipcRenderer.invoke('octotekMeetings:watch', on),
+  onMeetingEvent: (callback: (event: MeetingLiveEvent) => void): (() => void) => {
+    const listener = (_event: unknown, event: MeetingLiveEvent): void => callback(event)
+    ipcRenderer.on(OCTOTEK_MEETINGS_EVENT_CHANNEL, listener)
+    return () => ipcRenderer.removeListener(OCTOTEK_MEETINGS_EVENT_CHANNEL, listener)
   }
 } satisfies PreloadApi['orcaProfiles']

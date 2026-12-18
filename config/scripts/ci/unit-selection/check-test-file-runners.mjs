@@ -96,7 +96,7 @@ const NON_UNIT_TEST_RUNNERS = [
     mirrors: ['vitest run']
   })),
   // The OctoTEK workers: own packages, run with `npm test` in each folder.
-  ...['octotek-cloud/login', 'octotek-cloud/connector'].map((dir) => ({
+  ...['octotek-cloud/login', 'octotek-cloud/connector', 'octotek-cloud/meetings'].map((dir) => ({
     name: `${dir} (npm test there)`,
     manual: true,
     include: [`${dir}/test/**/*.test.ts`],

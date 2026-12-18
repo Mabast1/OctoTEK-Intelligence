@@ -1,0 +1,29 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Pintella's meetings service: colleagues in Zoom, Google Meet and Microsoft Teams calls. See README.md.
+  "name": "octotek-meetings",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  // global_fetch_strictly_public: the login worker's JWKS lives on another Worker of this account.
+  "compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+  "workers_dev": true,
+  "routes": [{ "pattern": "meet.pintella.ai", "custom_domain": true }],
+  "rules": [{ "type": "Data", "globs": ["**/*.woff2"], "fallthrough": true }],
+  "durable_objects": {
+    "bindings": [
+      { "name": "ACCOUNTS", "class_name": "AccountObject" },
+      { "name": "DIRECTORY", "class_name": "DirectoryObject" }
+    ]
+  },
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["AccountObject", "DirectoryObject"] }],
+  "observability": { "enabled": true },
+  "vars": {
+    "PUBLIC_URL": "https://meet.pintella.ai",
+    "MAIL_DOMAIN": "meet.pintella.ai",
+    "LOGIN_ISSUER": "https://portal.octotek.io",
+    "LOGIN_JWKS_URL": "https://portal.octotek.io/.well-known/jwks.json",
+    "RECALL_REGION": "us-west-2"
+  }
+  // Secrets (wrangler secret put): RECALL_API_KEY, RECALL_WEBHOOK_SECRET, TILE_SECRET,
+  // ANTHROPIC_API_KEY. Optional var NOTES_MODEL (default claude-opus-5-5).
+}

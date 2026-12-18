@@ -1,0 +1,197 @@
+// One past (or upcoming) meeting: what it was, the notes the colleague wrote, and the transcript.
+import { useEffect, useState } from 'react'
+import { ChevronDown, ChevronRight, Loader2, MessageSquare, Trash2 } from 'lucide-react'
+import { toast } from 'sonner'
+import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
+import { Button } from '@/components/ui/button'
+import { openBotHomeTab } from '@/lib/bot-home-open'
+import type { Bot } from '../../../../../shared/bot-types'
+import {
+  transcriptClock,
+  type MeetingDetail,
+  type MeetingSummary
+} from '../../../../../shared/octotek/meetings'
+import { MeetingSectionLabel, meetingStateText, meetingWhen, platformName } from './MeetingRow'
+
+function NotesList({ title, items }: { title: string; items: string[] }): React.JSX.Element | null {
+  if (items.length === 0) {
+    return null
+  }
+  return (
+    <section className="flex flex-col gap-1.5">
+      <MeetingSectionLabel>{title}</MeetingSectionLabel>
+      <ul className="flex list-disc flex-col gap-1 pl-4 text-xs leading-relaxed">
+        {[...new Set(items)].map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
+export function MeetingDetailView({
+  bot,
+  meeting,
+  onRemoved
+}: {
+  bot: Bot
+  meeting: MeetingSummary
+  onRemoved: () => void
+}): React.JSX.Element {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const [detail, setDetail] = useState<MeetingDetail | null>(null)
+  const [loadFailed, setLoadFailed] = useState(false)
+  const [showTranscript, setShowTranscript] = useState(false)
+  const [removing, setRemoving] = useState(false)
+
+  useEffect(() => {
+    let current = true
+    void window.api.orcaProfiles.meetingDetail(meeting.id).then((answer) => {
+      if (!current) {
+        return
+      }
+      if (answer.ok) {
+        setDetail(answer.value)
+      } else {
+        setLoadFailed(true)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [meeting.id, meeting.state, meeting.hasNotes])
+
+  const remove = () => {
+    setRemoving(true)
+    void window.api.orcaProfiles
+      .removeMeeting(meeting.id)
+      .then((answer) => {
+        setRemoving(false)
+        if (answer.ok) {
+          toast.success(t('bots.meetings.removed', 'Meeting removed.'))
+          onRemoved()
+        } else {
+          toast.error(t('bots.meetings.removeFailed', 'Could not remove the meeting. Try again.'))
+        }
+      })
+      .catch(() => setRemoving(false))
+  }
+
+  const notes = detail?.notes
+  const people = detail?.people ?? meeting.people
+  return (
+    <article className="flex flex-col gap-4">
+      <header className="flex flex-col gap-0.5">
+        <h2 className="text-sm font-semibold">{meeting.title}</h2>
+        <p className="text-xs text-muted-foreground">
+          {meetingWhen(meeting.start, locale)} · {platformName(meeting.platform, t)} ·{' '}
+          {meetingStateText(meeting, bot.id, t)}
+        </p>
+        {people.length > 0 ? (
+          <p className="text-xs text-muted-foreground">
+            {t('bots.meetings.people', 'With {{names}}', { names: people.join(', ') })}
+          </p>
+        ) : null}
+      </header>
+
+      {!detail && !loadFailed ? (
+        <div className="flex justify-center py-4 text-muted-foreground">
+          <Loader2 className="size-4 animate-spin" />
+        </div>
+      ) : null}
+      {loadFailed ? (
+        <p className="text-xs text-muted-foreground">
+          {t('bots.meetings.loadFailed', 'The meeting could not be loaded. Try again later.')}
+        </p>
+      ) : null}
+
+      {meeting.state === 'writing_notes' ? (
+        <p className="flex items-center gap-2 text-xs text-muted-foreground">
+          <Loader2 className="size-3.5 animate-spin" />
+          {t('bots.meetings.writingNotes', '{{name}} is writing the notes.', { name: bot.name })}
+        </p>
+      ) : null}
+
+      {notes ? (
+        <>
+          <section className="flex flex-col gap-1.5">
+            <MeetingSectionLabel>{t('bots.meetings.summary', 'Summary')}</MeetingSectionLabel>
+            <p className="text-xs leading-relaxed whitespace-pre-wrap">{notes.summary}</p>
+          </section>
+          <NotesList title={t('bots.meetings.decisions', 'Decisions')} items={notes.decisions} />
+          <NotesList
+            title={t('bots.meetings.actionItems', 'Action items')}
+            items={notes.actionItems.map((item) =>
+              [item.task, item.owner && `(${item.owner})`, item.due && `· ${item.due}`]
+                .filter(Boolean)
+                .join(' ')
+            )}
+          />
+          <NotesList
+            title={t('bots.meetings.openQuestions', 'Open questions')}
+            items={notes.openQuestions}
+          />
+          <div className="flex flex-col items-start gap-1.5 rounded-md border border-border px-3 py-2.5">
+            <p className="text-xs text-muted-foreground">
+              {t(
+                'bots.meetings.discussHelp',
+                '{{name}} keeps these notes in its memory. Ask it about this call in chat.',
+                { name: bot.name }
+              )}
+            </p>
+            <Button variant="outline" size="xs" onClick={() => void openBotHomeTab(bot)}>
+              <MessageSquare />
+              {t('bots.meetings.openChat', 'Chat with {{name}}', { name: bot.name })}
+            </Button>
+          </div>
+        </>
+      ) : null}
+
+      {detail && detail.transcript.length > 0 ? (
+        <section className="flex flex-col gap-1.5">
+          <button
+            type="button"
+            className="flex items-center gap-1 self-start text-2xs font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground"
+            aria-expanded={showTranscript}
+            onClick={() => setShowTranscript((open) => !open)}
+          >
+            {showTranscript ? (
+              <ChevronDown className="size-3.5" />
+            ) : (
+              <ChevronRight className="size-3.5" />
+            )}
+            {t('bots.meetings.transcript', 'Transcript')}
+          </button>
+          {showTranscript ? (
+            <div className="flex flex-col gap-2">
+              {detail.transcript.map((line) => (
+                <p key={line.seq} className="text-xs leading-relaxed">
+                  <span className="mr-1.5 font-mono text-3xs text-muted-foreground">
+                    {transcriptClock(line.start)}
+                  </span>
+                  <span className="font-medium">{line.speaker}</span>
+                  <span className="text-muted-foreground">: </span>
+                  {line.text}
+                </p>
+              ))}
+            </div>
+          ) : null}
+        </section>
+      ) : null}
+
+      <Button
+        variant="ghost-muted"
+        size="xs"
+        className="self-start"
+        disabled={removing}
+        onClick={remove}
+      >
+        <Trash2 />
+        {meeting.state === 'scheduled' || meeting.state === 'needs_approval'
+          ? t('bots.meetings.cancel', 'Cancel and remove')
+          : t('bots.meetings.remove', 'Remove notes and transcript')}
+      </Button>
+    </article>
+  )
+}

@@ -5,6 +5,7 @@ import {
   LifeBuoy,
   MessageSquare,
   Mic,
+  MonitorSmartphone,
   Shield,
   SunMoon,
   Terminal,
@@ -14,7 +15,7 @@ import type { MobileSettingsMenuItem } from './mobile-settings-menu'
 import type { Translate } from '../i18n/mobile-i18n'
 import { showsExternalLink } from '../../../src/shared/branding/upstream-links'
 
-/** Settings' rows in three groups: how the app looks and sounds, its surfaces, then help. */
+/** Settings' groups: paired hosts, how the app looks and sounds, its surfaces, then help. */
 export function mobileSettingsMenuGroups({
   push,
   openExternal,
@@ -27,8 +28,13 @@ export function mobileSettingsMenuGroups({
   appearanceValue?: string
   aboutValue?: string
   t: Translate
-}): [MobileSettingsMenuItem[], MobileSettingsMenuItem[], MobileSettingsMenuItem[]] {
-  const [looks, surfaces, help] = upstreamMenuGroups({
+}): [
+  MobileSettingsMenuItem[],
+  MobileSettingsMenuItem[],
+  MobileSettingsMenuItem[],
+  MobileSettingsMenuItem[]
+] {
+  const [hosts, looks, surfaces, help] = upstreamMenuGroups({
     push,
     openExternal,
     appearanceValue,
@@ -37,6 +43,7 @@ export function mobileSettingsMenuGroups({
   })
   // OctoTEK: no links to Orca's own sites.
   return [
+    hosts,
     looks,
     surfaces,
     help.filter((item) => !UPSTREAM_ITEMS.has(item.id) || showsExternalLink(PRIVACY_URL))
@@ -56,9 +63,18 @@ function upstreamMenuGroups({
 }: Parameters<typeof mobileSettingsMenuGroups>[0]): [
   MobileSettingsMenuItem[],
   MobileSettingsMenuItem[],
+  MobileSettingsMenuItem[],
   MobileSettingsMenuItem[]
 ] {
   return [
+    [
+      {
+        id: 'hosts',
+        label: t('diagnostics.useTroubleshootDiagnostics.hosts', 'Hosts'),
+        icon: MonitorSmartphone,
+        onPress: () => push('/host-settings')
+      }
+    ],
     [
       {
         id: 'appearance',

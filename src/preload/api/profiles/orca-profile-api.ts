@@ -1,4 +1,13 @@
 import type {
+  ColleagueMeetingsStatus,
+  InvitePolicy,
+  MeetingDetail,
+  MeetingLiveEvent,
+  MeetingsActionResult,
+  SpeakingMode,
+  AnswersMode
+} from '../../../shared/octotek/meetings'
+import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartArgs,
   AccountDeletionStartResult
@@ -67,4 +76,34 @@ export type OrcaProfileApi = {
   octotekSyncSetEnabled: (enabled: boolean) => Promise<OctotekSyncStatus>
   octotekSyncDismissProject: (key: string) => Promise<OctotekSyncStatus>
   onOctotekSyncStatusChanged: (callback: (status: OctotekSyncStatus) => void) => () => void
+  /** Pintella: a colleague's Meetings tab. */
+  meetingsStatus: (botId: string) => Promise<ColleagueMeetingsStatus>
+  meetingDetail: (meetingId: string) => Promise<MeetingsActionResult<MeetingDetail>>
+  joinMeeting: (input: {
+    botIds: string[]
+    url: string
+    title?: string
+  }) => Promise<MeetingsActionResult>
+  leaveMeeting: (meetingId: string, botId?: string) => Promise<MeetingsActionResult>
+  claimMeetingOwner: (
+    meetingId: string,
+    speaker: string,
+    mine: boolean
+  ) => Promise<MeetingsActionResult>
+  approveMeeting: (meetingId: string) => Promise<MeetingsActionResult>
+  declineMeeting: (meetingId: string) => Promise<MeetingsActionResult>
+  removeMeeting: (meetingId: string) => Promise<MeetingsActionResult<true>>
+  saveColleagueMeetings: (
+    botId: string,
+    settings: {
+      invitePolicy?: InvitePolicy
+      joinMessage?: string
+      voiceId?: string | null
+      speaking?: SpeakingMode
+      answers?: AnswersMode
+    }
+  ) => Promise<ColleagueMeetingsStatus>
+  previewMeetingVoice: (voiceId: string, name: string) => Promise<MeetingsActionResult<string>>
+  watchMeetings: (on: boolean) => Promise<void>
+  onMeetingEvent: (callback: (event: MeetingLiveEvent) => void) => () => void
 }

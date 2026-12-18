@@ -5,7 +5,7 @@
 // changing, its host coming back, bots turned back on, the window focused, or a reload. Nothing here runs
 // on a timer.
 import { useEffect } from 'react'
-import { readBotsEnabled, subscribeToBotChanges, useBotsEnabled } from '@/lib/bot-catalog'
+import { readBotsEnabled, subscribeToBotChanges } from '@/lib/bot-catalog'
 import { onBotHostCameBack } from '@/lib/bot-host-link-read'
 import { BOTS_CHANGED_EVENT } from '@/lib/bots-changed-window-event'
 import {
@@ -25,7 +25,9 @@ import {
 import { BOTS_SLACK_ICON_RUNTIME_CAPABILITY } from '../../../../shared/bot-runtime-capabilities'
 import { wornBotOutfit } from '../../../../shared/bots/bot-avatar-outfit'
 import { botSlackIconLegacyLook, botSlackIconLook } from '../../../../shared/bots/bot-slack-icon'
+import { botHasSyncedConnector } from '../../../../shared/bots/bot-synced-connector'
 import { allowOutfitReadsAgain } from './bot-outfit-art'
+import * as meetingIcons from './bot-icon-for-meetings'
 import { drawBotSlackIcon } from './bot-slack-icon-raster'
 import { botSlackIconWanted, uploadBotSlackIcon } from './bot-slack-icon-rpc'
 
@@ -62,10 +64,6 @@ let lastListed: readonly Bot[] | null = null
 const seenHosts = new Map<ExecutionHostId, readonly Bot[]>()
 const seen = new Map<string, string>()
 
-function hasSyncedConnector(bot: Pick<Bot, 'slack' | 'github' | 'discordServers'>): boolean {
-  return Boolean(bot.slack || bot.github || bot.discordServers?.length)
-}
-
 // A bot record by its save time, picture fields and links: plain fields, so a list rebuilt around a deleted
 // bot costs one string per moved bot, with no look worked out.
 function recordSeen(bot: Bot): string {
@@ -74,7 +72,7 @@ function recordSeen(bot: Bot): string {
     bot.avatar,
     bot.avatarColor,
     bot.avatarOutfit,
-    hasSyncedConnector(bot)
+    botHasSyncedConnector(bot)
   ].join('|')
 }
 
@@ -162,6 +160,7 @@ async function publish(bot: Bot, look: string, attempt: number): Promise<void> {
       if (stillCurrent(bot, attempt)) {
         clearFailure(bot)
       }
+      meetingIcons.iconUploaded(botRefKey(bot))
       return
     }
     // No drawing, or one the host didn't take (its bots turned off, or its look changed meanwhile): it
@@ -176,13 +175,14 @@ async function publish(bot: Bot, look: string, attempt: number): Promise<void> {
 /** Asks the bot's host for its Slack icon if this look is new here; a no-op for any other bot. */
 export function publishBotSlackIcon(bot: Bot): void {
   const look = botSlackIconLook(bot)
+  const key = botRefKey(bot)
   // An outfit from a newer Orca is left to a window that can draw it.
   const drawable = !bot.avatarOutfit || wornBotOutfit(bot.avatarOutfit) !== null
   // A shared agent's icon is its owner's window's to draw.
-  if (!look || !drawable || !hasSyncedConnector(bot) || bot.shareViewer) {
+  const wanted = botHasSyncedConnector(bot) || meetingIcons.iconWantedForMeetings(key)
+  if (!look || !drawable || !wanted || bot.shareViewer) {
     return
   }
-  const key = botRefKey(bot)
   if (
     handled.get(key)?.look === look ||
     // Failed at this look: it waits for a real step, which clears this first.
@@ -207,6 +207,17 @@ function askAgain(bot: Bot): void {
   handled.delete(botRefKey(bot))
   clearFailure(bot)
   publishBotSlackIcon(bot)
+}
+
+/**
+ * A colleague's Meetings tab: its picture is drawn for its call tile even without a connector.
+ * `onUploaded` runs each time a new drawing reaches its host; the returned function stops that.
+ */
+export function drawBotIconForMeetings(bot: Bot, onUploaded: () => void): () => void {
+  meetingIcons.wantIconForMeetings(botRefKey(bot))
+  const stop = meetingIcons.onIconUploaded(botRefKey(bot), onUploaded)
+  askAgain(bot)
+  return stop
 }
 
 /** `save`, then the saved bot's icon published, for a window's own picture edits. */
@@ -323,11 +334,7 @@ function hostSettingsChanged(event: Event): void {
 
 /** For the window: follows the bots list another surface loaded, and never loads it itself. */
 export function useBotSlackIcons(): void {
-  const enabled = useBotsEnabled()
   useEffect(() => {
-    if (!enabled) {
-      return
-    }
     // Another client may have replaced icons while bots were off here: every look is asked about again.
     publishLooks(true)
     const run = (): void => publishLooks()
@@ -348,5 +355,5 @@ export function useBotSlackIcons(): void {
       failures.clear()
       pending.clear()
     }
-  }, [enabled])
+  }, [])
 }
