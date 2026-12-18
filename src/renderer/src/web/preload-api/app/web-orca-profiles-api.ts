@@ -91,6 +91,7 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       removeMeeting: async () => ({ ok: false, error: MEETINGS_OFF }),
       saveColleagueMeetings: async () => ({ available: false, reason: MEETINGS_OFF }),
       previewMeetingVoice: async () => ({ ok: false, error: MEETINGS_OFF }),
+      setMeetingCharacter: async () => false,
       watchMeetings: async () => undefined,
       onMeetingEvent: () => noopUnsubscribe
     }

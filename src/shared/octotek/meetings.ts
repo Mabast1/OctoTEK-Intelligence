@@ -13,6 +13,7 @@ export const OCTOTEK_MEETINGS_IPC_CHANNELS = [
   'octotekMeetings:remove',
   'octotekMeetings:saveColleague',
   'octotekMeetings:previewVoice',
+  'octotekMeetings:setCharacter',
   'octotekMeetings:watch'
 ] as const
 

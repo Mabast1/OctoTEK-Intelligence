@@ -19,6 +19,7 @@ import {
   signedInAccount
 } from './meetings-session'
 import { pushColleague, type ColleagueMeetingSettings } from './meetings-colleague-profile'
+export { setColleagueCharacter } from './meetings-colleague-profile'
 import { sweepNotesSoon } from './meetings-notes'
 import { keepMeetingsLive, setMeetingsWatched } from './meetings-live'
 

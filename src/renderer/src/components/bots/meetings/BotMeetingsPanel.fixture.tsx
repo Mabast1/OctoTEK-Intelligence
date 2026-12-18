@@ -148,6 +148,7 @@ function setup(): void {
     meetingDetail: async (id: string) =>
       details[id] ? { ok: true, value: details[id] } : { ok: false, error: 'not_found' },
     watchMeetings: async () => undefined,
+    setMeetingCharacter: async () => false,
     previewMeetingVoice: async () => ({ ok: false, error: 'voice_not_configured' }),
     onMeetingEvent: () => () => {}
   })

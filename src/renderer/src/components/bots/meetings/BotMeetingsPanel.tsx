@@ -26,6 +26,7 @@ import {
 } from '../../../../../shared/octotek/meetings'
 import { useBotForWorkspace } from '../bot-workspace'
 import { drawBotIconForMeetings } from '../use-bot-slack-icons'
+import { useMeetingCharacter } from './use-meeting-character'
 import { MeetingRow, MeetingSectionLabel } from './MeetingRow'
 import { LiveMeetingCard } from './LiveMeetingCard'
 import { MeetingDetailView } from './MeetingDetailView'
@@ -77,6 +78,7 @@ function BotMeetingsBody({ bot }: { bot: Bot }): React.JSX.Element {
   const { reload } = meetings
   // Its call tile shows its picture: drawn here if no connector drew it yet, then sent on by a reload.
   useEffect(() => drawBotIconForMeetings(bot, () => void reload()), [bot, reload])
+  useMeetingCharacter(bot, reload)
   const status = meetings.status
 
   if (status === null) {

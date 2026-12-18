@@ -11,6 +11,9 @@ import * as meetings from '../../octotek/meetings/desktop-meetings'
 
 const ID = /^[\w.:-]{1,128}$/
 const POLICIES: InvitePolicy[] = ['me', 'my_domain', 'anyone']
+const LOOK = /^[\w-]{1,120}$/
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const isPng = (bytes: Buffer): boolean => bytes.length > 64 && bytes.subarray(0, 8).equals(PNG)
 
 const id = (value: unknown): string | null =>
   typeof value === 'string' && ID.test(value) ? value : null
@@ -107,5 +110,16 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
     const label = typeof name === 'string' ? name.trim().slice(0, 40) : ''
     return isMeetingVoiceId(voiceId) ? meetings.previewVoice(voiceId, label) : bad
   })
+  ipc.handle(
+    'octotekMeetings:setCharacter',
+    (_event, botId: unknown, look: unknown, png: unknown) => {
+      const bot = id(botId)
+      const picture =
+        typeof png === 'string' && png.length < 2_000_000 ? Buffer.from(png, 'base64') : null
+      return bot && typeof look === 'string' && LOOK.test(look) && picture && isPng(picture)
+        ? meetings.setColleagueCharacter(bot, look, picture)
+        : false
+    }
+  )
   ipc.handle('octotekMeetings:watch', (event, on: unknown) => watch(event, on === true))
 }

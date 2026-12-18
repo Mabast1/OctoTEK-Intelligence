@@ -95,6 +95,8 @@ export const orcaProfilesApi = {
     ipcRenderer.invoke('octotekMeetings:saveColleague', botId, settings),
   previewMeetingVoice: (voiceId, name) =>
     ipcRenderer.invoke('octotekMeetings:previewVoice', voiceId, name),
+  setMeetingCharacter: (botId, look, png) =>
+    ipcRenderer.invoke('octotekMeetings:setCharacter', botId, look, png),
   watchMeetings: (on) => ipcRenderer.invoke('octotekMeetings:watch', on),
   onMeetingEvent: (callback: (event: MeetingLiveEvent) => void): (() => void) => {
     const listener = (_event: unknown, event: MeetingLiveEvent): void => callback(event)

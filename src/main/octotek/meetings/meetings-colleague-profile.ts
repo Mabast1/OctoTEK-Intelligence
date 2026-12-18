@@ -1,9 +1,11 @@
 // Who a colleague is, as the meetings service shows it: name, role, color, SOUL.md and picture.
-import { join } from 'node:path'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { dirname, join } from 'node:path'
 import { app, nativeImage } from 'electron'
 import type { Bot } from '../../../shared/bot-types'
 import { isUploadAvatar } from '../../../shared/bot-avatar'
 import { soulDescription } from '../../../shared/bot-soul'
+import { botSlackIconLook } from '../../../shared/bots/bot-slack-icon'
 import { botRoleColor, botRoleLabel } from '../../../shared/branding/octotek-bot-role'
 import type { AnswersMode, InvitePolicy, SpeakingMode } from '../../../shared/octotek/meetings'
 import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
@@ -12,6 +14,7 @@ import { MeetingsRequestError } from './meetings-client'
 import {
   ensureAccount,
   hash,
+  localBot,
   meetings,
   saveState,
   signedInAccount,
@@ -39,14 +42,59 @@ function voiceIdOf(
   return settings?.voiceId === null ? undefined : (settings?.voiceId ?? current?.voiceId)
 }
 
+// A mascot's character drawn without its tile by an open window, kept per look (on disk too, so a restart
+// keeps it), so the call tile shows it on its own backdrop; until one arrives, its Slack icon is sent and
+// the tile cuts that out.
+const characters = new Map<string, { look: string; png: Buffer }>()
+const characterFile = (botId: string, look: string): string =>
+  join(
+    app.getPath('userData'),
+    'pintella-meeting-characters',
+    `${botId.replace(/[^\w-]/g, '_')}-${look}.png`
+  )
+
+/** True when `png` is this colleague's current look and not already kept. */
+export async function setColleagueCharacter(
+  botId: string,
+  look: string,
+  png: Buffer
+): Promise<boolean> {
+  const bot = localBot(botId)
+  const kept = await characterOf(botId, look)
+  if (!bot || botSlackIconLook(bot) !== look || kept?.equals(png)) {
+    return false
+  }
+  characters.set(botId, { look, png })
+  const file = characterFile(botId, look)
+  await mkdir(dirname(file), { recursive: true })
+    .then(() => writeFile(file, png))
+    .catch(() => {})
+  return true
+}
+
+async function characterOf(botId: string, look: string): Promise<Buffer | null> {
+  const kept = characters.get(botId)
+  if (kept?.look === look) {
+    return kept.png
+  }
+  const png = await readFile(characterFile(botId, look)).catch(() => null)
+  if (png) {
+    characters.set(botId, { look, png })
+  }
+  return png
+}
+
 async function colleaguePicture(bot: Bot): Promise<Buffer | null> {
   const controller = state.core.runtime?.bots
   if (!controller) {
     return null
   }
+  const look = botSlackIconLook(bot)
   const stored = isUploadAvatar(bot.avatar)
     ? await controller.readAvatarImage(bot.id).catch(() => null)
-    : ((await controller.slackIcons.read(bot.id).catch(() => null))?.png ?? null)
+    : ((look ? await characterOf(bot.id, look) : null) ??
+      (await controller.slackIcons.read(bot.id).catch(() => null))?.png ??
+      null)
   if (!stored) {
     return null
   }
