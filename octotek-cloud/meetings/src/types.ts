@@ -1,5 +1,6 @@
 import type { InviteEvent, Person } from './ics'
 import type { MeetingPlatform } from './meeting-links'
+import type { Noticed } from './follow-ups'
 import type { MeetingNotes } from './notes'
 import type { TranscriptLine } from './transcript'
 
@@ -132,5 +133,12 @@ export type LiveEvent =
   | { type: 'say'; botId: string; answer: string; seq: number; text: string; audio: string }
   /** Stop talking now: someone else started speaking, or it was told to. */
   | { type: 'hush'; botId: string }
+  /** The decisions, actions and questions noticed so far in the running call. */
+  | { type: 'noticed'; noticed: Noticed }
 
-export type MeetingDetail = Meeting & { transcript: TranscriptLine[] }
+export type MeetingDetail = Meeting & {
+  transcript: TranscriptLine[]
+  /** What each colleague looked up about the call as it joined. */
+  briefs: { botId: string; text: string }[]
+  noticed?: Noticed
+}

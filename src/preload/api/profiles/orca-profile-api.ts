@@ -2,6 +2,7 @@ import type {
   ColleagueMeetingsStatus,
   InvitePolicy,
   MeetingDetail,
+  MeetingFollowUp,
   MeetingLiveEvent,
   MeetingsActionResult,
   SpeakingMode,
@@ -106,6 +107,13 @@ export type OrcaProfileApi = {
   previewMeetingVoice: (voiceId: string, name: string) => Promise<MeetingsActionResult<string>>
   /** The colleague's character without its background, for its call tile; true when it was new. */
   setMeetingCharacter: (botId: string, look: string, png: string) => Promise<boolean>
+  meetingFollowUp: (
+    meetingId: string,
+    fresh: boolean,
+    when: string
+  ) => Promise<MeetingsActionResult<MeetingFollowUp>>
+  removeAllMeetings: () => Promise<MeetingsActionResult<number>>
+  openMeetingMail: (draft: { to: string[]; subject: string; body: string }) => Promise<boolean>
   watchMeetings: (on: boolean) => Promise<void>
   onMeetingEvent: (callback: (event: MeetingLiveEvent) => void) => () => void
 }

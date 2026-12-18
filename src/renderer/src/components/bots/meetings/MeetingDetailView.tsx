@@ -1,6 +1,6 @@
 // One past (or upcoming) meeting: what it was, the notes the colleague wrote, and the transcript.
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Loader2, MessageSquare, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronRight, Loader2, MessageSquare, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
@@ -12,6 +12,8 @@ import {
   type MeetingSummary
 } from '../../../../../shared/octotek/meetings'
 import { MeetingSectionLabel, meetingStateText, meetingWhen, platformName } from './MeetingRow'
+import { MeetingNextSteps } from './MeetingNextSteps'
+import { MeetingBriefs } from './MeetingNoticed'
 
 function NotesList({ title, items }: { title: string; items: string[] }): React.JSX.Element | null {
   if (items.length === 0) {
@@ -80,13 +82,21 @@ export function MeetingDetailView({
 
   const notes = detail?.notes
   const people = detail?.people ?? meeting.people
+  const when = meetingWhen(meeting.start, locale)
+  const prep = () =>
+    void openBotHomeTab(bot, {
+      draft: t(
+        'bots.meetings.prepDraft',
+        'Prep me for the call "{{title}}" ({{when}}). Check my calendar, who is coming, and anything recent in my email, Slack and Jira about it. Then give me a short brief: what it is about, who is coming, and what I should know or bring.',
+        { title: meeting.title, when }
+      )
+    })
   return (
     <article className="flex flex-col gap-4">
       <header className="flex flex-col gap-0.5">
         <h2 className="text-sm font-semibold">{meeting.title}</h2>
         <p className="text-xs text-muted-foreground">
-          {meetingWhen(meeting.start, locale)} · {platformName(meeting.platform, t)} ·{' '}
-          {meetingStateText(meeting, bot.id, t)}
+          {when} · {platformName(meeting.platform, t)} · {meetingStateText(meeting, bot.id, t)}
         </p>
         {people.length > 0 ? (
           <p className="text-xs text-muted-foreground">
@@ -104,6 +114,15 @@ export function MeetingDetailView({
         <p className="text-xs text-muted-foreground">
           {t('bots.meetings.loadFailed', 'The meeting could not be loaded. Try again later.')}
         </p>
+      ) : null}
+
+      {detail?.briefs?.length ? (
+        <MeetingBriefs briefs={detail.briefs} nameOf={() => bot.name} />
+      ) : meeting.state === 'scheduled' ? (
+        <Button variant="outline" size="xs" className="self-start" onClick={prep}>
+          <Sparkles />
+          {t('bots.meetings.prep', 'Prep me for this call')}
+        </Button>
       ) : null}
 
       {meeting.state === 'writing_notes' ? (
@@ -132,6 +151,9 @@ export function MeetingDetailView({
             title={t('bots.meetings.openQuestions', 'Open questions')}
             items={notes.openQuestions}
           />
+          {detail ? (
+            <MeetingNextSteps bot={bot} meeting={detail} notes={notes} when={when} />
+          ) : null}
           <div className="flex flex-col items-start gap-1.5 rounded-md border border-border px-3 py-2.5">
             <p className="text-xs text-muted-foreground">
               {t(

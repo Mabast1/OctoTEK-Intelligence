@@ -36,6 +36,7 @@ Only the transcript is kept. Recall media is deleted after the call.
 | `GET/PUT /v1/meetings/account`, `GET /v1/meetings/colleagues`, `PUT/DELETE /v1/meetings/colleagues/:botId`, `PUT .../avatar`                 | desktop app       |
 | `GET/POST /v1/meetings`, `GET/DELETE /v1/meetings/:id`, `POST /v1/meetings/:id/leave\|approve\|decline`, `GET /v1/meetings/live` (WebSocket) | desktop app       |
 | `GET /v1/meetings/voices/:voiceId/preview?name=` (sample clip)                                                                               | desktop app       |
+| `DELETE /v1/meetings` (every meeting of the account), `POST /v1/meetings/:id/follow-up` (`{fresh, when}`: email draft from the notes)        | desktop app       |
 | `GET /tile/:token`, `/tile/:token/avatar`, `/tile/:token/live`, `/tile/font.woff2`                                                           | Recall bot camera |
 | `POST /v1/recall/status`, `POST /v1/recall/realtime/:token`                                                                                  | Recall            |
 | email to `*@meet.pintella.ai`                                                                                                                | calendar invites  |
@@ -64,3 +65,13 @@ Zoom app work; others may hold the bot in the waiting room. A Zoom app is a late
 
 `npm ci`, then `npm run typecheck` and `npx vitest run`. `npx wrangler deploy --dry-run`
 checks the bundle.
+
+## Around the call
+
+- While a call runs, every 6 new lines (at most once a minute) Claude re-reads it and keeps a
+  running list of decisions, action items and open questions (`noticed:<meeting>`), pushed to the
+  app as a `noticed` live event.
+- A verified invite from its organizer that lists the colleague gets an iCalendar `REPLY`
+  (`PARTSTAT=ACCEPTED`) sent back with `message.reply`, so the calendar shows it coming.
+- After the notes, the app turns them into Jira issues or a Slack recap through the colleague's own
+  chat (as an unsent message), or a follow-up email drafted here for the owner to edit and send.

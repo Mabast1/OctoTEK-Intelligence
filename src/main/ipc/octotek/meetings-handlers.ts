@@ -1,6 +1,7 @@
 // Pintella: IPC for a colleague's Meetings tab. Every argument is checked here; the service trusts it.
-import type { IpcMainInvokeEvent } from 'electron'
+import { shell, type IpcMainInvokeEvent } from 'electron'
 import {
+  followUpMailto,
   isMeetingVoiceId,
   isAnswersMode,
   isSpeakingMode,
@@ -10,6 +11,7 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import * as meetings from '../../octotek/meetings/desktop-meetings'
 
 const ID = /^[\w.:-]{1,128}$/
+const EMAIL = /^[^\s@,;<>"]{1,64}@[^\s@,;<>"]{1,190}$/
 const POLICIES: InvitePolicy[] = ['me', 'my_domain', 'anyone']
 const LOOK = /^[\w-]{1,120}$/
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
@@ -86,6 +88,29 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
   ipc.handle('octotekMeetings:remove', (_event, meetingId: unknown) => {
     const meeting = id(meetingId)
     return meeting ? meetings.removeMeeting(meeting) : bad
+  })
+  ipc.handle(
+    'octotekMeetings:followUp',
+    (_event, meetingId: unknown, fresh: unknown, when: unknown) => {
+      const meeting = id(meetingId)
+      const label = typeof when === 'string' ? when.trim().slice(0, 120) : ''
+      return meeting ? meetings.meetingFollowUp(meeting, fresh === true, label) : bad
+    }
+  )
+  ipc.handle('octotekMeetings:removeAll', () => meetings.removeAllMeetings())
+  ipc.handle('octotekMeetings:openMail', async (_event, input: unknown) => {
+    const body = fields(input)
+    const to = Array.isArray(body.to)
+      ? body.to.filter((entry): entry is string => typeof entry === 'string' && EMAIL.test(entry))
+      : []
+    const subject = typeof body.subject === 'string' ? body.subject.slice(0, 200) : ''
+    const text = typeof body.body === 'string' ? body.body.slice(0, 8000) : ''
+    if (to.length > 50) {
+      return false
+    }
+    // A mailto only fills in a draft that the owner still sends from their own mail app.
+    await shell.openExternal(followUpMailto({ to, subject, body: text }))
+    return true
   })
   ipc.handle('octotekMeetings:saveColleague', (_event, botId: unknown, settings: unknown) => {
     const bot = id(botId)

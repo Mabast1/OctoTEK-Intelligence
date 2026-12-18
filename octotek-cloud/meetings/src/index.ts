@@ -1,5 +1,6 @@
 // The meetings service: the desktop's /v1/meetings routes, the tile Recall's bots show as their
 // camera, Recall's webhooks, and the inbox of every colleague address. See README.md.
+import { EmailMessage } from 'cloudflare:email'
 import fontData from '../assets/outfit.woff2'
 import { JwksCache, verifyEs256 } from '../../connector/src/crypto'
 import type { AccountContext } from './account-object'
@@ -145,11 +146,20 @@ async function desktopRoute(
   if (path === '/' && method === 'GET') {
     return json(200, { meetings: await stub.meetings(context) })
   }
+  if (path === '/' && method === 'DELETE') {
+    return json(200, { removed: await stub.removeAll(context) })
+  }
   if (path === '/' && method === 'POST') {
     const input = parseJoinInput(await readJson(request), Date.now())
     return input.ok
       ? answer(await stub.join(context, input.value))
       : json(400, { error: input.error })
+  }
+  const followUp = /^\/([\w-]{8,64})\/follow-up$/.exec(path)
+  if (followUp && method === 'POST') {
+    const body = (await readJson(request)) as { fresh?: unknown; when?: unknown } | undefined
+    const when = typeof body?.when === 'string' ? body.when.trim().slice(0, 120) : ''
+    return answer(await stub.followUp(context, followUp[1]!, body?.fresh === true, when))
   }
   const meeting = /^\/([\w-]{8,64})(?:\/(leave|approve|decline|me))?$/.exec(path)
   if (meeting) {
@@ -339,13 +349,22 @@ async function inbox(message: ForwardableEmailMessage, env: Env): Promise<void> 
     message.from
   const verified = senderVerified(message.headers, from.trim())
   const config = readServiceConfig(env)
-  const outcome = await accounts(env, owner.account).inviteMail(
+  const { outcome, rsvp } = await accounts(env, owner.account).inviteMail(
     { account: owner.account, config },
     owner.botId,
     raw,
     verified
   )
   console.log('[meetings] invite', outcome.kind, verified ? 'verified' : 'unverified')
+  if (rsvp) {
+    try {
+      await message.reply(new EmailMessage(message.to, message.from, rsvp.raw))
+      console.log('[meetings] invite accepted')
+    } catch (error) {
+      // The calendar just doesn't show it accepted; the colleague still comes.
+      console.error('[meetings] accept failed', error instanceof Error ? error.message : error)
+    }
+  }
 }
 
 export default {

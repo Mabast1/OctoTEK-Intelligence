@@ -13,6 +13,7 @@ import { meetingStateText, platformName } from './MeetingRow'
 import type { LiveTranscript } from './use-colleague-meetings'
 import { joinErrorText } from './BotMeetingsPanel'
 import { CallPeople } from './CallPeople'
+import { MeetingNoticed } from './MeetingNoticed'
 
 export function LiveMeetingCard({
   bot,
@@ -54,7 +55,7 @@ export function LiveMeetingCard({
   }
 
   return (
-    <section className="flex flex-col overflow-hidden rounded-lg border border-border">
+    <section className="flex shrink-0 flex-col overflow-hidden rounded-lg border border-border">
       <header className="flex items-start gap-2 border-b border-border px-3 py-2.5">
         <span
           aria-hidden
@@ -112,6 +113,7 @@ export function LiveMeetingCard({
           onChanged={onChanged}
         />
       ) : null}
+      <MeetingNoticed name={bot.name} noticed={live?.noticed ?? null} />
       <div
         ref={scroller}
         className="scrollbar-sleek flex max-h-72 min-h-24 flex-col gap-2 overflow-y-auto px-3 py-2.5"

@@ -14,6 +14,9 @@ export const OCTOTEK_MEETINGS_IPC_CHANNELS = [
   'octotekMeetings:saveColleague',
   'octotekMeetings:previewVoice',
   'octotekMeetings:setCharacter',
+  'octotekMeetings:followUp',
+  'octotekMeetings:removeAll',
+  'octotekMeetings:openMail',
   'octotekMeetings:watch'
 ] as const
 
@@ -96,7 +99,30 @@ export type MeetingSummary = {
   endedAt?: number
 }
 
-export type MeetingDetail = MeetingSummary & { notes?: MeetingNotes; transcript: TranscriptLine[] }
+/** What a colleague noticed so far in a running call. */
+export type MeetingNoticed = {
+  decisions: string[]
+  actionItems: { task: string; owner: string }[]
+  openQuestions: string[]
+  at: number
+}
+
+/** A follow-up email the owner edits and sends themselves. */
+export type MeetingFollowUp = { subject: string; body: string; to: string[]; at: number }
+
+/** A mailto: link for a follow-up the owner sends from their own mail app. */
+export function followUpMailto(draft: Pick<MeetingFollowUp, 'to' | 'subject' | 'body'>): string {
+  const query = `subject=${encodeURIComponent(draft.subject)}&body=${encodeURIComponent(draft.body)}`
+  return `mailto:${draft.to.map(encodeURIComponent).join(',')}?${query}`
+}
+
+export type MeetingDetail = MeetingSummary & {
+  notes?: MeetingNotes
+  transcript: TranscriptLine[]
+  /** What each colleague looked up about the call as it joined. */
+  briefs?: { botId: string; text: string }[]
+  noticed?: MeetingNoticed
+}
 
 /** 'addressed' answers out loud when spoken to by name; 'off' only listens and takes notes. */
 export type SpeakingMode = 'addressed' | 'off'
@@ -171,6 +197,7 @@ export type MeetingLiveEvent = { meetingId: string } & (
   | { type: 'people'; people: string[] }
   | { type: 'voice'; botId: string; state: 'thinking' | 'checking' | 'speaking' | 'idle' }
   | { type: 'hush'; botId: string }
+  | { type: 'noticed'; noticed: MeetingNoticed }
 )
 
 const ACTIVE: ReadonlySet<MeetingState> = new Set(['joining', 'waiting_room', 'in_call'])

@@ -91,6 +91,10 @@ export const orcaProfilesApi = {
   approveMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:approve', meetingId),
   declineMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:decline', meetingId),
   removeMeeting: (meetingId) => ipcRenderer.invoke('octotekMeetings:remove', meetingId),
+  meetingFollowUp: (meetingId, fresh, when) =>
+    ipcRenderer.invoke('octotekMeetings:followUp', meetingId, fresh, when),
+  removeAllMeetings: () => ipcRenderer.invoke('octotekMeetings:removeAll'),
+  openMeetingMail: (draft) => ipcRenderer.invoke('octotekMeetings:openMail', draft),
   saveColleagueMeetings: (botId, settings) =>
     ipcRenderer.invoke('octotekMeetings:saveColleague', botId, settings),
   previewMeetingVoice: (voiceId, name) =>

@@ -6,6 +6,7 @@ import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
 import type {
   ColleagueMeetingsStatus,
   MeetingDetail,
+  MeetingFollowUp,
   MeetingsActionResult,
   MeetingSummary
 } from '../../../shared/octotek/meetings'
@@ -134,6 +135,36 @@ export async function removeMeeting(id: string): Promise<MeetingsActionResult<tr
   try {
     await meetings().call('DELETE', `/v1/meetings/${encodeURIComponent(id)}`)
     return { ok: true, value: true }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+/** Drafts (or returns the kept draft of) a follow-up email from the meeting's notes. */
+export async function meetingFollowUp(
+  id: string,
+  fresh: boolean,
+  when: string
+): Promise<MeetingsActionResult<MeetingFollowUp>> {
+  try {
+    return {
+      ok: true,
+      value: await meetings().call<MeetingFollowUp>(
+        'POST',
+        `/v1/meetings/${encodeURIComponent(id)}/follow-up`,
+        { fresh, when }
+      )
+    }
+  } catch (error) {
+    return failure(error)
+  }
+}
+
+/** Deletes every meeting, transcript and note of this account in the cloud. */
+export async function removeAllMeetings(): Promise<MeetingsActionResult<number>> {
+  try {
+    const answer = await meetings().call<{ removed: number }>('DELETE', '/v1/meetings')
+    return { ok: true, value: answer.removed }
   } catch (error) {
     return failure(error)
   }

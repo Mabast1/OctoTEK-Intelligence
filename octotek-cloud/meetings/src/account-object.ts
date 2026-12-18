@@ -6,7 +6,9 @@ import { MeetingsAccount, type InviteOutcome } from './account'
 import type { Env, ServiceConfig } from './env'
 import { readInviteMail } from './invite-mail'
 import type { Kv } from './kv'
+import { claudeFollowUpWriter, claudeNoticeWriter, type FollowUpDraft } from './follow-ups'
 import { claudeNotesWriter } from './notes'
+import { eventToAccept, rsvpMail } from './rsvp'
 import { PRODUCT_NAME } from './product-name'
 import { RecallClient } from './recall'
 import { signToken } from './tokens'
@@ -139,6 +141,13 @@ export class AccountObject extends DurableObject<Env> {
         ? claudeNotesWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
         : null,
       broadcast: (meetingId, event) => this.broadcast(meetingId, event),
+      notice: this.env.ANTHROPIC_API_KEY
+        ? claudeNoticeWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
+        : null,
+      followUp: this.env.ANTHROPIC_API_KEY
+        ? claudeFollowUpWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
+        : null,
+      background: (work) => this.ctx.waitUntil(work),
       voice: {
         heard: (meetingId, speaker, text) => this.voice.heard(meetingId, speaker, text),
         partial: (meetingId, speaker, text) => this.voice.partial(meetingId, speaker, text),
@@ -389,6 +398,24 @@ export class AccountObject extends DurableObject<Env> {
     return (await (await this.must(context)).decline(id)) ?? null
   }
 
+  async removeAll(context: AccountContext): Promise<number> {
+    return (await this.must(context)).removeAll()
+  }
+
+  async followUp(
+    context: AccountContext,
+    id: string,
+    fresh: boolean,
+    when: string
+  ): Promise<Answer<FollowUpDraft>> {
+    try {
+      return await (await this.must(context)).followUpDraft(id, fresh, when)
+    } catch (error) {
+      console.error('[meetings] follow-up failed', error instanceof Error ? error.message : error)
+      return { ok: false, status: 502, error: 'draft_failed' }
+    }
+  }
+
   async remove(context: AccountContext, id: string): Promise<boolean> {
     return (await this.must(context)).remove(id)
   }
@@ -401,7 +428,7 @@ export class AccountObject extends DurableObject<Env> {
     botId: string,
     raw: ArrayBuffer,
     verified: boolean
-  ): Promise<InviteOutcome> {
+  ): Promise<{ outcome: InviteOutcome; rsvp: { from: string; raw: string } | null }> {
     const core = await this.must(context)
     const zone = (await core.settings())?.timeZone ?? 'UTC'
     const mail = await readInviteMail(raw, zone)
@@ -409,7 +436,30 @@ export class AccountObject extends DurableObject<Env> {
     if (outcome.kind !== 'ignored') {
       await this.nudge()
     }
-    return outcome
+    const colleague = await core.colleague(botId)
+    const accept =
+      verified &&
+      (outcome.kind === 'scheduled' || outcome.kind === 'updated') &&
+      mail.messageId &&
+      mail.calendar &&
+      colleague
+        ? eventToAccept(mail.calendar.events, mail.calendar.method, mail.from, colleague.address)
+        : null
+    const rsvp =
+      accept && colleague && mail.messageId
+        ? {
+            from: colleague.address,
+            raw: rsvpMail({
+              event: accept,
+              attendee: { email: colleague.address, name: colleague.name },
+              inReplyTo: mail.messageId.startsWith('<') ? mail.messageId : `<${mail.messageId}>`,
+              now: Date.now(),
+              mailDomain: context.config.mailDomain,
+              randomId: () => crypto.randomUUID()
+            })
+          }
+        : null
+    return { outcome, rsvp }
   }
 
   async botStatus(input: {

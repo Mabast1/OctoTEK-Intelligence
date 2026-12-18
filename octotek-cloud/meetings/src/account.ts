@@ -2,6 +2,13 @@
 // what Recall reports about each, the live transcript and the notes after. Runs on a Kv so the
 // same logic is tested on a Map and served from the account's Durable Object.
 import { occurrences, type InviteEvent } from './ics'
+import {
+  noticeDue,
+  type FollowUpDraft,
+  type FollowUpWriter,
+  type Noticed,
+  type NoticeWriter
+} from './follow-ups'
 import type { InviteMail } from './invite-mail'
 import type { Kv } from './kv'
 import { meetingKey, type MeetingLink } from './meeting-links'
@@ -50,6 +57,11 @@ export type AccountDeps = {
     partial: (meetingId: string, speaker: string, text: string) => void
     joined: (meetingId: string, botId: string) => Promise<void>
   }
+  /** Keeps a running list of what the call settled; null skips it. */
+  notice?: NoticeWriter | null
+  followUp?: FollowUpWriter | null
+  /** Runs work past the request that started it. */
+  background?: (work: Promise<void>) => void
 }
 
 /** Bots are booked this far ahead; further-out invites wait in the schedule. */
@@ -84,8 +96,18 @@ const KEY = {
   meeting: (id: string) => `meeting:${id}`,
   byInvite: (uid: string, occurrence: number) => `invite:${uid}:${occurrence}`,
   series: (uid: string) => `series:${uid}`,
-  line: (id: string, seq: number) => `line:${id}:${String(seq).padStart(8, '0')}`
+  line: (id: string, seq: number) => `line:${id}:${String(seq).padStart(8, '0')}`,
+  noticed: (id: string) => `noticed:${id}`,
+  followUp: (id: string) => `follow-up:${id}`
 }
+
+/** Everything kept about one meeting besides the meeting itself, by key prefix. */
+const meetingPrefixes = (id: string) => [
+  `line:${id}:`,
+  `voice-brief:${id}:`,
+  `voice-engaged:${id}`,
+  `voice-interrupted:${id}`
+]
 
 /** Enough for a laptop, a phone and a room or two. */
 const MAX_CALL_NAMES = 12
@@ -144,7 +166,21 @@ export class MeetingsAccount {
 
   async detail(id: string): Promise<MeetingDetail | undefined> {
     const meeting = await this.meeting(id)
-    return meeting && { ...meeting, transcript: await this.transcript(id) }
+    if (!meeting) {
+      return undefined
+    }
+    const briefs = [
+      ...(await this.kv.list<{ text: string }>({ prefix: `voice-brief:${id}:` })).entries()
+    ]
+      .filter(([, brief]) => typeof brief?.text === 'string' && brief.text.trim())
+      .map(([key, brief]) => ({ botId: key.slice(`voice-brief:${id}:`.length), text: brief.text }))
+    const noticed = await this.kv.get<Noticed & { running?: number }>(KEY.noticed(id))
+    return {
+      ...meeting,
+      transcript: await this.transcript(id),
+      briefs,
+      ...(noticed?.at ? { noticed: withoutRunning(noticed) } : {})
+    }
   }
 
   async transcript(id: string): Promise<TranscriptLine[]> {
@@ -443,14 +479,134 @@ export class MeetingsAccount {
         await this.deps.recall.deleteMedia(attendance.recallBotId).catch(() => undefined)
       }
     }
-    for (const key of (await this.kv.list({ prefix: `line:${meetingId}:` })).keys()) {
-      await this.kv.delete(key)
+    for (const prefix of meetingPrefixes(meetingId)) {
+      for (const key of (await this.kv.list({ prefix })).keys()) {
+        await this.kv.delete(key)
+      }
     }
+    await this.kv.delete(KEY.noticed(meetingId))
+    await this.kv.delete(KEY.followUp(meetingId))
     if (meeting.invite) {
       await this.kv.delete(KEY.byInvite(meeting.invite.uid, meeting.invite.occurrence))
     }
     await this.kv.delete(KEY.meeting(meetingId))
     return true
+  }
+
+  /** Deletes every meeting, schedule and transcript of this account; colleagues and settings stay. */
+  async removeAll(): Promise<number> {
+    const meetings = await this.meetings()
+    for (const meeting of meetings) {
+      await this.remove(meeting.id)
+    }
+    for (const prefix of ['series:', 'invite:', 'line:', 'voice-', 'noticed:', 'follow-up:']) {
+      for (const key of (await this.kv.list({ prefix })).keys()) {
+        await this.kv.delete(key)
+      }
+    }
+    const settings = await this.settings()
+    if (settings?.ownerCallNames) {
+      const { ownerCallNames: _names, ...rest } = settings
+      await this.saveSettings(rest)
+    }
+    return meetings.length
+  }
+
+  // ---- around the call ---------------------------------------------------------------------
+
+  /** Reads the running call again once enough was said, and shares what it noticed. */
+  private async maybeNotice(meeting: Meeting): Promise<void> {
+    const write = this.deps.notice
+    if (!write || meeting.state !== 'in_call') {
+      return
+    }
+    const now = this.deps.now()
+    const record = await this.kv.get<Noticed & { running?: number }>(KEY.noticed(meeting.id))
+    if (!noticeDue(record, meeting.transcriptLines, now)) {
+      return
+    }
+    await this.kv.put(KEY.noticed(meeting.id), {
+      ...(record ?? { decisions: [], actionItems: [], openQuestions: [], lines: 0, at: 0 }),
+      running: now
+    })
+    const primary = meeting.colleagues.find((entry) => entry.primary) ?? meeting.colleagues[0]
+    const colleague = primary ? await this.colleague(primary.botId) : undefined
+    const settings = await this.settings()
+    const lines = meeting.transcriptLines
+    const work = (async () => {
+      try {
+        const listed = await write({
+          colleagueName: colleague?.name ?? 'the colleague',
+          ownerName: settings?.ownerName || 'the owner',
+          title: meeting.title,
+          transcript: transcriptText(await this.transcript(meeting.id)),
+          previous: record?.at ? record : null
+        })
+        const noticed: Noticed = { ...listed, lines, at: this.deps.now() }
+        if (await this.meeting(meeting.id)) {
+          await this.kv.put(KEY.noticed(meeting.id), noticed)
+          this.deps.broadcast(meeting.id, { type: 'noticed', noticed })
+        }
+      } catch (error) {
+        console.error('[meetings] notice failed', error instanceof Error ? error.message : error)
+        if (record) {
+          await this.kv.put(KEY.noticed(meeting.id), withoutRunning(record))
+        } else {
+          await this.kv.delete(KEY.noticed(meeting.id))
+        }
+      }
+    })()
+    if (this.deps.background) {
+      this.deps.background(work)
+    } else {
+      await work
+    }
+  }
+
+  /** A follow-up email from the notes for the owner to edit and send; kept until asked again. */
+  async followUpDraft(
+    meetingId: string,
+    fresh: boolean,
+    when: string
+  ): Promise<{ ok: true; value: FollowUpDraft } | { ok: false; status: number; error: string }> {
+    const meeting = await this.meeting(meetingId)
+    if (!meeting) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    if (!meeting.notes) {
+      return { ok: false, status: 409, error: 'no_notes_yet' }
+    }
+    if (!fresh) {
+      const kept = await this.kv.get<FollowUpDraft>(KEY.followUp(meetingId))
+      if (kept) {
+        return { ok: true, value: kept }
+      }
+    }
+    if (!this.deps.followUp) {
+      return { ok: false, status: 503, error: 'not_configured' }
+    }
+    const settings = await this.settings()
+    const own = new Set((settings?.ownerEmails ?? []).map((email) => email.toLowerCase()))
+    const addresses = new Set(
+      (await this.colleagues()).map((colleague) => colleague.address.toLowerCase())
+    )
+    const to = [
+      ...new Set(
+        [...(meeting.organizer ? [meeting.organizer] : []), ...meeting.attendees]
+          .map((person) => person.email.toLowerCase())
+          .filter((email) => email && !own.has(email) && !addresses.has(email))
+      )
+    ]
+    const written = await this.deps.followUp({
+      ownerName: settings?.ownerName || 'me',
+      title: meeting.title,
+      when,
+      people: meeting.people,
+      notes: meeting.notes
+    })
+    const draft: FollowUpDraft = { ...written, to, at: this.deps.now() }
+    await this.kv.put(KEY.followUp(meetingId), draft)
+    return { ok: true, value: draft }
   }
 
   // ---- invites -----------------------------------------------------------------------------
@@ -802,6 +958,7 @@ export class MeetingsAccount {
         if (!merged.replace) {
           meeting.transcriptLines++
           await this.kv.put(KEY.meeting(meetingId), meeting)
+          await this.maybeNotice(meeting)
         }
         this.deps.broadcast(meetingId, { type: 'line', line, replace: merged.replace })
         if (this.deps.voice && !(await this.isColleagueName(meeting, utterance.speaker))) {
@@ -1001,6 +1158,11 @@ export class MeetingsAccount {
     }
     await this.saveMeeting(meeting)
   }
+}
+
+function withoutRunning(record: Noticed & { running?: number }): Noticed {
+  const { running: _running, ...noticed } = record
+  return noticed
 }
 
 function defaultTitle(link: MeetingLink): string {
