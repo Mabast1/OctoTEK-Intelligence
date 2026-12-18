@@ -1,8 +1,8 @@
 // The page a colleague's bot shows as its camera (1280x720 at 15 fps, which the call then compresses):
-// its picture, alive. The mouth moves with its voice and the eyes blink; the status shows when people
-// talk and when it is thinking or checking something, and a caption shows what it says. Drawn for video:
-// one flat background and a still picture, since gradients and whole-picture motion turn to mush
-// once the call's encoder gets them. Only the face, the dots and the voice bars move.
+// its picture, alive. The mouth moves with its voice and the eyes blink; the whole body breathes,
+// sways, leans in to listen, tilts to think and bounces with its words. The status shows when people
+// talk and when it is thinking or checking something, and a caption shows what it says. Drawn for
+// video: one flat background, and only slow, small body motion, which the call's encoder keeps sharp.
 import { FACE_SCRIPT } from './tile-face'
 
 export type TileView = {
@@ -26,7 +26,7 @@ const STYLE = `
 html,body{width:1280px;height:720px;overflow:hidden;font-family:Outfit,system-ui,sans-serif;color:#f6f4fa}
 body{background:color-mix(in srgb,var(--c) 16%,#12121a)}
 .avatar{position:absolute;left:50%;top:50%;width:600px;height:600px;margin:-318px 0 0 -300px;transition:margin .3s ease}
-.avatar canvas,.avatar .initial{display:block;width:600px;height:600px}
+.avatar canvas,.avatar .initial{display:block;width:600px;height:600px;transform-origin:50% 88%;will-change:transform}
 .initial{border-radius:50%;display:grid;place-items:center;font-size:240px;font-weight:700;background:var(--c)}
 .pill{position:absolute;top:32px;right:36px;display:flex;align-items:center;gap:12px;padding:12px 24px 12px 20px;
  border-radius:999px;background:#1d1d27;border:2px solid rgba(255,255,255,.12);font-size:26px;font-weight:600}
@@ -59,6 +59,7 @@ var statusEl=document.getElementById('status'),captionEl=document.querySelector(
 var quiet=null,speakers={},tries=0,inCall=false,thinking=false,voice='idle';
 var audio=null,analyser=null,levels=null,wave=null,peak=.05,playing=[],endsAt=0,captionTimer=null;
 var face=null,picture=null,shownOpen=-1,shownBlink=-1,blinkAt=Date.now()+2500,mouthOpen=0;
+var pose={lean:0,tilt:0,lift:0,hop:0},joinedAt=0,bodyEl=document.querySelector('.avatar canvas,.avatar .initial');
 function label(){statusEl.textContent=!inCall?statusEl.dataset.away:body.classList.contains('speaking')?'Speaking':body.classList.contains('checking')?'Checking':thinking?'Thinking':body.classList.contains('listening')?'Listening':'Taking notes'}
 if(canvas){picture=new Image();picture.onload=function(){
  try{var probe=document.createElement('canvas');probe.width=probe.height=512;var p=probe.getContext('2d');p.drawImage(picture,0,0,512,512);
@@ -100,19 +101,37 @@ function frame(){
  mouthOpen+=(target-mouthOpen)*(target>mouthOpen?.6:.35);if(mouthOpen<.03)mouthOpen=0;
  var now=Date.now(),blink=0;
  if(inCall&&now>=blinkAt){blink=1;if(now>=blinkAt+140){blinkAt=now+2800+Math.random()*3600;blink=0}}
+ moveBody(now);
  var open=Math.round(mouthOpen*12)/12;
  if(canvas&&picture&&picture.complete&&(open!==shownOpen||blink!==shownBlink)){
   drawFace(canvas.getContext('2d'),picture,face,open,blink);shownOpen=open;shownBlink=blink}
  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
+// The whole body: slow breathing and sway always, leaning in while people talk, a head tilt while it
+// thinks, a little bounce on its words, and a happy hop when it gets into the call. Small and slow,
+// so the call's video stays crisp.
+function moveBody(now){
+ if(!bodyEl)return;
+ var t=now/1000,ease=function(k,to,rate){pose[k]+=(to-pose[k])*rate};
+ var talking=playing.length>0,thinkingNow=thinking||body.classList.contains('checking'),hearing=body.classList.contains('listening');
+ ease('lean',hearing&&!talking?1:0,.06);
+ ease('tilt',thinkingNow?1:0,.05);
+ ease('lift',talking?mouthOpen:0,.35);
+ var hopT=joinedAt?(now-joinedAt)/1000:9,hop=hopT<1.4?Math.abs(Math.sin(hopT*Math.PI*2.1))*(1-hopT/1.4):0;
+ var breathe=Math.sin(t*2*Math.PI/3.8),sway=Math.sin(t*2*Math.PI/6.4);
+ var y=breathe*5-pose.lift*14-hop*36+pose.lean*6;
+ var rot=sway*1.6-pose.tilt*5+pose.lift*Math.sin(t*9)*1.2;
+ var sy=1+breathe*.012+pose.lift*.025+hop*.03,sx=1-breathe*.006+pose.lean*.02-hop*.015;
+ bodyEl.style.transform='translate3d(0,'+y.toFixed(1)+'px,0) rotate('+rot.toFixed(2)+'deg) scale('+sx.toFixed(4)+','+(sy+pose.lean*.02).toFixed(4)+')';
+}
 function onEvent(e){
  if(e.type==='speaking'){if(e.speaking){speakers[e.speaker]=1}else{delete speakers[e.speaker]}listening(Object.keys(speakers).length>0)}
  else if(e.type==='partial'){listening(true);listening(false)}
  else if(e.type==='voice'){voice=e.state;mood()}
  else if(e.type==='say'&&e.audio){say(e)}
  else if(e.type==='hush'){hush()}
- else if(e.type==='meeting'&&e.meeting){var s=e.meeting.state;inCall=s==='in_call';statusEl.dataset.away=s==='waiting_room'?'Waiting to be let in':'Joining';body.classList.toggle('away',!inCall);label()}
+ else if(e.type==='meeting'&&e.meeting){var s=e.meeting.state;if(s==='in_call'&&!inCall)joinedAt=Date.now();inCall=s==='in_call';statusEl.dataset.away=s==='waiting_room'?'Waiting to be let in':'Joining';body.classList.toggle('away',!inCall);label()}
 }
 function connect(){
  var ws;try{ws=new WebSocket(CONFIG.live)}catch(_){return retry()}
