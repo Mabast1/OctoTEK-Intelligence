@@ -89,7 +89,7 @@ function userPrompt(input: ReplyInput): string {
     transcript || '(nothing yet)',
     '</call_so_far>',
     input.resume
-      ? `You were answering "${input.resume.question}" and got cut off after saying: "${input.resume.said || '(nothing yet)'}". ${input.speaker} just asked you to go on ("${input.question}"). Pick up exactly where you stopped and finish that answer. Do not repeat what you already said and do not apologize.`
+      ? `You were answering "${input.resume.question}" and got cut off after saying: "${input.resume.said || '(nothing yet)'}". ${input.speaker} just asked you to go on ("${input.question}"). Pick up exactly where you stopped and finish that answer. Start straight with the next words: no "as I was saying", no repeating what you already said, no apology.`
       : `${input.speaker} just said${input.maybe ? '' : ' to you'}: "${input.question}"`,
     'Your spoken reply:'
   ]

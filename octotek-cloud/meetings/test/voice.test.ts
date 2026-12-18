@@ -92,7 +92,8 @@ describe('VoiceDirector', () => {
     speaking: ColleagueProfile['speaking'] = 'addressed',
     checks = false,
     answers: ColleagueProfile['answers'] = 'owner',
-    lookupAfterMs = 0
+    lookupAfterMs = 0,
+    name = NOVA.name
   ) {
     vi.useFakeTimers()
     const meeting = {
@@ -104,6 +105,7 @@ describe('VoiceDirector', () => {
     } as unknown as Meeting
     const nova = {
       ...NOVA,
+      name,
       role: 'Designer',
       soul: '',
       speaking,
@@ -209,7 +211,7 @@ describe('VoiceDirector', () => {
     await vi.advanceTimersByTimeAsync(ANSWER_QUESTION_AFTER_MS + 10)
     expect(says().at(-1)).toBe('About Nova, who is on the call?.')
     finish()
-    await vi.advanceTimersByTimeAsync(4_000)
+    await vi.advanceTimersByTimeAsync(8_000)
 
     // "Go on" resumes exactly where it stopped, without writing it again.
     const before = asked.length
@@ -242,6 +244,65 @@ describe('VoiceDirector', () => {
     await vi.advanceTimersByTimeAsync(10)
     expect(asked.at(-1)?.resume).toEqual({ question: 'Nova, what is the plan?', said: '' })
     expect(says().at(-1)).toBe('About Nova, continue.')
+  })
+
+  it('replays a real call: stops on "stop", misheard names and talk over it, and goes on when asked', async () => {
+    const { director, sent, spoken, finish } = setup('addressed', false, 'owner', 0, 'Bosco')
+    const says = () => sent.filter((event) => event.type === 'say').map((event) => event.text)
+    const hushes = () => sent.filter((event) => event.type === 'hush').length
+    const intro = 'About hey bosco can you introduce yourself.'
+    await director.heard('m1', 'Sam', 'hey bosco can you introduce yourself')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
+    finish()
+    await vi.advanceTimersByTimeAsync(10)
+    expect(says()).toEqual([intro, 'And one more thing.'])
+    // Written in full but still playing: a bare "stop" from the owner cuts it off at once.
+    await vi.advanceTimersByTimeAsync(1_000)
+    director.partial('m1', 'Sam', 'stop')
+    expect(hushes()).toBe(1)
+    await director.heard('m1', 'Sam', 'stop talking')
+    await director.heard('m1', 'Sam', 'stop talking bosco stop talking')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS * 3)
+    expect(says()).toHaveLength(2)
+    expect(spoken).toEqual([])
+
+    // "Bosco continue": the sentence it was cut off in, then the rest, nothing written anew.
+    await director.heard('m1', 'Sam', 'bosco continue')
+    await vi.advanceTimersByTimeAsync(10)
+    expect(says().slice(2)).toEqual([intro, 'And one more thing.'])
+
+    // Its name misheard as "Oscar", said over it: it stops, and "can you stop" gets no answer.
+    await vi.advanceTimersByTimeAsync(1_000)
+    const before = hushes()
+    director.partial('m1', 'Sam', 'oscar can')
+    expect(hushes()).toBe(before + 1)
+    await director.heard('m1', 'Sam', 'oscar can you stop')
+    await director.heard('m1', 'Sam', 'osco stop')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS * 3)
+    expect(says()).toHaveLength(4)
+
+    // One long run-on line that ends in "Bosco, continue" picks it up again.
+    await director.heard(
+      'm1',
+      'Sam',
+      'last concan can you stop talking posco can you stop talking bosco continue'
+    )
+    await vi.advanceTimersByTimeAsync(10)
+    expect(says().slice(4)).toEqual([intro, 'And one more thing.'])
+  })
+
+  it('treats what its owner says after talking over it as meant for it', async () => {
+    const { director, sent, asked, finish } = setup()
+    await director.heard('m1', 'Sam', 'Nova, what is the plan?')
+    await vi.advanceTimersByTimeAsync(ANSWER_QUESTION_AFTER_MS + 10)
+    finish()
+    await vi.advanceTimersByTimeAsync(1_000)
+    // Owner known from the first line: two words over it are enough.
+    director.partial('m1', 'Sam', 'actually wait')
+    expect(sent.some((event) => event.type === 'hush')).toBe(true)
+    await director.heard('m1', 'Sam', 'actually make it shorter')
+    await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
+    expect(asked.at(-1)).toEqual({ question: 'actually make it shorter', maybe: false })
   })
 
   it('lets only its owner make it go on', async () => {
@@ -279,6 +340,8 @@ describe('VoiceDirector', () => {
       'About Nova, what is the plan?.',
       'Found the plan.'
     ])
+    // Noted once its last words have played out.
+    await vi.advanceTimersByTimeAsync(4_500)
     expect(spoken).toEqual(['About Nova, what is the plan?. Found the plan.'])
   })
 
@@ -287,7 +350,7 @@ describe('VoiceDirector', () => {
     await director.heard('m1', 'Sam', 'Nova, what is the plan?')
     await vi.advanceTimersByTimeAsync(ANSWER_AFTER_QUIET_MS + 10)
     finish()
-    await vi.advanceTimersByTimeAsync(5_000)
+    await vi.advanceTimersByTimeAsync(6_500)
     expect(sent.at(-1)).toEqual({ type: 'voice', botId: 'bot-nova', state: 'idle' })
 
     // A minute later, no name: still part of the conversation.
@@ -325,7 +388,8 @@ describe('VoiceDirector', () => {
     expect(sent.some((event) => event.type === 'hush')).toBe(false)
     expect(asked).toHaveLength(1)
     finish()
-    await vi.advanceTimersByTimeAsync(10)
+    // The next answer starts once the found answer has played out, never over it.
+    await vi.advanceTimersByTimeAsync(3_500)
     expect(asked.map((entry) => entry.question)).toEqual([
       'Nova, what is the plan?',
       'can you take a look at what we spoke about last?'
