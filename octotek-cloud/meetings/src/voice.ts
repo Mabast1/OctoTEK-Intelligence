@@ -1,11 +1,20 @@
 // A colleague speaking in a call: it hears its name, waits for the speaker to finish, thinks, and
 // answers out loud through its tile, one sentence at a time. Hard rules: it only talks when spoken
-// to, one answer at a time, and it stops the moment someone else talks over it.
+// to, one answer at a time, and it stops the moment someone else talks over it or calls its name.
+// What it had left to say is kept, so "go on" picks up right where it was cut off.
 import { isOwnerSpeaker } from './owner'
 import { transcriptText, type TranscriptLine } from './transcript'
 import type { Kv } from './kv'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting } from './types'
-import { addressedTo, callsSomeone, isQuestion, type Addressing } from './voice-addressing'
+import {
+  addressedTo,
+  callsSomeone,
+  isQuestion,
+  isResume,
+  mentions,
+  type Addressee,
+  type Addressing
+} from './voice-addressing'
 import type { ReplyWriter, Speaker } from './voice-speech'
 import { defaultVoiceFor } from './voices'
 
@@ -43,6 +52,14 @@ const ENGAGED_MS = 90_000
 const STILL_CHECKING_MS = 20_000
 /** Words someone must say over a colleague before it stops talking. */
 const BARGE_IN_WORDS = 3
+/** A sentence cut this close to its end still counts as unheard, and is said again on resume. */
+const HEARD_MARGIN_MS = 300
+/** "Go on" waits at most this long for a silenced answer to finish being written. */
+const MUTED_WAIT_MS = 8_000
+/** How long an answer that was cut off can still be picked up again. */
+const RESUME_WITHIN_MS = 5 * 60_000
+/** Without its name, "go ahead" may be for a person: it only resumes when it was cut off just now. */
+const RESUME_UNNAMED_WITHIN_MS = 90_000
 const CONTEXT_LINES = 80
 const LEAVE_AFTER_GOODBYE_MS = 4_500
 
@@ -65,6 +82,20 @@ type Engaged = { botId: string; speaker: string; until: number }
 
 const engagedKey = (meetingId: string) => `voice-engaged:${meetingId}`
 const briefKey = (meetingId: string, botId: string) => `voice-brief:${meetingId}:${botId}`
+const interruptedKey = (meetingId: string) => `voice-interrupted:${meetingId}`
+
+/** An answer someone talked over: what was heard, and what it still had to say. */
+export type Interrupted = {
+  botId: string
+  speaker: string
+  question: string
+  heard: string[]
+  /** The sentence it was in the middle of, then the ones it had not reached. */
+  rest: string[]
+  /** It finished writing the answer, so `rest` is all of it; otherwise it writes the rest anew. */
+  complete: boolean
+  at: number
+}
 
 /** What a colleague gathers as it joins, so the questions it is likely to get need no lookup. */
 function briefRequest(ownerName: string, meeting: Meeting): string {
@@ -88,6 +119,8 @@ type Pending = {
   intent: Addressing['intent']
   /** Said without its name while it is in the conversation: it answers only if it was meant for it. */
   maybe: boolean
+  /** Picking up an answer that was cut off, instead of answering `text`. */
+  resume?: Interrupted
   timer: ReturnType<typeof setTimeout>
 }
 
@@ -95,6 +128,7 @@ type Asked = Omit<Pending, 'timer'>
 
 type Active = {
   botId: string
+  name: string
   answer: string
   abort: AbortController
   /** Checking: waiting on a lookup, which talk in the room never cuts short. */
@@ -103,6 +137,14 @@ type Active = {
   audibleUntil: number
   /** It already looked something up: talk in the room no longer throws that work away. */
   looked: boolean
+  /** Each sentence sent to the call and when it should be heard, to tell what got through. */
+  timeline: { text: string; start: number; end: number }[]
+  /** Talked over mid-answer: nothing more is voiced, but the answer is still written, to resume. */
+  mutedAt?: number
+  unsaid: string[]
+  /** Settles once the answer is done, written out to the end or stopped. */
+  done: Promise<void>
+  settle: () => void
 }
 
 type Room = {
@@ -115,6 +157,12 @@ type Room = {
   queued?: Asked
   /** What each person has said since they last paused, so a name and its question join up. */
   turns: Map<string, { text: string; at: number }>
+  /** The colleagues last seen in the call, to hear their names in speech still coming in. */
+  colleagues: Addressee[]
+  /** The last answer someone talked over, until it is picked up again or goes stale. */
+  interrupted?: Interrupted | null
+  /** An answer silenced mid-way that is still being written; "go on" waits for it. */
+  muted?: Active
 }
 
 export class VoiceDirector {
@@ -126,7 +174,7 @@ export class VoiceDirector {
   private room(meetingId: string): Room {
     let room = this.rooms.get(meetingId)
     if (!room) {
-      room = { turns: new Map(), prepared: new Set() }
+      room = { turns: new Map(), prepared: new Set(), colleagues: [] }
       this.rooms.set(meetingId, room)
     }
     return room
@@ -227,6 +275,7 @@ export class VoiceDirector {
     room.turns.set(speaker, { text: turn, at: now })
 
     const colleagues = await this.speakers(meeting)
+    room.colleagues = colleagues.map(({ botId, name }) => ({ botId, name }))
     for (const colleague of colleagues) {
       if (!room.prepared.has(colleague.botId)) {
         void this.joined(meetingId, colleague.botId)
@@ -259,11 +308,19 @@ export class VoiceDirector {
       addressing = { botId: colleagues[0]!.botId, intent: 'ask' }
       maybe = true
     }
+    // "Go on" right after it was cut off, even when it isn't otherwise in the conversation.
+    if (!addressing && isResume(text)) {
+      const cut = await this.interruptedFor(meetingId, room, undefined, RESUME_UNNAMED_WITHIN_MS)
+      if (cut && colleagues.some((entry) => entry.botId === cut.botId)) {
+        addressing = { botId: cut.botId, intent: 'resume' }
+      }
+    }
     if (!addressing) {
       this.wait(meetingId)
       return
     }
-    const target = colleagues.find((entry) => entry.botId === addressing.botId)
+    const addressedBot = addressing.botId
+    const target = colleagues.find((entry) => entry.botId === addressedBot)
     if (addressing.intent === 'ask' && target?.speaking === 'off') {
       return
     }
@@ -283,6 +340,35 @@ export class VoiceDirector {
       room.turns.delete(speaker)
       this.clearPending(room)
       return
+    }
+    if (addressing.intent === 'resume' || (maybe && isResume(text))) {
+      const cut = await this.interruptedFor(
+        meetingId,
+        room,
+        addressing.botId,
+        maybe ? RESUME_UNNAMED_WITHIN_MS : RESUME_WITHIN_MS
+      )
+      if (cut) {
+        room.interrupted = null
+        void this.deps.store.delete(interruptedKey(meetingId)).catch(() => undefined)
+        this.engage(meetingId, room, { botId: addressing.botId, speaker, until: now + ENGAGED_MS })
+        room.turns.delete(speaker)
+        this.queue(
+          meetingId,
+          {
+            botId: addressing.botId,
+            speaker,
+            text: turn,
+            intent: 'ask',
+            maybe: false,
+            resume: cut
+          },
+          0
+        )
+        return
+      }
+      // Nothing was cut off: an ordinary line, answered from the call so far.
+      addressing = { ...addressing, intent: 'ask' }
     }
     if (!maybe) {
       this.engage(meetingId, room, { botId: addressing.botId, speaker, until: now + ENGAGED_MS })
@@ -334,7 +420,9 @@ export class VoiceDirector {
     const talking =
       (active?.phase === 'thinking' && !active.looked) ||
       (active?.phase === 'speaking' && active.audibleUntil > this.deps.now())
-    if (active && talking && words >= BARGE_IN_WORDS && speaker) {
+    // A few words over it, or its name at once (even between its sentences): it stops and listens.
+    const called = active?.phase === 'speaking' && mentions(text, active.name)
+    if (active && speaker && ((talking && words >= BARGE_IN_WORDS) || called)) {
       this.hush(meetingId, active.botId)
     }
   }
@@ -367,11 +455,53 @@ export class VoiceDirector {
   private hush(meetingId: string, botId: string): void {
     const room = this.rooms.get(meetingId)
     if (room?.active?.botId === botId) {
-      room.active.abort.abort()
+      this.cutOff(room.active, room)
       room.active = undefined
     }
     this.deps.send(meetingId, { type: 'hush', botId })
     this.deps.send(meetingId, { type: 'voice', botId, state: 'idle' })
+  }
+
+  /** Stops an answer. Mid-sentence it goes silent but keeps writing, so it can pick up again;
+   *  before it said anything there is nothing to keep. */
+  private cutOff(active: Active, room: Room): void {
+    if (active.phase === 'speaking' && active.mutedAt === undefined) {
+      active.mutedAt = this.deps.now()
+      room.muted = active
+    } else {
+      active.abort.abort()
+    }
+  }
+
+  /** The answer this colleague (or, with no colleague named, any) was cut off in, still fresh. */
+  private async interruptedFor(
+    meetingId: string,
+    room: Room,
+    botId?: string,
+    withinMs = RESUME_WITHIN_MS
+  ): Promise<Interrupted | undefined> {
+    const muted = room.muted
+    if (muted) {
+      let timer: ReturnType<typeof setTimeout> | undefined
+      await Promise.race([
+        muted.done,
+        new Promise((resolve) => (timer = setTimeout(resolve, MUTED_WAIT_MS)))
+      ])
+      clearTimeout(timer)
+    }
+    if (room.interrupted === undefined) {
+      room.interrupted = (await this.deps.store.get<Interrupted>(interruptedKey(meetingId))) ?? null
+    }
+    const cut = room.interrupted
+    if (!cut || (botId && cut.botId !== botId) || this.deps.now() - cut.at > withinMs) {
+      return undefined
+    }
+    return cut.rest.length > 0 || !cut.complete ? cut : undefined
+  }
+
+  private keepInterrupted(meetingId: string, room: Room, cut: Interrupted): void {
+    room.interrupted = cut
+    void this.deps.store.put(interruptedKey(meetingId), cut).catch(() => undefined)
   }
 
   private fire(meetingId: string): void {
@@ -401,15 +531,26 @@ export class VoiceDirector {
       this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'idle' })
       return
     }
-    room.active?.abort.abort()
+    if (room.active) {
+      if (room.active.phase === 'speaking') {
+        this.deps.send(meetingId, { type: 'hush', botId: room.active.botId })
+      }
+      this.cutOff(room.active, room)
+    }
     const active: Active = {
       botId: pending.botId,
+      name: colleague.name,
       answer: `a${++this.answers}`,
       abort: new AbortController(),
       phase: 'thinking',
       audibleUntil: 0,
-      looked: false
+      looked: false,
+      timeline: [],
+      unsaid: [],
+      done: Promise.resolve(),
+      settle: () => {}
     }
+    active.done = new Promise((resolve) => (active.settle = resolve))
     room.active = active
     const voiceId = colleague.voiceId ?? defaultVoiceFor(colleague.botId)
     const said: string[] = []
@@ -420,6 +561,12 @@ export class VoiceDirector {
       if (active.abort.signal.aborted) {
         return
       }
+      if (active.mutedAt !== undefined) {
+        if (!aside) {
+          active.unsaid.push(sentence)
+        }
+        return
+      }
       wroteAt ||= this.deps.now()
       const audio = await this.deps.speak!(sentence, voiceId, {
         previous: said.at(-1),
@@ -428,12 +575,23 @@ export class VoiceDirector {
       if (active.abort.signal.aborted) {
         return
       }
+      if (active.mutedAt !== undefined) {
+        // Talked over while this sentence was being voiced: it was never heard.
+        if (!aside) {
+          active.unsaid.push(sentence)
+        }
+        return
+      }
       if (!aside && active.phase !== 'speaking') {
         active.phase = 'speaking'
         this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'speaking' })
       }
       const seconds = sentence.split(/\s+/).length / WORDS_PER_SECOND + 0.4
-      active.audibleUntil = Math.max(active.audibleUntil, this.deps.now()) + seconds * 1000
+      const start = Math.max(active.audibleUntil, this.deps.now())
+      active.audibleUntil = start + seconds * 1000
+      if (!aside) {
+        active.timeline.push({ text: sentence, start, end: active.audibleUntil })
+      }
       this.deps.send(meetingId, {
         type: 'say',
         botId: pending.botId,
@@ -454,6 +612,12 @@ export class VoiceDirector {
     }
 
     try {
+      if (pending.resume?.complete) {
+        for (const sentence of pending.resume.rest) {
+          await say(sentence)
+        }
+        return
+      }
       if (pending.intent === 'leave') {
         await say("Sure thing. I'll head out now and send the notes after the call.")
         await new Promise((resolve) => setTimeout(resolve, LEAVE_AFTER_GOODBYE_MS))
@@ -503,16 +667,27 @@ export class VoiceDirector {
           speaker: pending.speaker,
           question: pending.text,
           maybe: pending.maybe,
+          resume: pending.resume
+            ? { question: pending.resume.question, said: pending.resume.heard.join(' ') }
+            : undefined,
           brief: (await this.deps.store.get<{ text: string }>(briefKey(meetingId, pending.botId)))
             ?.text
         },
         {
           onSentence: (sentence) => say(sentence),
           leave: async () => {
+            if (active.mutedAt !== undefined) {
+              return
+            }
             await new Promise((resolve) => setTimeout(resolve, LEAVE_AFTER_GOODBYE_MS))
             await this.deps.leave(meetingId, pending.botId)
           },
           onChecking: () => {
+            // Silenced: no lookups nobody will hear about. What it wrote so far is kept.
+            if (active.mutedAt !== undefined) {
+              active.abort.abort()
+              return
+            }
             active.phase = 'checking'
             this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'checking' })
           },
@@ -537,8 +712,32 @@ export class VoiceDirector {
         }
         this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'idle' })
       }
-      if (said.length > 0) {
-        await this.deps.addSpokenLine(meetingId, pending.botId, colleague.name, said.join(' '))
+      let spoken = said
+      if (active.mutedAt !== undefined) {
+        const cutAt = active.mutedAt
+        const heard = active.timeline.filter((line) => line.end + HEARD_MARGIN_MS <= cutAt)
+        spoken = heard.map((line) => line.text)
+        const rest = [
+          ...active.timeline.slice(heard.length).map((line) => line.text),
+          ...active.unsaid
+        ]
+        const earlier = pending.resume
+        this.keepInterrupted(meetingId, room, {
+          botId: pending.botId,
+          speaker: pending.speaker,
+          question: earlier?.question ?? pending.text,
+          heard: [...(earlier?.heard ?? []), ...spoken],
+          rest,
+          complete: !active.abort.signal.aborted,
+          at: this.deps.now()
+        })
+      }
+      if (room.muted === active) {
+        room.muted = undefined
+      }
+      active.settle()
+      if (spoken.length > 0) {
+        await this.deps.addSpokenLine(meetingId, pending.botId, colleague.name, spoken.join(' '))
       }
       const next = room.queued
       if (current && next && !room.active && !room.pending && this.rooms.get(meetingId) === room) {

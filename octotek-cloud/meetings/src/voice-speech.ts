@@ -16,6 +16,8 @@ export type ReplyInput = {
   maybe?: boolean
   /** What it gathered as it joined: the calendar, the people, the topic. */
   brief?: string
+  /** It was cut off mid-answer and is now asked to go on: the question and what was heard. */
+  resume?: { question: string; said: string }
 }
 
 /** What an answer may do besides talk. */
@@ -86,7 +88,9 @@ function userPrompt(input: ReplyInput): string {
     '<call_so_far>',
     transcript || '(nothing yet)',
     '</call_so_far>',
-    `${input.speaker} just said${input.maybe ? '' : ' to you'}: "${input.question}"`,
+    input.resume
+      ? `You were answering "${input.resume.question}" and got cut off after saying: "${input.resume.said || '(nothing yet)'}". ${input.speaker} just asked you to go on ("${input.question}"). Pick up exactly where you stopped and finish that answer. Do not repeat what you already said and do not apologize.`
+      : `${input.speaker} just said${input.maybe ? '' : ' to you'}: "${input.question}"`,
     'Your spoken reply:'
   ]
     .filter(Boolean)

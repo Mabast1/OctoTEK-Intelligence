@@ -5,8 +5,8 @@ export type Addressee = { botId: string; name: string }
 
 export type Addressing = {
   botId: string
-  /** What to answer: leave the call, go quiet, or reply to the question. */
-  intent: 'leave' | 'quiet' | 'ask'
+  /** What to answer: leave the call, go quiet, pick up an answer that was cut off, or reply. */
+  intent: 'leave' | 'quiet' | 'resume' | 'ask'
 }
 
 const REQUEST = new Set([
@@ -189,6 +189,9 @@ function intentOf(rest: string[]): Addressing['intent'] {
   ) {
     return 'leave'
   }
+  if (rest.length <= 8 && RESUME.test(said)) {
+    return 'resume'
+  }
   if (rest.length <= 8) {
     if (
       / (please )?(leave|go|drop off|hop off)( now| the call| the meeting)?( please)? $/.test(said)
@@ -205,6 +208,31 @@ function intentOf(rest: string[]): Addressing['intent'] {
     }
   }
   return 'ask'
+}
+
+/** Asking it to pick up where it was cut off: "go on", "you can continue", "sorry, go ahead". */
+const RESUME =
+  /^ (sorry |ok |okay |yeah |yes |please |you can |go ahead and )*(continue|go on|keep going|carry on|go ahead|resume|finish (that|it|what you were saying|your (answer|thought))|what were you saying|as you were( saying)?|you were saying)( please| then| now)? $/
+
+/** A short line, without a name, asking whoever was cut off to go on. */
+export function isResume(text: string): boolean {
+  const heard = words(text)
+  return heard.length > 0 && heard.length <= 8 && RESUME.test(` ${heard.join(' ')} `)
+}
+
+/** The name heard anywhere near the start of a line still being said: someone calling it mid-answer. */
+export function mentions(text: string, name: string): boolean {
+  const heard = words(text)
+  const key = nameKey(name)
+  if (!key) {
+    return false
+  }
+  for (let at = 0; at < Math.min(heard.length, 4); at++) {
+    if (sounds(heard, at, key, true)) {
+      return true
+    }
+  }
+  return false
 }
 
 const NOT_A_NAME = new Set([
