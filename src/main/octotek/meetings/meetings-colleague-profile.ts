@@ -5,7 +5,7 @@ import { app, nativeImage } from 'electron'
 import type { Bot } from '../../../shared/bot-types'
 import { isUploadAvatar } from '../../../shared/bot-avatar'
 import { soulDescription } from '../../../shared/bot-soul'
-import { botSlackIconLook } from '../../../shared/bots/bot-slack-icon'
+import { meetingCharacterLook } from '../../../shared/octotek/meeting-character-look'
 import { botRoleColor, botRoleLabel } from '../../../shared/branding/octotek-bot-role'
 import type { AnswersMode, InvitePolicy, SpeakingMode } from '../../../shared/octotek/meetings'
 import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
@@ -42,9 +42,10 @@ function voiceIdOf(
   return settings?.voiceId === null ? undefined : (settings?.voiceId ?? current?.voiceId)
 }
 
-// A mascot's character drawn without its tile by an open window, kept per look (on disk too, so a restart
-// keeps it), so the call tile shows it on its own backdrop; until one arrives, its Slack icon is sent and
-// the tile cuts that out.
+// Each colleague's character layer (its picture without the background), made by a window as soon as the
+// picture is set and kept per look, on disk too, then sent to the meetings service ahead of any call, so a
+// joining colleague never waits for a cutout. Until one arrives, the whole picture is sent and the tile
+// cuts that out.
 const characters = new Map<string, { look: string; png: Buffer }>()
 const characterFile = (botId: string, look: string): string =>
   join(
@@ -53,7 +54,7 @@ const characterFile = (botId: string, look: string): string =>
     `${botId.replace(/[^\w-]/g, '_')}-${look}.png`
   )
 
-/** True when `png` is this colleague's current look and not already kept. */
+/** True when `png` is this colleague's current look and new; a colleague the service knows gets it now. */
 export async function setColleagueCharacter(
   botId: string,
   look: string,
@@ -61,7 +62,7 @@ export async function setColleagueCharacter(
 ): Promise<boolean> {
   const bot = localBot(botId)
   const kept = await characterOf(botId, look)
-  if (!bot || botSlackIconLook(bot) !== look || kept?.equals(png)) {
+  if (!bot || meetingCharacterLook(bot) !== look || kept?.equals(png)) {
     return false
   }
   characters.set(botId, { look, png })
@@ -69,6 +70,7 @@ export async function setColleagueCharacter(
   await mkdir(dirname(file), { recursive: true })
     .then(() => writeFile(file, png))
     .catch(() => {})
+  void sendIfKnown(bot)
   return true
 }
 
@@ -89,12 +91,12 @@ async function colleaguePicture(bot: Bot): Promise<Buffer | null> {
   if (!controller) {
     return null
   }
-  const look = botSlackIconLook(bot)
-  const stored = isUploadAvatar(bot.avatar)
-    ? await controller.readAvatarImage(bot.id).catch(() => null)
-    : ((look ? await characterOf(bot.id, look) : null) ??
-      (await controller.slackIcons.read(bot.id).catch(() => null))?.png ??
-      null)
+  const look = meetingCharacterLook(bot)
+  const stored =
+    (look ? await characterOf(bot.id, look) : null) ??
+    (isUploadAvatar(bot.avatar)
+      ? await controller.readAvatarImage(bot.id).catch(() => null)
+      : ((await controller.slackIcons.read(bot.id).catch(() => null))?.png ?? null))
   if (!stored) {
     return null
   }
@@ -170,4 +172,12 @@ export async function pushColleague(
   }
   await saveState()
   return saved!
+}
+
+// A colleague already on the meetings service gets its new layer right away, not at its next call.
+async function sendIfKnown(bot: Bot): Promise<void> {
+  const account = await signedInAccount().catch(() => null)
+  if (account && (await stateFor(account)).profiles[bot.id]) {
+    await pushColleague(bot).catch(() => {})
+  }
 }
