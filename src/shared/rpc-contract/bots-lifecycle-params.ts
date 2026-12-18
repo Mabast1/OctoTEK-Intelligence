@@ -204,8 +204,7 @@ export const BotUpdate = lazyZodSchema(() =>
         /** OctoTEK: the badge's role; null goes back to the picked one. */
         role: z.string().max(BOT_ROLE_MAX_LENGTH).nullable().optional(),
         /** OctoTEK: the badge color; null goes back to the role's own. */
-        roleColor: z.enum(BOT_ROLE_COLORS).nullable().optional(),
-        telegramMirror: z.boolean().optional()
+        roleColor: z.enum(BOT_ROLE_COLORS).nullable().optional()
       })
       // Strict so a phone's unknown key fails the phone gate instead of being dropped.
       .strict()
