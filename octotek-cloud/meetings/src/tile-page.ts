@@ -1,10 +1,9 @@
 // The page a colleague's bot shows as its camera (1280x720 at 15 fps, which the call then compresses):
-// its picture, alive. The mouth moves with its voice, the eyes blink and the tentacles flow; while it
-// looks something up it moves to a laptop and types with two tentacles. The status shows when people
-// talk and when it is thinking or checking something, and a caption shows what it says. Drawn for
-// video: one flat background and a still head, which the call's encoder keeps sharp.
+// its picture, alive. The mouth moves with its voice and the eyes blink; the status shows when people
+// talk and when it is thinking or checking something, and a caption shows what it says. Drawn for video:
+// one flat background and a still picture, since gradients and whole-picture motion turn to mush
+// once the call's encoder gets them. Only the face, the dots and the voice bars move.
 import { FACE_SCRIPT } from './tile-face'
-import { SCENE_SCRIPT } from './tile-scene'
 
 export type TileView = {
   name: string
@@ -27,9 +26,7 @@ const STYLE = `
 html,body{width:1280px;height:720px;overflow:hidden;font-family:Outfit,system-ui,sans-serif;color:#f6f4fa}
 body{background:color-mix(in srgb,var(--c) 16%,#12121a)}
 .avatar{position:absolute;left:50%;top:50%;width:600px;height:600px;margin:-318px 0 0 -300px;transition:margin .3s ease}
-.avatar canvas{display:block;margin:0 auto;width:auto;height:auto;max-width:600px;max-height:600px;position:relative;top:50%;transform:translateY(-50%)}
-.avatar .initial{display:block;width:600px;height:600px}
-.scene{position:absolute;left:0;top:0;width:1280px;height:720px;pointer-events:none}
+.avatar canvas,.avatar .initial{display:block;width:600px;height:600px}
 .initial{border-radius:50%;display:grid;place-items:center;font-size:240px;font-weight:700;background:var(--c)}
 .pill{position:absolute;top:32px;right:36px;display:flex;align-items:center;gap:12px;padding:12px 24px 12px 20px;
  border-radius:999px;background:#1d1d27;border:2px solid rgba(255,255,255,.12);font-size:26px;font-weight:600}
@@ -62,13 +59,10 @@ var statusEl=document.getElementById('status'),captionEl=document.querySelector(
 var quiet=null,speakers={},tries=0,inCall=false,thinking=false,voice='idle';
 var audio=null,analyser=null,levels=null,wave=null,peak=.05,playing=[],endsAt=0,captionTimer=null;
 var face=null,picture=null,shownOpen=-1,shownBlink=-1,blinkAt=Date.now()+2500,mouthOpen=0;
-var sway={amp:6,speed:1.5,phase:0},flowAt=0,arms=null;
 function label(){statusEl.textContent=!inCall?statusEl.dataset.away:body.classList.contains('speaking')?'Speaking':body.classList.contains('checking')?'Checking':thinking?'Thinking':body.classList.contains('listening')?'Listening':'Taking notes'}
 if(canvas){picture=new Image();picture.onload=function(){
  try{var probe=document.createElement('canvas');probe.width=probe.height=512;var p=probe.getContext('2d');p.drawImage(picture,0,0,512,512);
-  var px=p.getImageData(0,0,512,512).data;face=findFace(px,512,512);if(face)face.size=512;arms=findTentacles(px,512,512,face);if(arms)tint=arms.tint}catch(_){face=null;arms=null}
- // Drawn at the picture's own size, pixel for pixel, so it stays as sharp as the original.
- var size=Math.min(600,picture.naturalWidth||512);canvas.width=canvas.height=size;
+  face=findFace(p.getImageData(0,0,512,512).data,512,512);if(face)face.size=512}catch(_){face=null}
  shownOpen=-1};picture.src=canvas.dataset.src}
 function listening(on){clearTimeout(quiet);if(on){body.classList.add('listening');label()}else{quiet=setTimeout(function(){body.classList.remove('listening');label()},1400)}}
 function ensureAudio(){
@@ -106,22 +100,12 @@ function frame(){
  mouthOpen+=(target-mouthOpen)*(target>mouthOpen?.6:.35);if(mouthOpen<.03)mouthOpen=0;
  var now=Date.now(),blink=0;
  if(inCall&&now>=blinkAt){blink=1;if(now>=blinkAt+140){blinkAt=now+2800+Math.random()*3600;blink=0}}
- flow(now);
- drawScene(now,body.classList.contains('checking')&&!playing.length);
  var open=Math.round(mouthOpen*12)/12;
- if(canvas&&picture&&picture.complete){
-  var c2=canvas.getContext('2d');drawBody(c2,picture,arms,sway.phase,sway.amp);drawFace(c2,picture,face,open,blink)}
+ if(canvas&&picture&&picture.complete&&(open!==shownOpen||blink!==shownBlink)){
+  drawFace(canvas.getContext('2d'),picture,face,open,blink);shownOpen=open;shownBlink=blink}
  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
-// Only the tentacles move: a slow, soft sway always, livelier while it talks, quick little ripples
-// while it types. The head and face stay put, so the face stays sharp in the call's video.
-function flow(now){
- var dt=Math.min(.1,(now-(flowAt||now))/1000);flowAt=now;
- var talking=playing.length>0,typing=body.classList.contains('checking')&&!talking;
- var want=typing?{amp:5,speed:2.2}:talking?{amp:7+mouthOpen*5,speed:2.6}:{amp:6,speed:1.5};
- sway.amp+=(want.amp-sway.amp)*.05;sway.speed+=(want.speed-sway.speed)*.05;sway.phase+=dt*sway.speed;
-}
 function onEvent(e){
  if(e.type==='speaking'){if(e.speaking){speakers[e.speaker]=1}else{delete speakers[e.speaker]}listening(Object.keys(speakers).length>0)}
  else if(e.type==='partial'){listening(true);listening(false)}
@@ -153,7 +137,6 @@ export function tilePage(view: TileView): Response {
 ${STYLE}
 </style></head><body>
 <div class="think"><i></i><i></i><i></i></div>
-<canvas class="scene" width="1280" height="720"></canvas>
 <div class="avatar">${
     view.avatarUrl
       ? `<canvas width="600" height="600" data-src="${escapeHtml(view.avatarUrl)}"></canvas>`
@@ -164,7 +147,7 @@ ${STYLE}
 <div class="plate"><b>${escapeHtml(view.name)}</b><span>${escapeHtml([view.role, view.productName].filter(Boolean).join(' · '))}</span></div>
 <div class="bars"><i></i><i></i><i></i><i></i></div>
 <script>
-(function(){var CONFIG=${config};${FACE_SCRIPT}${SCRIPT}${SCENE_SCRIPT}})();
+(function(){var CONFIG=${config};${FACE_SCRIPT}${SCRIPT}})();
 </script></body></html>`
   return new Response(html, {
     headers: {

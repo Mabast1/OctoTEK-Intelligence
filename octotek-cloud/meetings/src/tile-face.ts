@@ -51,42 +51,16 @@ function findFace(data,w,h){
  function ring(c){return{x0:Math.max(sc.x0,c.x0-5),y0:Math.max(sc.y0,c.y0-5),x1:Math.min(sc.x1,c.x1+5),y1:Math.min(sc.y1,c.y1+5)}}
  var ink=avg(eyes[0],2)||'rgb(246,240,226)';
  return{ink:ink,mouthInk:avg(mouth,mouth.kind)||ink,mouth:box(mouth),mouthScreen:avg(ring(mouth),1)||'rgb(16,16,22)',
-  screen:box(sc),eyes:[box(eyes[0]),box(eyes[1])],eyeScreens:[avg(ring(eyes[0]),1)||'rgb(16,16,22)',avg(ring(eyes[1]),1)||'rgb(16,16,22)']};
-}
-// Where its tentacles are: the lower band of the picture, from a little below the face screen (or,
-// without one, the lower third of the figure) to its last opaque row.
-function findTentacles(data,w,h,face){
- var top=-1,bottom=-1;
- for(var y=0;y<h;y++){for(var x=0;x<w;x+=2){if(data[(y*w+x)*4+3]>200){if(top<0)top=y;bottom=y;break}}}
- if(top<0)return null;
- var from=face?face.screen.y+face.screen.h:top+(bottom-top)*.55;
- // Its color and reach, for the arms it types with: the average of the band, and its left and right edges.
- var r=0,g=0,b=0,k=0,left=w,right=0,y0=Math.floor(from+(bottom-from)*.25),y1=Math.floor(from+(bottom-from)*.75);
- for(var yy=y0;yy<=y1;yy+=2)for(var xx=0;xx<w;xx+=2){var i=(yy*w+xx)*4;if(data[i+3]<200)continue;
-  r+=data[i];g+=data[i+1];b+=data[i+2];k++;if(xx<left)left=xx;if(xx>right)right=xx}
- var tint=k?[r/k,g/k,b/k]:[230,120,150];
- return{top:from+(bottom-from)*.3,bottom:bottom,size:w,from:from,left:left,right:right,tint:tint};
+  eyes:[box(eyes[0]),box(eyes[1])],eyeScreens:[avg(ring(eyes[0]),1)||'rgb(16,16,22)',avg(ring(eyes[1]),1)||'rgb(16,16,22)']};
 }
 function rounded(ctx,x,y,w,h,r){r=Math.min(r,w/2,h/2);ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath()}
 function patch(ctx,b,k,pad,color){ctx.save();ctx.filter='blur('+(3.5*k).toFixed(1)+'px)';ctx.fillStyle=color;
  rounded(ctx,(b.x-pad)*k,(b.y-pad)*k,(b.w+pad*2)*k,(b.h+pad*2)*k,(Math.min(b.w,b.h)/2+pad)*k);ctx.fill();ctx.restore()}
 function mouthShape(ctx,cx,top,w,h){ctx.beginPath();ctx.moveTo(cx-w/2,top);
  ctx.quadraticCurveTo(cx,top+h*.1,cx+w/2,top);ctx.ellipse(cx,top,w/2,h,0,0,Math.PI);ctx.closePath()}
-// The picture with its tentacles flowing: the band is drawn in thin rows, each nudged sideways along
-// a slow travelling wave that grows toward the tips, so the head stays still and the tentacles sway.
-function drawBody(ctx,img,arms,phase,amp){
- var W=ctx.canvas.width,H=ctx.canvas.height;
- ctx.clearRect(0,0,W,H);
- if(!arms||amp<.05){ctx.drawImage(img,0,0,W,H);return}
- var nw=img.naturalWidth||W,nh=img.naturalHeight||H,k=W/arms.size,top=Math.floor(arms.top*k),span=Math.max(1,arms.bottom*k-top);
- ctx.drawImage(img,0,0,nw,top*nh/H,0,0,W,top);
- for(var y=top;y<H;y+=2){
-  var u=Math.min(1,(y-top)/span),w=u*u*(3-2*u);
-  var dx=amp*w*(Math.sin(phase+y*.035)+.4*Math.sin(phase*1.63-y*.071));
-  ctx.drawImage(img,0,y*nh/H,nw,2.6*nh/H,dx,y,W,2.6);
- }
-}
 function drawFace(ctx,img,face,open,blink){
+ ctx.clearRect(0,0,ctx.canvas.width,ctx.canvas.height);
+ ctx.drawImage(img,0,0,ctx.canvas.width,ctx.canvas.height);
  if(!face)return;
  var k=ctx.canvas.width/face.size;
  if(open>.04){
