@@ -35221,8 +35221,6 @@
       "retry": "Try again",
       "back": "All meetings",
       "needsYou": "Needs your OK",
-      "upcoming": "Upcoming",
-      "past": "Past meetings",
       "none": "Notes from calls {{name}} joins show up here.",
       "joining": "{{name}} is joining the call.",
       "bring": "Bring {{name}} to a call",
@@ -35243,7 +35241,6 @@
         "domain": "People at my company",
         "anyone": "Anyone"
       },
-      "policyHelp": "Invites from anyone else wait here for your OK before {{name}} joins.",
       "speaking": "Speaking: {{names}}",
       "openCall": "Open the call",
       "leave": "Leave",
@@ -35412,7 +35409,26 @@
         "stop": "Stop sharing",
         "clear": "Clear the screen"
       },
-      "shown": "What {{name}} showed"
+      "shown": "What {{name}} showed",
+      "backToDemos": "All demos",
+      "comingUp": "Coming up",
+      "emptyHelp": "Paste a meeting link above, or add {{address}} to a calendar invite. Notes and transcripts from every call {{name}} joins land here.",
+      "emptyTitle": "No calls yet",
+      "liveNow": "Live now",
+      "needsYouBadge": "{{count}} need your OK",
+      "noMatch": "No past calls match.",
+      "noUpcoming": "Nothing scheduled.",
+      "orInvite": "Or invite",
+      "pastCalls": "Past calls",
+      "policyHelpCalls": "Invites from anyone else wait for your OK in the Calls tab before {{name}} joins.",
+      "searchPast": "Search past calls",
+      "view": {
+        "calls": "Calls",
+        "demos": "Demos",
+        "notes": "Notes",
+        "noticed": "Noticed ({{count}})",
+        "settings": "Settings"
+      }
     }
   },
   "plugins": {

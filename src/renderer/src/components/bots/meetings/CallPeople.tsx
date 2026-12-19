@@ -6,7 +6,7 @@ import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
 import type { MeetingSummary } from '../../../../../shared/octotek/meetings'
-import { joinErrorText } from './BotMeetingsPanel'
+import { joinErrorText } from './meeting-errors'
 
 export function CallPeople({
   meeting,

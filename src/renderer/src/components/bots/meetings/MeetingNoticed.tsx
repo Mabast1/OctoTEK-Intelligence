@@ -38,7 +38,7 @@ export function MeetingNoticed({
   }
   return (
     <section
-      className="flex flex-col gap-2 border-b border-border bg-muted/40 px-3 py-2.5"
+      className="flex flex-col gap-2 bg-muted/40 px-3 py-2.5"
       aria-live="polite"
       aria-label={t('bots.meetings.noticedLabel', 'Noticed by {{name}}', { name })}
     >

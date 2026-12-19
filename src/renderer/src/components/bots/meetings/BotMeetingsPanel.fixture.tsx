@@ -145,7 +145,32 @@ const details: Record<string, MeetingDetail> = {
       openQuestions: ['Do we need SSO for the pilot customers?'],
       highlights: []
     },
-    transcript: [],
+    transcript: [
+      {
+        seq: 0,
+        speaker: 'Sam Lee',
+        speakerId: '1',
+        start: 3,
+        end: 9,
+        text: 'Let us settle the Q1 themes today.'
+      },
+      {
+        seq: 1,
+        speaker: 'Priya Shah',
+        speakerId: '2',
+        start: 11,
+        end: 20,
+        text: 'Onboarding first. The short flow won the test, so I can spec it by Friday.'
+      },
+      {
+        seq: 2,
+        speaker: 'Ben Cole',
+        speakerId: '3',
+        start: 22,
+        end: 30,
+        text: 'I will estimate the Jira connector before next sync.'
+      }
+    ],
     briefs: [
       {
         botId: nova.id,
@@ -226,11 +251,11 @@ const demoApi = {
   openStagePreview: async () => true
 }
 
-function setup(): void {
+function setup(current: ColleagueMeetingsStatus = status): void {
   stubBots([nova])
   Reflect.set(window.api, 'orcaProfiles', {
     ...window.api.orcaProfiles,
-    meetingsStatus: async () => status,
+    meetingsStatus: async () => current,
     meetingFollowUp: async () => ({
       ok: true,
       value: {
@@ -262,12 +287,39 @@ function setup(): void {
 }
 
 const panel = (): React.JSX.Element => (
-  <div className="flex h-[980px] flex-col bg-sidebar">
+  <div className="flex h-[1240px] flex-col bg-sidebar">
     <BotMeetingsPanel />
   </div>
 )
 
-export const overview = defineFixture({ width: 340, setup, render: panel })
+export const overview = defineFixture({ width: 340, setup: () => setup(), render: panel })
+
+const morePast = ['Hiring sync', 'Pilot kickoff with Initech', 'Design crit', 'Board prep'].map(
+  (title, index) =>
+    base(`m-old-${index}`, title, {
+      start: now - (72 + index * 30) * HOUR,
+      state: 'ready',
+      hasNotes: index !== 2,
+      colleagues: [{ botId: nova.id, state: 'left', primary: true }]
+    })
+)
+
+/** The Calls tab with no live call: upcoming and a longer history, with search. */
+export const calls = defineFixture({
+  width: 340,
+  setup: () =>
+    setup({
+      ...status,
+      meetings: [
+        upcoming,
+        base('m-next-2', 'Customer demo: Acme', { start: now + 50 * HOUR, platform: 'zoom' }),
+        past,
+        failed,
+        ...morePast
+      ]
+    }),
+  render: panel
+})
 
 async function openRow(frame: HTMLElement, title: string): Promise<void> {
   const deadline = Date.now() + 3000
@@ -286,7 +338,7 @@ async function openRow(frame: HTMLElement, title: string): Promise<void> {
 
 export const followUp = defineFixture({
   width: 340,
-  setup,
+  setup: () => setup(),
   render: panel,
   interact: async (frame) => {
     await openRow(frame, 'Q1 roadmap planning')
@@ -299,30 +351,16 @@ export const followUp = defineFixture({
 
 export const prep = defineFixture({
   width: 340,
-  setup,
+  setup: () => setup(),
   render: panel,
   interact: (frame) => openRow(frame, 'Weekly product sync')
 })
 
 export const notes = defineFixture({
   width: 340,
-  setup,
+  setup: () => setup(),
   render: panel,
-  interact: async (frame) => {
-    const deadline = Date.now() + 3000
-    let row: HTMLElement | null = null
-    while (!row && Date.now() < deadline) {
-      row =
-        [...frame.querySelectorAll('button')].find((button) =>
-          button.textContent?.includes('Q1 roadmap planning')
-        ) ?? null
-      if (!row) {
-        await new Promise((resolve) => setTimeout(resolve, 50))
-      }
-    }
-    row?.click()
-    await new Promise((resolve) => setTimeout(resolve, 300))
-  }
+  interact: (frame) => openRow(frame, 'Q1 roadmap planning')
 })
 
 const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -331,12 +369,45 @@ function buttonWith(frame: HTMLElement, text: string): HTMLButtonElement | undef
   return [...frame.querySelectorAll('button')].find((button) => button.textContent?.includes(text))
 }
 
-export const rehearse = defineFixture({
+async function openTab(frame: HTMLElement, name: string): Promise<void> {
+  await pause(300)
+  const tab = [...frame.querySelectorAll<HTMLElement>('[role="tab"]')].find(
+    (entry) => entry.textContent?.trim() === name
+  )
+  tab?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, button: 0 }))
+  await pause(300)
+}
+
+export const demos = defineFixture({
   width: 340,
-  setup,
+  setup: () => setup(),
+  render: panel,
+  interact: (frame) => openTab(frame, 'Demos')
+})
+
+export const settings = defineFixture({
+  width: 340,
+  setup: () => setup(),
+  render: panel,
+  interact: (frame) => openTab(frame, 'Settings')
+})
+
+export const transcript = defineFixture({
+  width: 340,
+  setup: () => setup(),
   render: panel,
   interact: async (frame) => {
-    await pause(300)
+    await openRow(frame, 'Q1 roadmap planning')
+    await openTab(frame, 'Transcript')
+  }
+})
+
+export const rehearse = defineFixture({
+  width: 340,
+  setup: () => setup(),
+  render: panel,
+  interact: async (frame) => {
+    await openTab(frame, 'Demos')
     buttonWith(frame, 'Rehearse')?.click()
     await pause(300)
     const input = frame.querySelector<HTMLInputElement>(
