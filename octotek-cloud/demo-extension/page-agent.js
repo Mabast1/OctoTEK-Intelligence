@@ -179,6 +179,8 @@ export function pageAgent(command) {
     }
 
     const snapshot = () => {
+      const s = Math.min(1280 / innerWidth, 720 / innerHeight)
+      const fit = { s, x: (1280 - innerWidth * s) / 2, y: (720 - innerHeight * s) / 2 }
       const elements = []
       for (const el of document.querySelectorAll(PARTS)) {
         if (elements.length >= 160) break
@@ -188,11 +190,11 @@ export function pageAgent(command) {
           id: idOf(el),
           role: roleOf(el),
           name: nameOf(el),
-          // In picture pixels: the tab is drawn larger than its layout so text stays sharp in calls.
-          x: Math.round(r.left * devicePixelRatio),
-          y: Math.round(r.top * devicePixelRatio),
-          w: Math.round(r.width * devicePixelRatio),
-          h: Math.round(r.height * devicePixelRatio)
+          // In the Stage's 1280x720 picture, where the view is fitted whole and centered.
+          x: Math.round(fit.x + r.left * fit.s),
+          y: Math.round(fit.y + r.top * fit.s),
+          w: Math.round(r.width * fit.s),
+          h: Math.round(r.height * fit.s)
         })
       }
       const words = []

@@ -6,11 +6,11 @@ import { pageAgent } from './page-agent.js'
 const SERVICE = 'wss://meet.pintella.ai/v1/browser/live'
 const WIDTH = 1280
 const HEIGHT = 720
-// Pages are laid out 15% smaller and drawn at 1.15x, so their text reads clearly once a call
-// compresses the shared screen. Layout stays above 1024 px wide, so sites keep their desktop design.
+// The demo window shows the page at 1280x720 on screen, zoomed 115% (this tab only), so text reads
+// clearly once a call compresses the shared screen; the layout stays above 1024 px wide, so sites
+// keep their desktop design. The stream is that window as it is: no emulated screen, which made
+// real windows on high-density displays draw the page small and flicker.
 const ZOOM = 1.15
-const LAYOUT_WIDTH = Math.round(WIDTH / ZOOM)
-const LAYOUT_HEIGHT = Math.round(HEIGHT / ZOOM)
 const FRAME_GAP_MS = 62
 const MAX_BUFFERED = 1_500_000
 const STALL_MS = 1_200
@@ -133,8 +133,8 @@ async function startDemo(next) {
       url: next.url || 'about:blank',
       focused: false,
       type: 'normal',
-      width: LAYOUT_WIDTH + 16,
-      height: LAYOUT_HEIGHT + 120
+      width: WIDTH + 16,
+      height: HEIGHT + 120
     })
     const tab = window.tabs[0]
     demo.tabId = tab.id
@@ -167,21 +167,38 @@ async function startDemo(next) {
 }
 
 /** Chrome captures the tab as the window shows it, so the window's view is made the laid-out size. */
+async function rezoom() {
+  if (!demo) return
+  try {
+    await chrome.tabs.setZoomSettings(demo.tabId, { mode: 'automatic', scope: 'per-tab' })
+    if (Math.abs((await chrome.tabs.getZoom(demo.tabId)) - ZOOM) > 0.01)
+      await chrome.tabs.setZoom(demo.tabId, ZOOM)
+  } catch {
+    // Zoom is a nicety; the demo works at 100%.
+  }
+}
+
 async function fitWindow() {
   try {
+    // Window sizes are in screen points; the page's are in its own (zoomed) pixels.
     const { result } = await command('Runtime.evaluate', {
-      expression: '[innerWidth, innerHeight, outerWidth, outerHeight]',
+      expression: '[innerWidth, innerHeight]',
       returnByValue: true
     })
-    const [innerW, innerH, outerW, outerH] = result.value
-    if (Math.abs(innerW - LAYOUT_WIDTH) < 2 && Math.abs(innerH - LAYOUT_HEIGHT) < 2) return
+    const [innerW, innerH] = result.value
+    const zoom = await chrome.tabs.getZoom(demo.tabId)
+    const viewW = Math.round(innerW * zoom)
+    const viewH = Math.round(innerH * zoom)
+    if (Math.abs(viewW - WIDTH) < 3 && Math.abs(viewH - HEIGHT) < 3) return
+    const win = await chrome.windows.get(demo.windowId)
     await chrome.windows.update(demo.windowId, {
-      width: LAYOUT_WIDTH + (outerW - innerW),
-      height: LAYOUT_HEIGHT + (outerH - innerH)
+      state: 'normal',
+      width: WIDTH + (win.width - viewW),
+      height: HEIGHT + (win.height - viewH)
     })
     await sleep(150)
   } catch {
-    // A window that cannot be resized still streams, only less sharply.
+    // A window that cannot be resized (a small screen) still streams: the Stage fits its picture.
   }
 }
 
@@ -216,13 +233,9 @@ async function attach() {
   await command('Page.enable')
   await command('Runtime.enable')
   await command('Runtime.addBinding', { name: '__pintellaPing' })
+  await rezoom()
+  await sleep(100)
   await fitWindow()
-  await command('Emulation.setDeviceMetricsOverride', {
-    width: LAYOUT_WIDTH,
-    height: LAYOUT_HEIGHT,
-    deviceScaleFactor: ZOOM,
-    mobile: false
-  })
   await command('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined)
   await command('Emulation.setScrollbarsHidden', { hidden: true }).catch(() => undefined)
   // Only the top page's navigations are checked: the demo stays on its sites.
@@ -289,7 +302,8 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     mainFrame = params.frame.id
     veiledFrom = Infinity
     pageTurn++
-    void snapshot()
+    // A tab's own zoom resets when it moves to another page; the frames stay held until it is back.
+    void rezoom().then(snapshot)
     schedulePage(250)
   } else if (method === 'Runtime.bindingCalled' && params.name === '__pintellaPing') {
     schedulePage(params.payload === 'scroll' ? 160 : 400)
@@ -349,8 +363,7 @@ function watchStall() {
       try {
         const shot = await command('Page.captureScreenshot', {
           format: 'jpeg',
-          quality: 92,
-          clip: { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, scale: 1 }
+          quality: 92
         })
         sendFrame(shot.data)
       } catch {}
