@@ -188,10 +188,11 @@ export function pageAgent(command) {
           id: idOf(el),
           role: roleOf(el),
           name: nameOf(el),
-          x: Math.round(r.left),
-          y: Math.round(r.top),
-          w: Math.round(r.width),
-          h: Math.round(r.height)
+          // In picture pixels: the tab is drawn larger than its layout so text stays sharp in calls.
+          x: Math.round(r.left * devicePixelRatio),
+          y: Math.round(r.top * devicePixelRatio),
+          w: Math.round(r.width * devicePixelRatio),
+          h: Math.round(r.height * devicePixelRatio)
         })
       }
       const words = []

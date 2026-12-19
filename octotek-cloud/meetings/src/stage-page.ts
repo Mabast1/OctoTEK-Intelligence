@@ -28,7 +28,6 @@ const BRAND_PINK = '#f24e6e'
 const STYLE = `
 *{box-sizing:border-box;margin:0;padding:0}
 html,body{width:1280px;height:720px;overflow:hidden;background:#0e0e14;color:#ecebf3;font-family:Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
-body{background:radial-gradient(1200px 700px at 50% -10%,color-mix(in srgb,var(--c) 14%,#0e0e14),#0e0e14 70%)}
 .bar{position:absolute;left:24px;right:24px;top:14px;height:40px;display:flex;align-items:center;gap:16px}
 .who{display:flex;align-items:center;gap:10px;height:40px;padding:0 16px 0 5px;border-radius:999px;background:#1a1a23;border:1px solid rgba(255,255,255,.08);font-size:17px;font-weight:600;white-space:nowrap}
 .who img,.who .mono{width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--c) 30%,#1a1a23);object-fit:contain}
@@ -38,8 +37,8 @@ body{background:radial-gradient(1200px 700px at 50% -10%,color-mix(in srgb,var(-
 .chapters span{max-width:180px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;padding:8px 14px;border-radius:999px;font-size:15px;font-weight:500;color:#8f8ca3;transition:color .4s,background .4s}
 .chapters span.on{color:#fff;background:color-mix(in srgb,var(--c) 22%,#1a1a23)}
 .mark{font-size:15px;font-weight:600;color:#77748a;letter-spacing:.01em;white-space:nowrap}
-.card{position:absolute;left:24px;top:66px;width:1232px;height:630px;border-radius:22px;background:#15151d;border:1px solid rgba(255,255,255,.07);overflow:hidden;box-shadow:0 30px 80px rgba(0,0,0,.35)}
-.camera{position:absolute;inset:0;transform-origin:0 0;will-change:transform}
+.card{position:absolute;left:24px;top:66px;width:1232px;height:630px;border-radius:22px;background:#15151d;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.07),0 30px 80px rgba(0,0,0,.35)}
+.camera{position:absolute;inset:0;transform-origin:0 0}
 .scene{position:absolute;inset:0;padding:44px 56px;overflow:hidden;opacity:0;transform:scale(.985);transition:opacity .38s ease,transform .5s cubic-bezier(.2,.8,.2,1)}
 .scene.in{opacity:1;transform:none}
 .scene header{display:flex;align-items:baseline;gap:18px;margin-bottom:24px}
@@ -89,9 +88,9 @@ body{background:radial-gradient(1200px 700px at 50% -10%,color-mix(in srgb,var(-
 .browser .waiting .dot{width:10px;height:10px;border-radius:50%;background:var(--c);animation:pulse 1.4s ease-in-out infinite}
 @keyframes pulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
 .browser.live .waiting{opacity:0;pointer-events:none}
-#spot{position:absolute;border-radius:16px;pointer-events:none;opacity:0;box-shadow:0 0 0 2400px rgba(7,7,11,.5),0 0 0 3px var(--c),0 0 36px 6px color-mix(in srgb,var(--c) 55%,transparent);transition:opacity .35s ease}
-#spot.on{opacity:1;animation:breathe 2.6s ease-in-out infinite}
-@keyframes breathe{0%,100%{box-shadow:0 0 0 2400px rgba(7,7,11,.5),0 0 0 3px var(--c),0 0 30px 4px color-mix(in srgb,var(--c) 45%,transparent)}50%{box-shadow:0 0 0 2400px rgba(7,7,11,.5),0 0 0 3px var(--c),0 0 46px 10px color-mix(in srgb,var(--c) 60%,transparent)}}
+#spot{position:absolute;border-radius:16px;pointer-events:none;opacity:0;box-shadow:0 0 0 2400px rgba(7,7,11,.3),0 0 0 3px var(--c),0 0 36px 6px color-mix(in srgb,var(--c) 55%,transparent)}
+#spot.on{animation:flash 1.6s cubic-bezier(.3,0,.2,1) forwards}
+@keyframes flash{0%{opacity:0;transform:scale(1.04)}14%{opacity:1;transform:scale(1)}60%{opacity:1}100%{opacity:0}}
 #ink{position:absolute;inset:0;pointer-events:none;overflow:visible}
 #ink path{fill:none;stroke:var(--c);stroke-width:6;stroke-linecap:round;filter:drop-shadow(0 0 6px color-mix(in srgb,var(--c) 60%,transparent))}
 .ring{position:absolute;width:20px;height:20px;margin:-10px 0 0 -10px;border-radius:50%;border:3px solid var(--c);pointer-events:none;animation:ring .62s cubic-bezier(.2,.7,.3,1) forwards}
@@ -221,7 +220,8 @@ function moveTo(target,then,onIt){
 function showPointer(){lastActive=Date.now();if(!shown){shown=true;ptr.classList.add('show')}}
 function ring(){var r=document.createElement('div');r.className='ring';r.style.left=pos.x+'px';r.style.top=pos.y+'px';document.body.appendChild(r);setTimeout(function(){r.remove()},700);ptr.classList.add('press');setTimeout(function(){ptr.classList.remove('press')},140)}
 function clearMarks(){focus=null;spot.classList.remove('on');ink.innerHTML='';inkPath=null}
-function highlight(target){focus={kind:'spot',target:target};spot.classList.add('on');ink.innerHTML='';inkPath=null}
+// A brief flash that says where; the screen is back to normal a moment later.
+function highlight(target){focus={kind:'spot',target:target};spot.classList.remove('on');void spot.offsetWidth;spot.classList.add('on');ink.innerHTML='';inkPath=null}
 function underline(target){
  spot.classList.remove('on');focus={kind:'ink',target:target};
  ink.innerHTML='<path/>';inkPath=ink.firstChild;var b=box(target);if(!b)return;
