@@ -1,3 +1,5 @@
+import { demoUrl } from './browser-link'
+
 // What a colleague shows on its Stage (the screen it shares in a call): slides, docs, code, diffs,
 // images and charts it draws itself, and later a live browser tab. Every scene is checked here and
 // turned into safe HTML whose parts carry ids (data-el) the pointer can aim at.
@@ -17,7 +19,7 @@ export type StageScene =
       unit?: string
     }
   /** The user's own browser tab, streamed by the Pintella™ extension. */
-  | { kind: 'browser'; title?: string }
+  | { kind: 'browser'; title?: string; url?: string; allow?: string[] }
 
 export type StageKind = StageScene['kind']
 
@@ -129,8 +131,13 @@ export function parseScene(raw: unknown): StageScene | null {
           }
         : null
     }
-    case 'browser':
-      return { kind: 'browser', ...withTitle }
+    case 'browser': {
+      const url = demoUrl(input.url)
+      const allow = Array.isArray(input.allow)
+        ? input.allow.filter((host): host is string => typeof host === 'string' && host.length <= 253).slice(0, 20)
+        : []
+      return { kind: 'browser', ...withTitle, ...(url ? { url } : {}), ...(allow.length ? { allow } : {}) }
+    }
     default:
       return null
   }
@@ -429,7 +436,7 @@ export function renderScene(scene: StageScene): string {
     case 'chart':
       return `<section class="scene chart">${heading(scene)}${renderChart(scene)}</section>`
     case 'browser':
-      return `<section class="scene browser"><div class="frame"><canvas data-el="page" width="1280" height="720"></canvas><div class="waiting">Waiting for the browser tab</div></div></section>`
+      return `<section class="scene browser"><div class="frame"><img class="shot" alt=""><div class="els"></div><div class="waiting"><span class="dot"></span><span class="note">Opening the browser tab</span></div></div></section>`
   }
 }
 
@@ -468,6 +475,6 @@ export function describeScene(scene: StageScene, index: number, count: number): 
         .map((series, s) => `${series.name || `series ${s}`} (s${s}-0..s${s}-${series.values.length - 1}: ${series.values.join(', ')})`)
         .join('; ')}.`
     case 'browser':
-      return `${where}: the live browser tab.`
+      return `${where}: a live browser tab${scene.url ? ` (started at ${scene.url})` : ''}.`
   }
 }

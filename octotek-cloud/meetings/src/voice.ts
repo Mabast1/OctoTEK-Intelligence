@@ -58,6 +58,8 @@ export type StageHooks = {
   stop: (meetingId: string, botId: string) => Promise<void>
   cue: (meetingId: string, botId: string, cue: StageCue, at: number) => void
   caption: (meetingId: string, botId: string, text: string, at: number, ms: number) => void
+  /** One step in the owner's browser tab; resolves with what the tab shows after. */
+  browse?: (meetingId: string, botId: string, action: unknown) => Promise<string>
 }
 
 /** How long a speaker must stay quiet before a colleague answers them. The transcript only
@@ -68,6 +70,8 @@ export const ANSWER_QUESTION_AFTER_MS = 250
 /** After it is spoken to or answers, a colleague stays in the conversation this long: whatever
  *  is said next may be for it without its name, and it decides whether to answer. */
 const ENGAGED_MS = 90_000
+/** A browser step starts this long before the words leading up to it are done. */
+const BROWSE_LEAD_MS = 400
 /** A lookup still running this long gets a short word in the call, so nobody thinks it froze. */
 const STILL_CHECKING_MS = 20_000
 /** Words someone must say over a colleague before it stops talking. */
@@ -789,7 +793,9 @@ export class VoiceDirector {
             : undefined,
           brief: (await this.deps.store.get<{ text: string }>(briefKey(meetingId, pending.botId)))
             ?.text,
-          ...(stage ? { stage: await stage.describe(meetingId, pending.botId) } : {})
+          ...(stage
+            ? { stage: await stage.describe(meetingId, pending.botId), browser: !!stage.browse }
+            : {})
         },
         {
           onSentence: (sentence) => say(sentence),
@@ -797,6 +803,19 @@ export class VoiceDirector {
             ? (scenes, mode) => stage.show(meetingId, pending.botId, scenes, mode)
             : null,
           stopSharing: stage ? () => stage.stop(meetingId, pending.botId) : null,
+          browse: stage?.browse
+            ? async (action) => {
+                // The step lands as the words before it finish, not while they are still ahead.
+                const wait = Math.min(8_000, active.audibleUntil - BROWSE_LEAD_MS - this.deps.now())
+                if (wait > 0) {
+                  await new Promise((resolve) => setTimeout(resolve, wait))
+                }
+                if (active.mutedAt !== undefined) {
+                  return 'You were interrupted, so nothing was done.'
+                }
+                return stage.browse!(meetingId, pending.botId, action)
+              }
+            : null,
           leave: async () => {
             if (active.mutedAt !== undefined) {
               return

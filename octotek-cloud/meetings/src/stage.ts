@@ -1,6 +1,7 @@
 // A colleague's Stage in one call: what it is showing, which part is up, and whether its screen is
 // being shared. The Stage page, the owner's desktop and the colleague's own voice all go through
 // here, so they never disagree about what the call is looking at.
+import type { pageForStage } from './browser-link'
 import type { Kv } from './kv'
 import type { StageCue } from './stage-cues'
 import { describeScene, parseScenes, renderScene, type StageScene } from './stage-scenes'
@@ -14,6 +15,8 @@ export type StageState = {
   /** Why sharing failed, in words the owner can act on. */
   problem?: string
   paused?: boolean
+  /** Sharing was stopped on purpose; a browser tab stops streaming until something is shown again. */
+  stopped?: boolean
   updatedAt: number
 }
 
@@ -32,6 +35,8 @@ export type StageFrame =
   | { type: 'voice'; state: string }
   | { type: 'hush' }
   | { type: 'clock'; now: number }
+  | { type: 'browser-state'; live: boolean; text: string }
+  | ReturnType<typeof pageForStage>
 
 export type StageDeps = {
   store: Kv
@@ -47,6 +52,17 @@ export type StageDeps = {
   /** The owner's desktop hears what the Stage is doing. */
   changed: (meetingId: string, botId: string, state: StageState) => void
   log: (message: string, detail?: unknown) => void
+  /** The owner's browser, for browser scenes; null when the worker has none to offer. */
+  browser?: StageBrowser | null
+}
+
+export type StageBrowser = {
+  /** A browser scene is on screen: start (or keep) its tab. */
+  show: (meetingId: string, botId: string, scene: Extract<StageScene, { kind: 'browser' }>) => Promise<void>
+  /** No browser scene is on screen any more. */
+  hide: (meetingId: string, botId: string) => Promise<void>
+  /** What the tab shows, for the colleague. */
+  describe: (meetingId: string, botId: string) => Promise<string>
 }
 
 const key = (meetingId: string, botId: string) => `stage:${meetingId}:${botId}`
@@ -85,7 +101,22 @@ export class Stage {
     state.updatedAt = this.deps.now()
     await this.deps.store.put(key(meetingId, botId), state)
     this.deps.changed(meetingId, botId, state)
+    this.syncBrowser(meetingId, botId, state)
     return state
+  }
+
+  /** The browser tab streams only while a browser scene is up and the Stage is shared or previewed. */
+  private syncBrowser(meetingId: string, botId: string, state: StageState): void {
+    const browser = this.deps.browser
+    if (!browser) {
+      return
+    }
+    const scene = state.scenes[state.index]
+    if (scene?.kind === 'browser' && state.sharing !== 'failed' && !state.paused && !state.stopped) {
+      void browser.show(meetingId, botId, scene)
+    } else {
+      void browser.hide(meetingId, botId)
+    }
   }
 
   /**
@@ -160,7 +191,7 @@ export class Stage {
         this.deps.log('unshare failed', error instanceof Error ? error.message : error)
       }
     }
-    return this.save(meetingId, botId, { ...state, sharing: 'off', problem: undefined })
+    return this.save(meetingId, botId, { ...state, sharing: 'off', problem: undefined, stopped: true })
   }
 
   async go(meetingId: string, botId: string, index: number): Promise<StageState | undefined> {
@@ -216,14 +247,22 @@ export class Stage {
     const others = state.scenes
       .map((entry, index) => `${index + 1}. ${label(entry, index)}${index === state.index ? ' (on screen)' : ''}`)
       .join('\n')
+    const tab =
+      scene.kind === 'browser' && this.deps.browser
+        ? await this.deps.browser.describe(meetingId, botId)
+        : null
     return [
       `You are ${state.sharing === 'on' ? 'sharing your screen' : 'not sharing your screen yet'}${state.paused ? ' (paused)' : ''}.`,
       `Scenes:\n${others}`,
-      `On screen now:\n${describeScene(scene, state.index, state.scenes.length)}`
-    ].join('\n\n')
+      `On screen now:\n${describeScene(scene, state.index, state.scenes.length)}`,
+      tab
+    ]
+      .filter(Boolean)
+      .join('\n\n')
   }
 
   async clear(meetingId: string, botId: string): Promise<void> {
+    await this.deps.browser?.hide(meetingId, botId)
     await this.deps.store.delete(key(meetingId, botId))
   }
 }

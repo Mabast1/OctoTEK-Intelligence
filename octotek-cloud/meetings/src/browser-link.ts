@@ -1,0 +1,435 @@
+// The owner's own browser, connected through the Pintella™ demo extension. A colleague that shows a
+// browser scene drives one tab there: the extension streams that tab's pixels and a map of what is
+// on it, and does what the colleague asks (click, type, scroll, open) only inside that tab. Frames
+// pass straight through to the Stage page; nothing of the page is kept except the last map.
+
+/** A part of the page the colleague can point at or use; its box is in tab pixels (1232x630). */
+export type BrowserElement = {
+  id: string
+  role: string
+  name: string
+  x: number
+  y: number
+  w: number
+  h: number
+}
+
+/** What the tab shows now, as the extension last reported it. */
+export type BrowserPage = {
+  url: string
+  title: string
+  elements: BrowserElement[]
+  /** The words in view, with secrets already hidden by the extension. */
+  text: string
+  /** Set when the last navigation was stopped because the site isn't allowed. */
+  blocked?: string
+  at: number
+}
+
+export type BrowserAction =
+  | { action: 'look' }
+  | { action: 'reveal'; el: string }
+  | { action: 'click'; el: string }
+  | { action: 'type'; el: string; text: string; submit?: boolean }
+  | { action: 'scroll'; dy: number }
+  | { action: 'open'; url: string }
+  | { action: 'back' }
+  | { action: 'press'; key: BrowserKey }
+
+export const BROWSER_KEYS = ['Enter', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp'] as const
+export type BrowserKey = (typeof BROWSER_KEYS)[number]
+
+/** What one demo asks of the extension: which colleague, where to start, where it may go. */
+export type BrowserDemo = {
+  meetingId: string
+  botId: string
+  url: string
+  allow: string[]
+  /** The colleague's name and color, for the tab group the user sees. */
+  name: string
+  color: string
+}
+
+export type BrowserAttachment = {
+  kind: 'browser'
+  device: string
+  /** "Chrome on Mac": what the extension calls itself, shown to the owner. */
+  name?: string
+  at?: number
+}
+
+export type BrowserSocket = {
+  attachment: BrowserAttachment | null
+  send: (frame: string) => void
+}
+
+export type BrowserResult = { ok: boolean; text: string; page?: BrowserPage }
+
+/** Tab size the extension sets, matching the Stage card so a pixel there is a pixel here. */
+export const TAB_WIDTH = 1232
+export const TAB_HEIGHT = 630
+export const ACT_LIMIT_MS = 15_000
+const MAX_ELEMENTS = 160
+const MAX_TEXT = 4_000
+const MAX_FRAME_BYTES = 700_000
+const MAX_HEADER_BYTES = 512
+
+type Waiting = { resolve: (result: BrowserResult) => void }
+
+export class BrowserLink {
+  private readonly waiting = new Map<string, Waiting>()
+
+  constructor(
+    private readonly sockets: () => BrowserSocket[],
+    private readonly randomId: () => string
+  ) {}
+
+  /** The newest connected browser, or null. */
+  socket(): BrowserSocket | null {
+    let best: BrowserSocket | null = null
+    for (const socket of this.sockets()) {
+      if ((socket.attachment?.at ?? 0) >= (best?.attachment?.at ?? -1)) {
+        best = socket
+      }
+    }
+    return best
+  }
+
+  connected(): boolean {
+    return this.socket() !== null
+  }
+
+  start(demo: BrowserDemo): boolean {
+    return this.post({ type: 'demo-start', ...demo })
+  }
+
+  stop(meetingId: string, botId: string): void {
+    this.post({ type: 'demo-stop', meetingId, botId })
+  }
+
+  private post(frame: Record<string, unknown>): boolean {
+    const socket = this.socket()
+    if (!socket) {
+      return false
+    }
+    try {
+      socket.send(JSON.stringify(frame))
+      return true
+    } catch {
+      return false
+    }
+  }
+
+  /** Asks the tab to do one thing; resolves with what happened, never throws. */
+  act(meetingId: string, botId: string, action: BrowserAction): Promise<BrowserResult> {
+    const socket = this.socket()
+    if (!socket) {
+      return Promise.resolve({ ok: false, text: NOT_CONNECTED })
+    }
+    const id = this.randomId()
+    return new Promise<BrowserResult>((resolve) => {
+      const timer = setTimeout(() => {
+        this.waiting.delete(id)
+        resolve({ ok: false, text: 'The browser did not answer in time.' })
+      }, ACT_LIMIT_MS)
+      this.waiting.set(id, {
+        resolve: (result) => {
+          clearTimeout(timer)
+          this.waiting.delete(id)
+          resolve(result)
+        }
+      })
+      try {
+        socket.send(JSON.stringify({ type: 'act', id, meetingId, botId, ...action }))
+      } catch {
+        this.waiting.get(id)?.resolve({ ok: false, text: NOT_CONNECTED })
+      }
+    })
+  }
+
+  answered(id: string, ok: boolean, text: string, page?: BrowserPage): void {
+    this.waiting.get(id)?.resolve({ ok, text: text.slice(0, 600), ...(page ? { page } : {}) })
+  }
+}
+
+export const NOT_CONNECTED =
+  "No browser is connected. Your owner can connect one from the colleague's Meetings tab with the Pintella™ demo extension."
+
+/** The sites a demo may visit: its start site (and its subdomains) plus any the owner added. */
+export function allowedHosts(startUrl: string, extra: readonly string[] = []): string[] {
+  const hosts = new Set<string>()
+  const add = (raw: string) => {
+    const host = raw.trim().toLowerCase().replace(/^\*\./, '').replace(/^www\./, '')
+    if (/^[a-z0-9.-]{1,253}(:\d{1,5})?$/.test(host) && host.includes('.') !== host.startsWith('.')) {
+      hosts.add(host)
+    } else if (/^localhost(:\d{1,5})?$/.test(host)) {
+      hosts.add(host)
+    }
+  }
+  try {
+    add(new URL(startUrl).host)
+  } catch {
+    // No start site: only the extras.
+  }
+  extra.slice(0, 20).forEach(add)
+  return [...hosts]
+}
+
+/** Whether a page address is one the demo may open. */
+export function hostAllowed(url: string, allow: readonly string[]): boolean {
+  let parsed: URL
+  try {
+    parsed = new URL(url)
+  } catch {
+    return false
+  }
+  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+    return false
+  }
+  const host = parsed.host.toLowerCase().replace(/^www\./, '')
+  return allow.some((entry) => host === entry || host.endsWith(`.${entry}`))
+}
+
+/** An address a colleague may start a demo at: http(s), no credentials in it. */
+export function demoUrl(raw: unknown): string | null {
+  if (typeof raw !== 'string' || raw.length > 2000) {
+    return null
+  }
+  try {
+    const url = new URL(raw.trim())
+    return (url.protocol === 'https:' || url.protocol === 'http:') && !url.username && !url.password
+      ? url.toString()
+      : null
+  } catch {
+    return null
+  }
+}
+
+/**
+ * Buttons and links whose words say they change something real (money, messages, data). The
+ * colleague may point at them but the extension never presses them for it. The extension carries
+ * the same list; this copy lets the worker refuse before asking.
+ */
+export const RISKY_WORDS =
+  /\b(delete|remove|destroy|erase|wipe|send|pay|purchase|buy|checkout|check out|place order|order now|subscribe|unsubscribe|submit|publish|post|transfer|withdraw|confirm|approve|merge|deploy|deactivate|disable|archive|revoke|sign out|log out|logout|cancel (?:plan|subscription|account))\b/i
+
+export function isRiskyLabel(name: string): boolean {
+  return RISKY_WORDS.test(name)
+}
+
+function clampNumber(value: unknown, min: number, max: number): number | null {
+  const number = Number(value)
+  return Number.isFinite(number) ? Math.max(min, Math.min(max, Math.round(number))) : null
+}
+
+function shortText(value: unknown, max: number): string {
+  return typeof value === 'string' ? value.replace(/\s+/g, ' ').trim().slice(0, max) : ''
+}
+
+/** A page report from the extension, checked; null when it isn't one. */
+export function parsePage(raw: unknown, now: number): BrowserPage | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const input = raw as Record<string, unknown>
+  const url = demoUrl(input.url) ?? (input.url === 'about:blank' ? 'about:blank' : null)
+  if (!url) {
+    return null
+  }
+  const elements: BrowserElement[] = []
+  const seen = new Set<string>()
+  if (Array.isArray(input.elements)) {
+    for (const entry of input.elements.slice(0, MAX_ELEMENTS)) {
+      const item = entry as Record<string, unknown> | null
+      const id = typeof item?.id === 'string' && /^e\d{1,5}$/.test(item.id) ? item.id : null
+      const x = clampNumber(item?.x, -TAB_WIDTH, TAB_WIDTH * 2)
+      const y = clampNumber(item?.y, -TAB_HEIGHT, TAB_HEIGHT * 2)
+      const w = clampNumber(item?.w, 0, TAB_WIDTH * 2)
+      const h = clampNumber(item?.h, 0, TAB_HEIGHT * 2)
+      if (!id || seen.has(id) || x === null || y === null || w === null || h === null) {
+        continue
+      }
+      seen.add(id)
+      elements.push({
+        id,
+        role: shortText(item?.role, 24) || 'item',
+        name: shortText(item?.name, 90),
+        x,
+        y,
+        w,
+        h
+      })
+    }
+  }
+  const blocked = shortText(input.blocked, 200)
+  return {
+    url,
+    title: shortText(input.title, 160),
+    elements,
+    text: typeof input.text === 'string' ? input.text.slice(0, MAX_TEXT) : '',
+    ...(blocked ? { blocked } : {}),
+    at: now
+  }
+}
+
+/** The page as the colleague reads it before it talks or acts. */
+export function describePage(page: BrowserPage | null | undefined): string {
+  if (!page) {
+    return 'The browser tab has not reported anything yet.'
+  }
+  const inView = page.elements.filter(
+    (element) =>
+      element.x + element.w > 0 &&
+      element.y + element.h > 0 &&
+      element.x < TAB_WIDTH &&
+      element.y < TAB_HEIGHT
+  )
+  const lines = inView.map((element) => {
+    const where = `${Math.round(((element.x + element.w / 2) / TAB_WIDTH) * 100)}%,${Math.round(((element.y + element.h / 2) / TAB_HEIGHT) * 100)}%`
+    const risky = isRiskyLabel(element.name) ? ' (changes something real: point only)' : ''
+    return `${element.id} ${element.role} "${element.name}" at ${where}${risky}`
+  })
+  return [
+    `Browser tab: ${page.title || '(untitled)'} - ${page.url}`,
+    page.blocked ? `Last navigation was stopped: ${page.blocked}` : '',
+    lines.length ? `Parts in view you can point at or use:\n${lines.join('\n')}` : 'Nothing to point at in view.',
+    page.text ? `Words in view:\n${page.text.slice(0, 2500)}` : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+}
+
+/** The element boxes the Stage page lays over the picture, so cues can aim at them. */
+export function pageForStage(page: BrowserPage): {
+  type: 'browser-page'
+  url: string
+  title: string
+  elements: Pick<BrowserElement, 'id' | 'x' | 'y' | 'w' | 'h'>[]
+} {
+  return {
+    type: 'browser-page',
+    url: page.url,
+    title: page.title,
+    elements: page.elements.map(({ id, x, y, w, h }) => ({ id, x, y, w, h }))
+  }
+}
+
+/**
+ * A frame from the extension: 4 bytes of header length, a small JSON header, then a JPEG. It is
+ * forwarded untouched; this only checks it is what it says, so nothing else reaches a Stage.
+ */
+export function checkFrame(data: ArrayBuffer): { meetingId: string; botId: string } | null {
+  if (data.byteLength < 8 || data.byteLength > MAX_FRAME_BYTES) {
+    return null
+  }
+  const view = new DataView(data)
+  const headerLength = view.getUint32(0)
+  if (headerLength < 2 || headerLength > MAX_HEADER_BYTES || 4 + headerLength + 4 > data.byteLength) {
+    return null
+  }
+  const bytes = new Uint8Array(data)
+  const image = 4 + headerLength
+  if (bytes[image] !== 0xff || bytes[image + 1] !== 0xd8) {
+    return null
+  }
+  try {
+    const header = JSON.parse(new TextDecoder().decode(bytes.subarray(4, image))) as Record<
+      string,
+      unknown
+    >
+    const meetingId = typeof header.m === 'string' ? header.m : ''
+    const botId = typeof header.b === 'string' ? header.b : ''
+    return header.type === 'frame' && meetingId && botId ? { meetingId, botId } : null
+  } catch {
+    return null
+  }
+}
+
+/** A text message from the extension, or null when it isn't one we know. */
+export function browserMessage(
+  raw: string,
+  now: number
+):
+  | { type: 'hello'; name: string }
+  | { type: 'page'; meetingId: string; botId: string; page: BrowserPage }
+  | { type: 'act-result'; id: string; ok: boolean; text: string; page?: BrowserPage }
+  | { type: 'demo-ended'; meetingId: string; botId: string; reason: string }
+  | null {
+  if (raw.length > 96_000) {
+    return null
+  }
+  let message: Record<string, unknown>
+  try {
+    const parsed: unknown = JSON.parse(raw)
+    if (!parsed || typeof parsed !== 'object') {
+      return null
+    }
+    message = parsed as Record<string, unknown>
+  } catch {
+    return null
+  }
+  const meetingId = typeof message.meetingId === 'string' ? message.meetingId.slice(0, 100) : ''
+  const botId = typeof message.botId === 'string' ? message.botId.slice(0, 128) : ''
+  switch (message.type) {
+    case 'hello':
+      return { type: 'hello', name: shortText(message.name, 60) || 'Browser' }
+    case 'page': {
+      const page = parsePage(message.page, now)
+      return page && meetingId && botId ? { type: 'page', meetingId, botId, page } : null
+    }
+    case 'act-result': {
+      if (typeof message.id !== 'string') {
+        return null
+      }
+      const page = message.page ? parsePage(message.page, now) : null
+      return {
+        type: 'act-result',
+        id: message.id,
+        ok: message.ok === true,
+        text: shortText(message.text, 600),
+        ...(page ? { page } : {})
+      }
+    }
+    case 'demo-ended':
+      return meetingId && botId
+        ? { type: 'demo-ended', meetingId, botId, reason: shortText(message.reason, 200) }
+        : null
+    default:
+      return null
+  }
+}
+
+/** The colleague's browser request (from its tool), checked; a string says what is wrong. */
+export function parseBrowserAction(raw: unknown): BrowserAction | string {
+  const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
+  const el = typeof input.element === 'string' && /^e\d{1,5}$/.test(input.element) ? input.element : null
+  switch (input.action) {
+    case 'look':
+      return { action: 'look' }
+    case 'click':
+      return el ? { action: 'click', el } : 'Say which element to click, like e12.'
+    case 'type': {
+      const text = typeof input.text === 'string' ? input.text.slice(0, 300) : ''
+      return el && text
+        ? { action: 'type', el, text, ...(input.submit === true ? { submit: true } : {}) }
+        : 'Say which field (like e12) and the text to type.'
+    }
+    case 'scroll': {
+      const dy = input.direction === 'up' ? -1 : 1
+      const amount = input.amount === 'little' ? 220 : input.amount === 'page' ? 560 : 380
+      return { action: 'scroll', dy: dy * amount }
+    }
+    case 'open': {
+      const url = demoUrl(input.url)
+      return url ? { action: 'open', url } : 'Give a full http or https address to open.'
+    }
+    case 'back':
+      return { action: 'back' }
+    case 'press': {
+      const key = BROWSER_KEYS.find((entry) => entry === input.key)
+      return key ? { action: 'press', key } : `Key must be one of ${BROWSER_KEYS.join(', ')}.`
+    }
+    default:
+      return 'Unknown action.'
+  }
+}

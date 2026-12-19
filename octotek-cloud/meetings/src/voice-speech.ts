@@ -21,6 +21,8 @@ export type ReplyInput = {
   resume?: { question: string; said: string }
   /** Its Stage (the screen it can share): what is up and what it can point at; null when empty. */
   stage?: string | null
+  /** It can drive a tab in its owner's browser on its Stage. */
+  browser?: boolean
 }
 
 /** What an answer may do besides talk. */
@@ -39,6 +41,8 @@ export type ReplyHooks = {
   show: ((scenes: unknown, mode: 'replace' | 'append') => Promise<string>) | null
   /** Stops sharing its screen. */
   stopSharing: (() => Promise<void>) | null
+  /** One step in the browser tab on its screen; resolves with what the tab shows after. */
+  browse?: ((action: unknown) => Promise<string>) | null
 }
 
 export type ReplyWriter = (
@@ -92,6 +96,12 @@ function stageGuide(input: ReplyInput): string {
     '- Keep scenes clean: a short title, a few lines of text, the code that matters (with startLine so the numbers match the file), a chart for five or more numbers. One idea per scene. Never invent content: show only what you know or looked up.',
     '- While sharing, guide people with pointer cues written inside your sentences: [[point X]] moves your pointer to a part, [[highlight X]] lights it up and dims the rest, [[underline X]] underlines it, [[zoom X]] zooms in on it, [[zoom out]], [[clear]], [[next]], [[back]], [[scene N]]. X is a part id from the scene description, a range like l12-l18, or a spot like 30%,60%. Put each cue right before the words it goes with, for example: "The retry lives here [[highlight l24-l30]] and it backs off a bit more each time." Cues are silent; never say them out loud or describe them.',
     '- Use a cue for almost every sentence while sharing, so people always know where to look. Move through scenes with [[next]] as you go. When you are done or asked to stop sharing, call stop_sharing.',
+    ...(input.browser
+      ? [
+          `- To demo a real website or web app, show a browser scene with its url: it opens in ${input.ownerName}'s own browser (signed in as them) and you drive that one tab. Its parts are e1, e2... from the tab description; point at them with cues like the rest. To act, call use_browser (click, type, scroll, open, back, press): say what you are about to do first, then call it, and it happens as your words finish. It returns the page after, so keep going from there. Do one step at a time and narrate it like a calm, expert guide.`,
+          '- Never press anything that sends, pays, deletes, publishes or changes real data: point at it and explain what it would do. Never type passwords or secrets. Stay on the demo sites.'
+        ]
+      : []),
     input.stage ? `<stage>\n${input.stage}\n</stage>` : 'Your Stage is empty right now.'
   ].join('\n')
 }
@@ -147,6 +157,7 @@ const LOOKUP_TOOL = 'ask_my_computer'
 const LEAVE_TOOL = 'leave_call'
 const SHOW_TOOL = 'show_on_screen'
 const STOP_SHARING_TOOL = 'stop_sharing'
+const BROWSER_TOOL = 'use_browser'
 const GOODBYE = "Sure thing. I'll head out now and send the notes after the call."
 /** The first words are spoken as soon as a clause this long is written, not a whole sentence. */
 const FIRST_CLAUSE_CHARS = 24
@@ -168,7 +179,7 @@ export function takeFirstClause(buffer: string): { clause: string; rest: string 
 const SCENE_SCHEMA = {
   type: 'object' as const,
   properties: {
-    kind: { type: 'string', enum: ['title', 'markdown', 'code', 'diff', 'image', 'chart'] },
+    kind: { type: 'string', enum: ['title', 'markdown', 'code', 'diff', 'image', 'chart', 'browser'] },
     title: { type: 'string', description: 'Short heading for the scene.' },
     subtitle: { type: 'string', description: 'title scenes only.' },
     markdown: {
@@ -179,7 +190,15 @@ const SCENE_SCHEMA = {
     code: { type: 'string', description: 'code scenes: the code, as in the file.' },
     startLine: { type: 'integer', description: 'code scenes: line number of the first line.' },
     diff: { type: 'string', description: 'diff scenes: a unified diff.' },
-    url: { type: 'string', description: 'image scenes: an https image address.' },
+    url: {
+      type: 'string',
+      description: 'image scenes: an https image address. browser scenes: the page to start at.'
+    },
+    allow: {
+      type: 'array',
+      items: { type: 'string' },
+      description: 'browser scenes: other sites the demo may go to, like accounts.example.com.'
+    },
     caption: { type: 'string' },
     type: { type: 'string', enum: ['bar', 'line'], description: 'chart scenes.' },
     labels: { type: 'array', items: { type: 'string' } },
@@ -238,12 +257,32 @@ function tools(
     },
     eager_input_streaming: true
   }
+  const browse = {
+    name: BROWSER_TOOL,
+    description:
+      'Does one step in the browser tab on your screen, after your pointer moves there: click or type into a part (element id like e12), scroll up or down, open an address, go back, or press a key. Returns what the tab shows after. Use look to read the tab again without acting.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        action: { type: 'string', enum: ['click', 'type', 'scroll', 'open', 'back', 'press', 'look'] },
+        element: { type: 'string', description: 'click and type: the part id, like e12.' },
+        text: { type: 'string', description: 'type: what to type.' },
+        submit: { type: 'boolean', description: 'type: press Enter after typing.' },
+        direction: { type: 'string', enum: ['up', 'down'], description: 'scroll.' },
+        amount: { type: 'string', enum: ['little', 'some', 'page'], description: 'scroll.' },
+        url: { type: 'string', description: 'open: a full address on a demo site.' },
+        key: { type: 'string', enum: ['Enter', 'Escape', 'Tab', 'ArrowDown', 'ArrowUp'] }
+      },
+      required: ['action']
+    }
+  }
   return [
     { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 },
     { type: 'web_fetch_20260318' as const, name: 'web_fetch' as const, max_uses: 3 },
     ...(withLookup ? [lookup] : []),
     ...(withLeave ? [leave] : []),
-    ...(withStage ? [show, stopSharing] : [])
+    ...(withStage ? [show, stopSharing] : []),
+    ...(withStage && input.browser ? [browse] : [])
   ]
 }
 
@@ -384,6 +423,18 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
       await spoken
       const results = []
       for (const use of uses) {
+        if (use.name === BROWSER_TOOL) {
+          let content: string
+          let failed = false
+          try {
+            content = hooks.browse ? await hooks.browse(use.input) : 'No browser tab is on your screen.'
+          } catch (error) {
+            failed = true
+            content = `The browser step failed: ${error instanceof Error ? error.message : 'unknown error'}.`
+          }
+          results.push({ type: 'tool_result' as const, tool_use_id: use.id, content, is_error: failed })
+          continue
+        }
         if (use.name === SHOW_TOOL || use.name === STOP_SHARING_TOOL) {
           let content: string
           let failed = false

@@ -10,7 +10,14 @@ import { senderVerified } from './mail-auth'
 import { PRODUCT_NAME } from './product-name'
 import { verifyRecallWebhook } from './recall'
 import { tilePage } from './tile-page'
-import { readToken, type RealtimeClaims, type StageClaims, type TileClaims } from './tokens'
+import {
+  readToken,
+  type BrowserClaims,
+  type RealtimeClaims,
+  type StageClaims,
+  type TileClaims
+} from './tokens'
+import { connectPage } from './connect-page'
 import { stagePage } from './stage-page'
 import type { RecallTranscriptEvent } from './transcript'
 import { isBotId, parseAccountInput, parseColleagueInput, parseJoinInput } from './validate'
@@ -157,6 +164,16 @@ async function desktopRoute(
       ? answer(await stub.join(context, input.value))
       : json(400, { error: input.error })
   }
+  if (path === '/browsers' && method === 'GET') {
+    return json(200, { browsers: await stub.browserDevices(context) })
+  }
+  if (path === '/browsers' && method === 'POST') {
+    return json(200, await stub.browserPair(context))
+  }
+  const browser = /^\/browsers\/([\w-]{8,64})$/.exec(path)
+  if (browser && method === 'DELETE') {
+    return (await stub.browserRemove(context, browser[1]!)) ? json(204) : notFound()
+  }
   const stageMatch = /^\/([\w-]{8,80})\/stage\/([^/]+)(\/control)?$/.exec(path)
   if (stageMatch) {
     const meetingId = stageMatch[1]!
@@ -260,7 +277,7 @@ async function tileRoute(
     return notFound()
   }
   const claims = await readToken<TileClaims>(secret, match[1]!)
-  // Only a tile's own token: a Stage or feed token for the same colleague opens nothing here.
+  // Only a tile's own token: a Stage or browser token for the same colleague opens nothing here.
   if (!claims?.b || 'k' in claims) {
     return json(403, { error: 'expired' })
   }
@@ -353,6 +370,22 @@ async function stageRoute(
     fontUrl: `${config.publicUrl}/stage/font.woff2`,
     monoUrl: `${config.publicUrl}/stage/mono.woff2`
   })
+}
+
+/** The Pintella™ demo extension's live socket: its token says which account and which browser. */
+async function browserLive(env: Env, request: Request, url: URL): Promise<Response> {
+  if (request.headers.get('upgrade') !== 'websocket') {
+    return json(426, { error: 'upgrade_required' })
+  }
+  const token = url.searchParams.get('token') ?? ''
+  const claims = env.TILE_SECRET ? await readToken<BrowserClaims>(env.TILE_SECRET, token) : null
+  if (claims?.k !== 'browser' || !claims.a || !claims.d) {
+    return json(403, { error: 'expired' })
+  }
+  const forwarded = new Request(request.url, { headers: request.headers })
+  forwarded.headers.set('x-meetings-socket', 'browser')
+  forwarded.headers.set('x-meetings-device', claims.d)
+  return accounts(env, claims.a).fetch(forwarded)
 }
 
 type StatusWebhook = {
@@ -493,6 +526,12 @@ export default {
       }
       if (url.pathname.startsWith('/stage/') && request.method === 'GET') {
         return await stageRoute(env, request, url, config)
+      }
+      if (url.pathname === '/v1/browser/live') {
+        return await browserLive(env, request, url)
+      }
+      if (url.pathname === '/connect' && request.method === 'GET') {
+        return connectPage(config.publicUrl)
       }
       if (url.pathname === '/v1/recall/status' && request.method === 'POST') {
         return await recallStatus(env, request)

@@ -18,6 +18,13 @@ import type { RecallTranscriptEvent } from './transcript'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting, MeetingDetail } from './types'
 import { VoiceDirector } from './voice'
 import { DesktopLookups, desktopMessage, type DesktopSocketAttachment } from './desktop-lookups'
+import {
+  BrowserLink,
+  browserMessage,
+  checkFrame,
+  type BrowserAttachment
+} from './browser-link'
+import { BrowserDemos } from './browser-demos'
 import { claudeReplyWriter, elevenLabsSpeaker } from './voice-speech'
 import type { AccountInput, ColleagueInput, JoinInput } from './validate'
 
@@ -26,6 +33,11 @@ export type AccountContext = { account: string; config: ServiceConfig }
 type TileAttachment = { kind: 'tile'; meetingId: string; botId: string }
 type StageAttachment = { kind: 'stage'; meetingId: string; botId: string }
 type DesktopAttachment = DesktopSocketAttachment
+type SocketAttachment = DesktopAttachment | TileAttachment | StageAttachment | BrowserAttachment
+
+/** A browser the owner connected, as the desktop lists it. */
+export type BrowserDevice = { device: string; name: string; addedAt: number; seenAt?: number }
+const BROWSER_TOKEN_MS = 180 * 24 * 3600_000
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string }
 
@@ -57,6 +69,35 @@ export class AccountObject extends DurableObject<Env> {
       })),
     () => crypto.randomUUID()
   )
+
+  private readonly browserLink = new BrowserLink(
+    () =>
+      this.ctx.getWebSockets('browser').map((socket) => ({
+        attachment: socket.deserializeAttachment() as BrowserAttachment | null,
+        send: (frame: string) => socket.send(frame)
+      })),
+    () => crypto.randomUUID()
+  )
+
+  private demosRoom: BrowserDemos | null = null
+
+  /** Demos in the owner's own browser, through the Pintella™ demo extension. */
+  private get demos(): BrowserDemos {
+    this.demosRoom ??= new BrowserDemos({
+      link: this.browserLink,
+      store: this.kv,
+      now: () => Date.now(),
+      sendStage: (meetingId, botId, frame) => this.sendStage(meetingId, botId, frame),
+      profile: (botId) => this.kv.get<ColleagueProfile>(`colleague:${botId}`),
+      scene: async (meetingId, botId) => {
+        const state = await this.stage.state(meetingId, botId)
+        return state?.scenes[state.index]
+      },
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      log: (message, detail) => console.error(`[meetings] browser ${message}`, detail ?? '')
+    })
+    return this.demosRoom
+  }
 
   /** Kept for the object's life: it holds who is mid-sentence and who is waiting for an answer. */
   private get voice(): VoiceDirector {
@@ -132,7 +173,20 @@ export class AccountObject extends DurableObject<Env> {
           }
         }
       },
-      log: (message, detail) => console.error(`[meetings] stage ${message}`, detail ?? '')
+      log: (message, detail) => console.error(`[meetings] stage ${message}`, detail ?? ''),
+      browser: {
+        show: (meetingId, botId, scene) => {
+          const work = this.demos.stage.show(meetingId, botId, scene)
+          this.ctx.waitUntil(work)
+          return work
+        },
+        hide: (meetingId, botId) => {
+          const work = this.demos.stage.hide(meetingId, botId)
+          this.ctx.waitUntil(work)
+          return work
+        },
+        describe: (meetingId, botId) => this.demos.stage.describe(meetingId, botId)
+      }
     })
     return this.stageRoom
   }
@@ -164,8 +218,10 @@ export class AccountObject extends DurableObject<Env> {
       },
       cue: (meetingId, botId, cue, at) => {
         this.ctx.waitUntil(this.stage.cue(meetingId, botId, cue, at))
+        this.ctx.waitUntil(this.demos.cued(meetingId, botId, cue, at))
       },
-      caption: (meetingId, botId, text, at, ms) => this.stage.caption(meetingId, botId, text, at, ms)
+      caption: (meetingId, botId, text, at, ms) => this.stage.caption(meetingId, botId, text, at, ms),
+      browse: (meetingId, botId, action) => this.demos.act(meetingId, botId, action)
     }
   }
 
@@ -324,6 +380,18 @@ export class AccountObject extends DurableObject<Env> {
       if (state?.scenes.length) {
         server.send(JSON.stringify(stageFrame(state)))
       }
+    } else if (kind === 'browser') {
+      const device = request.headers.get('x-meetings-device') ?? ''
+      const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+      if (!devices.some((entry) => entry.device === device)) {
+        // Removed from the app: told so, so the extension forgets it instead of retrying.
+        server.accept()
+        server.close(4001, 'removed')
+        return new Response(null, { status: 101, webSocket: client })
+      }
+      this.ctx.acceptWebSocket(server, ['browser', `b:${device}`])
+      server.serializeAttachment({ kind: 'browser', device, at: Date.now() } satisfies BrowserAttachment)
+      this.ctx.waitUntil(this.demos.connected())
     } else if (kind === 'tile') {
       const meetingId = request.headers.get('x-meetings-meeting') ?? ''
       const botId = request.headers.get('x-meetings-bot') ?? ''
@@ -343,7 +411,11 @@ export class AccountObject extends DurableObject<Env> {
 
   override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     // Keepalives are answered without waking the object; tiles only listen.
-    const attachment = socket.deserializeAttachment() as DesktopAttachment | TileAttachment | null
+    const attachment = socket.deserializeAttachment() as SocketAttachment | null
+    if (attachment?.kind === 'browser') {
+      await this.browserSaid(socket, attachment, raw)
+      return
+    }
     if (attachment?.kind !== 'desktop') {
       return
     }
@@ -356,6 +428,44 @@ export class AccountObject extends DurableObject<Env> {
       } satisfies DesktopAttachment)
     } else if (message?.type === 'lookup-answer') {
       this.lookups.answered(message.id, message.ok, message.text)
+    }
+  }
+
+  private async browserSaid(
+    socket: WebSocket,
+    attachment: BrowserAttachment,
+    raw: string | ArrayBuffer
+  ): Promise<void> {
+    if (typeof raw !== 'string') {
+      // Pictures of the tab go straight to the Stage of the colleague driving it.
+      const target = checkFrame(raw)
+      if (target && (await this.demos.streaming(target.meetingId, target.botId))) {
+        for (const stage of this.ctx.getWebSockets(`s:${target.meetingId}:${target.botId}`)) {
+          try {
+            stage.send(raw)
+          } catch {
+            // The Stage page reconnects by itself.
+          }
+        }
+      }
+      return
+    }
+    const message = browserMessage(raw, Date.now())
+    if (message?.type === 'hello') {
+      socket.serializeAttachment({ ...attachment, name: message.name, at: Date.now() } satisfies BrowserAttachment)
+      const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+      const device = devices.find((entry) => entry.device === attachment.device)
+      if (device) {
+        device.name = message.name
+        device.seenAt = Date.now()
+        await this.kv.put('browser-devices', devices)
+      }
+    } else if (message?.type === 'page') {
+      await this.demos.reported(message.meetingId, message.botId, message.page)
+    } else if (message?.type === 'act-result') {
+      this.browserLink.answered(message.id, message.ok, message.text, message.page)
+    } else if (message?.type === 'demo-ended') {
+      await this.demos.ended(message.meetingId, message.botId, message.reason)
     }
   }
 
@@ -630,6 +740,53 @@ export class AccountObject extends DurableObject<Env> {
     return profile
       ? { profile, hasAvatar: (await this.ctx.storage.get(`avatar:${botId}`)) !== undefined }
       : null
+  }
+
+  // ---- the owner's browsers ------------------------------------------------------------------
+
+  /** A link that connects one more browser: the extension reads the token from the address. */
+  async browserPair(context: AccountContext): Promise<{ url: string; device: string }> {
+    await this.remember(context)
+    const device = crypto.randomUUID()
+    const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+    devices.push({ device, name: 'Browser', addedAt: Date.now() })
+    await this.kv.put('browser-devices', devices.slice(-20))
+    const token = await signToken(this.env.TILE_SECRET ?? '', {
+      a: context.account,
+      k: 'browser',
+      d: device,
+      e: Date.now() + BROWSER_TOKEN_MS
+    })
+    return { url: `${context.config.publicUrl}/connect#${token}`, device }
+  }
+
+  async browserDevices(context: AccountContext): Promise<(BrowserDevice & { online: boolean })[]> {
+    await this.remember(context)
+    const online = new Set(
+      this.ctx
+        .getWebSockets('browser')
+        .map((socket) => (socket.deserializeAttachment() as BrowserAttachment | null)?.device)
+    )
+    return ((await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []).map((entry) => ({
+      ...entry,
+      online: online.has(entry.device)
+    }))
+  }
+
+  /** Forgets a browser and closes its connection now; its token stops working. */
+  async browserRemove(context: AccountContext, device: string): Promise<boolean> {
+    await this.remember(context)
+    const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+    const left = devices.filter((entry) => entry.device !== device)
+    await this.kv.put('browser-devices', left)
+    for (const socket of this.ctx.getWebSockets(`b:${device}`)) {
+      try {
+        socket.close(4001, 'removed')
+      } catch {
+        // Already closed.
+      }
+    }
+    return left.length !== devices.length
   }
 
   // ---- the outside world -------------------------------------------------------------------

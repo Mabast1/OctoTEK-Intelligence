@@ -80,9 +80,14 @@ body{background:radial-gradient(1200px 700px at 50% -10%,color-mix(in srgb,var(-
 .legend i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:8px;vertical-align:-1px}
 .browser{padding:0}
 .browser .frame{position:absolute;inset:0;background:#fff}
-.browser canvas{display:block;width:100%;height:100%;object-fit:contain}
-.browser .waiting{position:absolute;inset:0;display:grid;place-items:center;font-size:22px;color:#77748a;background:#15151d}
-.browser.live .waiting{display:none}
+.browser .shot{position:absolute;inset:0;width:100%;height:100%;display:block;opacity:0;transition:opacity .35s ease}
+.browser.live .shot{opacity:1}
+.browser .els{position:absolute;inset:0;pointer-events:none}
+.browser .els div{position:absolute}
+.browser .waiting{position:absolute;inset:0;display:flex;gap:14px;align-items:center;justify-content:center;font-size:22px;color:#a9a6bb;background:#15151d;transition:opacity .35s ease}
+.browser .waiting .dot{width:10px;height:10px;border-radius:50%;background:var(--c);animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{opacity:.35;transform:scale(.8)}50%{opacity:1;transform:scale(1.15)}}
+.browser.live .waiting{opacity:0;pointer-events:none}
 #spot{position:absolute;border-radius:16px;pointer-events:none;opacity:0;box-shadow:0 0 0 2400px rgba(7,7,11,.5),0 0 0 3px var(--c),0 0 36px 6px color-mix(in srgb,var(--c) 55%,transparent);transition:opacity .35s ease}
 #spot.on{opacity:1;animation:breathe 2.6s ease-in-out infinite}
 @keyframes breathe{0%,100%{box-shadow:0 0 0 2400px rgba(7,7,11,.5),0 0 0 3px var(--c),0 0 30px 4px color-mix(in srgb,var(--c) 45%,transparent)}50%{box-shadow:0 0 0 2400px rgba(7,7,11,.5),0 0 0 3px var(--c),0 0 46px 10px color-mix(in srgb,var(--c) 60%,transparent)}}
@@ -94,11 +99,14 @@ body{background:radial-gradient(1200px 700px at 50% -10%,color-mix(in srgb,var(-
 .ptr.show{opacity:1}
 .ptr.ghost{transition:none}
 .ptr svg{display:block;filter:drop-shadow(0 6px 10px rgba(0,0,0,.45))}
-.ptr .tag{position:absolute;left:26px;top:30px;padding:5px 12px 6px;border-radius:10px 999px 999px 999px;background:var(--c);color:#fff;font-size:15px;font-weight:600;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.35)}
+.ptr .tag{position:absolute;left:30px;top:16px;padding:5px 12px 6px;border-radius:999px;transition:left .25s ease,right .25s ease;background:var(--c);color:#fff;font-size:15px;font-weight:600;white-space:nowrap;box-shadow:0 6px 16px rgba(0,0,0,.35)}
 .ptr .halo{position:absolute;left:-14px;top:-14px;width:28px;height:28px;border-radius:50%;opacity:0}
 .ptr.thinking .halo{opacity:1;background:conic-gradient(from 0deg,transparent,color-mix(in srgb,var(--c) 85%,#fff),transparent 60%);-webkit-mask:radial-gradient(circle,transparent 9px,#000 10px);animation:spin 1.1s linear infinite}
+.ptr svg{transform-origin:3px 3px;transition:transform .25s ease}
 .ptr.press svg{transform:scale(.86);transition:transform .08s ease}
-.ptr svg{transition:transform .18s ease}
+.ptr.flip svg{transform:scaleX(-1)}
+.ptr.flip.press svg{transform:scaleX(-1) scale(.86)}
+.ptr.flip .tag{left:auto;right:56px}
 @keyframes spin{to{transform:rotate(360deg)}}
 .caption{position:absolute;left:50%;bottom:22px;transform:translate(-50%,12px);max-width:860px;padding:10px 22px 11px;border-radius:14px;background:rgba(18,18,26,.92);border:1px solid rgba(255,255,255,.1);font-size:21px;line-height:1.35;font-weight:500;text-align:center;opacity:0;transition:opacity .3s ease,transform .3s ease;backdrop-filter:blur(8px)}
 .caption.on{opacity:1;transform:translate(-50%,0)}
@@ -114,7 +122,7 @@ var ptr=document.getElementById('ptr'),ghosts=[document.getElementById('g1'),doc
 var CARD={x:24,y:66,w:1232,h:630};
 var state={scenes:[],index:0},sceneEl=null,clock=0,timers=[];
 // Pointer: where it is, where it is going, and the curve between.
-var pos={x:1040,y:560},move=null,anchor=null,trail=[],shown=false,lastActive=0;
+var pos={x:1040,y:560},move=null,anchor=null,anchorOnIt=false,trail=[],shown=false,lastActive=0;
 // Camera: scale and offset, eased toward a goal.
 var cam={s:1,x:0,y:0},camFrom=null,camGoal={s:1,x:0,y:0},camAt=0,CAM_MS=820;
 var focus=null,inkPath=null;
@@ -136,6 +144,7 @@ function showScene(index,instant){
  if(instant)sceneEl.style.transition='none';
  requestAnimationFrame(function(){sceneEl.classList.add('in')});
  if(old){old.classList.remove('in');setTimeout(function(){if(old.parentNode)old.parentNode.removeChild(old)},520)}
+ if(browserEl())drawBrowser();
 }
 // What a target names on screen: one part, a range of parts, or a spot.
 function parts(target){
@@ -185,18 +194,27 @@ function zoomTo(target,instant){
  camFrom={s:cam.s,x:cam.x,y:cam.y};camGoal=goal;camAt=performance.now();
  if(instant){cam=goal;camFrom=null}
 }
-function aimAt(target){var b=box(target);if(!b)return null;
- // The tip rests just before the start of a wide part (never over its words), or on a small one.
- return b.w>260?{x:Math.max(CARD.x+8,b.x-20),y:b.y+Math.min(b.h/2,22)}:{x:b.x+b.w/2,y:b.y+b.h/2};
+// Words: lines of code and text, as opposed to buttons, bars and pictures.
+function textual(target){return parts(target).some(function(el){return el.classList.contains('ln')||TEXT.test(el.tagName)})}
+// Where the tip rests. Words are pointed at from just after their end, the arrow angled back at
+// them, so nothing it points at is covered; with no room on the right it points from the left,
+// mirrored. Anything else (and anything clicked) gets the tip on it.
+function aimAt(target,onIt){var b=box(target);if(!b)return null;
+ if(onIt||!(b.w>260||textual(target)))return{x:b.x+b.w/2,y:b.y+b.h/2,flip:false};
+ var y=b.y+Math.min(b.h/2,22)-2;
+ if(b.x+b.w+150<CARD.x+CARD.w)return{x:b.x+b.w+20,y:y,flip:false};
+ return{x:Math.max(CARD.x+40,b.x-20),y:y,flip:true};
 }
-function moveTo(target,then){
- var aim=aimAt(target);if(!aim){if(then)then();return}
+function setFlip(on){ptr.classList.toggle('flip',!!on);ghosts.forEach(function(g){g.classList.toggle('flip',!!on)})}
+function moveTo(target,then,onIt){
+ var aim=aimAt(target,onIt);if(!aim){if(then)then();return}
+ setFlip(aim.flip);
  showPointer();
  var dx=aim.x-pos.x,dy=aim.y-pos.y,dist=Math.sqrt(dx*dx+dy*dy);
- if(dist<3){anchor=target;if(then)then();return}
+ if(dist<3){anchor=target;anchorOnIt=!!onIt;if(then)then();return}
  // A soft arc, bending a little to one side; longer moves take a little longer, never long.
  var bend=Math.min(90,dist*.16)*(dx>=0?-1:1);
- move={from:{x:pos.x,y:pos.y},target:target,c:{x:pos.x+dx*.5-dy/dist*bend,y:pos.y+dy*.5+dx/dist*bend},start:performance.now(),ms:Math.max(420,Math.min(1050,300+dist*.55)),then:then||null};
+ move={from:{x:pos.x,y:pos.y},target:target,onIt:!!onIt,c:{x:pos.x+dx*.5-dy/dist*bend,y:pos.y+dy*.5+dx/dist*bend},start:performance.now(),ms:Math.max(420,Math.min(1050,300+dist*.55)),then:then||null};
  anchor=null;
 }
 function showPointer(){lastActive=Date.now();if(!shown){shown=true;ptr.classList.add('show')}}
@@ -214,7 +232,7 @@ function drawInk(b){if(!inkPath)return;var y=b.y+b.h+6,x1=b.x-4,x2=b.x+Math.min(
 function act(cue){
  switch(cue.action){
   case 'point':reveal(cue.target,function(){moveTo(cue.target)});break;
-  case 'click':reveal(cue.target,function(){moveTo(cue.target,ring)});break;
+  case 'click':reveal(cue.target,function(){moveTo(cue.target,ring,!!browserEl())});break;
   case 'highlight':reveal(cue.target,function(){moveTo(cue.target);highlight(cue.target)});break;
   case 'underline':reveal(cue.target,function(){moveTo(cue.target);setTimeout(function(){underline(cue.target)},250)});break;
   case 'scroll':reveal(cue.target,function(){});break;
@@ -233,10 +251,10 @@ function frame(){
  var t=performance.now();
  if(camFrom){var k=Math.min(1,(t-camAt)/CAM_MS),e=ease(k);cam={s:camFrom.s+(camGoal.s-camFrom.s)*e,x:camFrom.x+(camGoal.x-camFrom.x)*e,y:camFrom.y+(camGoal.y-camFrom.y)*e};if(k>=1)camFrom=null}
  camera.style.transform='translate('+cam.x.toFixed(2)+'px,'+cam.y.toFixed(2)+'px) scale('+cam.s.toFixed(4)+')';
- if(move){var k2=Math.min(1,(t-move.start)/move.ms),e2=ease(k2),aim=aimAt(move.target)||move.from,u=1-e2;
+ if(move){var k2=Math.min(1,(t-move.start)/move.ms),e2=ease(k2),aim=aimAt(move.target,move.onIt)||move.from,u=1-e2;
   pos={x:u*u*move.from.x+2*u*e2*move.c.x+e2*e2*aim.x,y:u*u*move.from.y+2*u*e2*move.c.y+e2*e2*aim.y};
-  if(k2>=1){anchor=move.target;var then=move.then;move=null;if(then)then()}}
- else if(anchor){var a=aimAt(anchor);if(a){pos.x+=(a.x-pos.x)*.25;pos.y+=(a.y-pos.y)*.25}}
+  if(k2>=1){anchor=move.target;anchorOnIt=move.onIt;var then=move.then;move=null;if(then)then()}}
+ else if(anchor){var a=aimAt(anchor,anchorOnIt);if(a){pos.x+=(a.x-pos.x)*.25;pos.y+=(a.y-pos.y)*.25}}
  trail.push({t:t,x:pos.x,y:pos.y});while(trail.length&&trail[0].t<t-140)trail.shift();
  ptr.style.transform='translate('+pos.x.toFixed(1)+'px,'+pos.y.toFixed(1)+'px)';
  // Two faint copies trail a fast move, so it reads as one smooth sweep at 15 frames a second.
@@ -255,15 +273,30 @@ function apply(e){
  else if(e.type==='pause'){document.body.classList.toggle('paused',!!e.paused)}
  else if(e.type==='voice'){ptr.classList.toggle('thinking',e.state==='thinking'||e.state==='checking');if(e.state!=='idle')showPointer()}
  else if(e.type==='hush'){timers.forEach(clearTimeout);timers=[];captionEl.classList.remove('on')}
+ else if(e.type==='browser-page'){browser.els=e.elements||[];drawEls()}
+ else if(e.type==='browser-state'){browser.live=!!e.live;browser.note=e.text||'';if(!e.live)browser.url=null;drawBrowser()}
+}
+// The owner's browser tab: pictures stream in, and invisible boxes over them carry the ids cues aim at.
+var browser={live:false,note:'',els:[],url:null};
+function browserEl(){return sceneEl&&sceneEl.classList.contains('browser')?sceneEl:null}
+function drawBrowser(){var b=browserEl();if(!b)return;b.classList.toggle('live',browser.live&&!!browser.url);
+ var note=b.querySelector('.note');if(note&&browser.note)note.textContent=browser.note;
+ var img=b.querySelector('.shot');if(img&&browser.url&&img.getAttribute('src')!==browser.url)img.src=browser.url;drawEls()}
+function drawEls(){var b=browserEl();if(!b)return;var box=b.querySelector('.els'),html='';
+ browser.els.forEach(function(e){html+='<div data-el="'+String(e.id).replace(/[^a-z0-9]/gi,'')+'" style="left:'+(+e.x)+'px;top:'+(+e.y)+'px;width:'+(+e.w)+'px;height:'+(+e.h)+'px"></div>'});box.innerHTML=html}
+function frameBytes(buf){
+ var v=new DataView(buf),n=v.getUint32(0);if(n>512||4+n>=buf.byteLength)return;
+ var blob=new Blob([buf.slice(4+n)],{type:'image/jpeg'}),url=URL.createObjectURL(blob),old=browser.url;
+ var img=new Image();img.onload=function(){browser.url=url;browser.live=true;var b=browserEl(),shot=b&&b.querySelector('.shot');if(shot)shot.src=url;if(b)b.classList.add('live');if(old)setTimeout(function(){URL.revokeObjectURL(old)},500)};img.src=url;
 }
 window.stage={apply:apply,act:act,pos:function(){return pos}};
 requestAnimationFrame(frame);
 var initial=document.getElementById('initial');if(initial){try{apply(JSON.parse(initial.textContent))}catch(_){}}
 var liveUrl=document.body.dataset.live,tries=0;
 function connect(){
- var ws=new WebSocket(liveUrl),ping=null;
+ var ws=new WebSocket(liveUrl),ping=null;ws.binaryType='arraybuffer';
  ws.onopen=function(){tries=0;ping=setInterval(function(){try{ws.send('ping')}catch(_){}},20000)};
- ws.onmessage=function(m){if(m.data==='pong')return;try{apply(JSON.parse(m.data))}catch(_){}};
+ ws.onmessage=function(m){if(typeof m.data!=='string'){frameBytes(m.data);return}if(m.data==='pong')return;try{apply(JSON.parse(m.data))}catch(_){}};
  ws.onclose=function(){clearInterval(ping);setTimeout(connect,Math.min(8000,500*Math.pow(2,tries++)))};
 }
 if(liveUrl)connect();
