@@ -27,7 +27,9 @@ const BRAND_PINK = '#f24e6e'
 
 const STYLE = `
 *{box-sizing:border-box;margin:0;padding:0}
-html,body{width:1280px;height:720px;overflow:hidden;background:#0e0e14;color:#ecebf3;font-family:Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
+html{width:100%;height:100%;overflow:hidden;background:#0e0e14}
+body{transform-origin:0 0;position:relative}
+body{width:1280px;height:720px;overflow:hidden;background:#0e0e14;color:#ecebf3;font-family:Outfit,system-ui,sans-serif;-webkit-font-smoothing:antialiased}
 .bar{position:absolute;left:24px;right:24px;top:14px;height:40px;display:flex;align-items:center;gap:16px}
 .who{display:flex;align-items:center;gap:10px;height:40px;padding:0 16px 0 5px;border-radius:999px;background:#1a1a23;border:1px solid rgba(255,255,255,.08);font-size:17px;font-weight:600;white-space:nowrap}
 .who img,.who .mono{width:30px;height:30px;border-radius:50%;background:color-mix(in srgb,var(--c) 30%,#1a1a23);object-fit:contain}
@@ -166,10 +168,20 @@ function parts(target){
 // A part's own box: the words of a line of text or code, not the empty width of its row.
 var TEXT=/^(P|LI|H1|H2|H3|BLOCKQUOTE|FIGCAPTION)$/;
 function rectOf(el){
- if(el.classList.contains('ln'))return el.lastElementChild.getBoundingClientRect();
- if(TEXT.test(el.tagName)){var r=document.createRange();r.selectNodeContents(el);var q=r.getBoundingClientRect();if(q.width)return q}
- return el.getBoundingClientRect();
+ if(el.classList.contains('ln'))return unview(el.lastElementChild.getBoundingClientRect());
+ if(TEXT.test(el.tagName)){var r=document.createRange();r.selectNodeContents(el);var q=r.getBoundingClientRect();if(q.width)return unview(q)}
+ return unview(el.getBoundingClientRect());
 }
+// The Stage is 1280x720. In the call it is exactly that; opened in a window of another size (a
+// preview), it is scaled to fit whole, and boxes read on screen are taken back to Stage pixels.
+var view={s:1,x:0,y:0};
+function fitView(){var s=Math.min(innerWidth/1280,innerHeight/720)||1;
+ view={s:s,x:(innerWidth-1280*s)/2,y:(innerHeight-720*s)/2};
+ document.body.style.transform=Math.abs(s-1)<.002?'':'translate('+view.x+'px,'+view.y+'px) scale('+s+')'}
+function unview(r){if(view.s===1&&!view.x&&!view.y)return r;
+ var l=(r.left-view.x)/view.s,t=(r.top-view.y)/view.s;
+ return{left:l,top:t,right:l+r.width/view.s,bottom:t+r.height/view.s,width:r.width/view.s,height:r.height/view.s}}
+fitView();addEventListener('resize',fitView);
 // Box of a target in Stage pixels, as it looks now through the camera.
 function box(target){
  if(target&&target.x!==undefined){return{x:CARD.x+target.x*CARD.w,y:CARD.y+target.y*CARD.h,w:0,h:0}}
@@ -283,20 +295,30 @@ function apply(e){
  else if(e.type==='voice'){ptr.classList.toggle('thinking',e.state==='thinking'||e.state==='checking');if(e.state!=='idle')showPointer()}
  else if(e.type==='hush'){timers.forEach(clearTimeout);timers=[];captionEl.classList.remove('on')}
  else if(e.type==='browser-page'){browser.els=e.elements||[];drawEls()}
- else if(e.type==='browser-state'){browser.live=!!e.live;browser.note=e.text||'';if(!e.live)browser.url=null;drawBrowser()}
+ else if(e.type==='browser-state'){browser.live=!!e.live;browser.note=e.text||'';if(!e.live)browser.pic=null;drawBrowser()}
 }
 // The owner's browser tab: pictures stream in, and invisible boxes over them carry the ids cues aim at.
-var browser={live:false,note:'',els:[],url:null};
+var browser={live:false,note:'',els:[],pic:null,seq:0,shown:0};
 function browserEl(){return sceneEl&&sceneEl.classList.contains('browser')?sceneEl:null}
-function drawBrowser(){var b=browserEl();if(!b)return;b.classList.toggle('live',browser.live&&!!browser.url);
+function drawBrowser(){var b=browserEl();if(!b)return;b.classList.toggle('live',browser.live&&!!browser.pic);
  var note=b.querySelector('.note');if(note&&browser.note)note.textContent=browser.note;
- var img=b.querySelector('.shot');if(img&&browser.url&&img.getAttribute('src')!==browser.url)img.src=browser.url;drawEls()}
+ paint();drawEls()}
+// Each picture is decoded off screen and painted onto one canvas, so the page never blinks between
+// frames, and a late frame never replaces a newer one.
+function paint(){var b=browserEl(),c=b&&b.querySelector('canvas.shot'),pic=browser.pic;if(!c||!pic)return;
+ var g=c.getContext('2d'),w=pic.width,h=pic.height,s=Math.min(c.width/w,c.height/h),dw=w*s,dh=h*s;
+ if(dw<c.width||dh<c.height){g.fillStyle='#fff';g.fillRect(0,0,c.width,c.height)}
+ g.imageSmoothingQuality='high';g.drawImage(pic,(c.width-dw)/2,(c.height-dh)/2,dw,dh)}
 function drawEls(){var b=browserEl();if(!b)return;var box=b.querySelector('.els'),html='';
  browser.els.forEach(function(e){html+='<div data-el="'+String(e.id).replace(/[^a-z0-9]/gi,'')+'" style="left:'+(+e.x)+'px;top:'+(+e.y)+'px;width:'+(+e.w)+'px;height:'+(+e.h)+'px"></div>'});box.innerHTML=html}
 function frameBytes(buf){
  var v=new DataView(buf),n=v.getUint32(0);if(n>512||4+n>=buf.byteLength)return;
- var blob=new Blob([buf.slice(4+n)],{type:'image/jpeg'}),url=URL.createObjectURL(blob),old=browser.url;
- var img=new Image();img.onload=function(){browser.url=url;browser.live=true;var b=browserEl(),shot=b&&b.querySelector('.shot');if(shot)shot.src=url;if(b)b.classList.add('live');if(old)setTimeout(function(){URL.revokeObjectURL(old)},500)};img.src=url;
+ var blob=new Blob([buf.slice(4+n)],{type:'image/jpeg'}),seq=++browser.seq;
+ function show(pic){if(seq<browser.shown){if(pic.close)pic.close();return}
+  var old=browser.pic;browser.shown=seq;browser.pic=pic;browser.live=true;
+  var b=browserEl();if(b)b.classList.add('live');paint();if(old&&old.close)old.close()}
+ if(window.createImageBitmap){createImageBitmap(blob).then(show,function(){});return}
+ var url=URL.createObjectURL(blob),img=new Image();img.onload=function(){show(img);URL.revokeObjectURL(url)};img.src=url;
 }
 window.stage={apply:apply,act:act,pos:function(){return pos}};
 requestAnimationFrame(frame);

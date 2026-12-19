@@ -448,7 +448,7 @@ export function renderScene(scene: StageScene): string {
     case 'chart':
       return `<section class="scene chart">${heading(scene)}${renderChart(scene)}</section>`
     case 'browser':
-      return `<section class="scene browser"><div class="frame"><img class="shot" alt=""><div class="els"></div><div class="waiting"><span class="dot"></span><span class="note">Opening the browser tab</span></div></div></section>`
+      return `<section class="scene browser"><div class="frame"><canvas class="shot" width="1280" height="720"></canvas><div class="els"></div><div class="waiting"><span class="dot"></span><span class="note">Opening the browser tab</span></div></div></section>`
   }
 }
 
