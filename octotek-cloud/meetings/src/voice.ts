@@ -20,6 +20,7 @@ import {
   type Addressing
 } from './voice-addressing'
 import type { ReplyWriter, Speaker } from './voice-speech'
+import { splitCues, type StageCue } from './stage-cues'
 import { defaultVoiceFor } from './voices'
 
 export type VoiceDeps = {
@@ -42,6 +43,21 @@ export type VoiceDeps = {
   /** Lasting storage: the object can sleep between two lines of a call, which empties its memory. */
   store: Kv
   log: (message: string, detail?: unknown) => void
+  /** Each colleague's Stage, the screen it shares; null when sharing is not set up. */
+  stage?: StageHooks | null
+}
+
+export type StageHooks = {
+  describe: (meetingId: string, botId: string) => Promise<string | null>
+  show: (
+    meetingId: string,
+    botId: string,
+    scenes: unknown,
+    mode: 'replace' | 'append'
+  ) => Promise<string>
+  stop: (meetingId: string, botId: string) => Promise<void>
+  cue: (meetingId: string, botId: string, cue: StageCue, at: number) => void
+  caption: (meetingId: string, botId: string, text: string, at: number, ms: number) => void
 }
 
 /** How long a speaker must stay quiet before a colleague answers them. The transcript only
@@ -650,8 +666,18 @@ export class VoiceDirector {
         }
         return
       }
+      // Pointer cues are silent: they fire on the Stage as the words before them are heard.
+      const { text: spoken, cues } = splitCues(sentence)
+      const stage = this.deps.stage
+      if (!spoken) {
+        const at = Math.max(active.audibleUntil, this.deps.now())
+        for (const { cue } of cues) {
+          stage?.cue(meetingId, pending.botId, cue, at)
+        }
+        return
+      }
       wroteAt ||= this.deps.now()
-      const audio = await this.deps.speak!(sentence, voiceId, {
+      const audio = await this.deps.speak!(spoken, voiceId, {
         previous: said.at(-1),
         signal: active.abort.signal
       })
@@ -669,18 +695,25 @@ export class VoiceDirector {
         active.phase = 'speaking'
         this.deps.send(meetingId, { type: 'voice', botId: pending.botId, state: 'speaking' })
       }
-      const seconds = sentence.split(/\s+/).length / WORDS_PER_SECOND + 0.4
+      const seconds = spoken.split(/\s+/).length / WORDS_PER_SECOND + 0.4
       const start = Math.max(active.audibleUntil, this.deps.now())
       active.audibleUntil = start + seconds * 1000
       if (!aside) {
-        active.timeline.push({ text: sentence, start, end: active.audibleUntil })
+        active.timeline.push({ text: spoken, start, end: active.audibleUntil })
+      }
+      if (stage) {
+        const span = active.audibleUntil - start
+        for (const { cue, at } of cues) {
+          stage.cue(meetingId, pending.botId, cue, start + at * span)
+        }
+        stage.caption(meetingId, pending.botId, spoken, start, span)
       }
       this.deps.send(meetingId, {
         type: 'say',
         botId: pending.botId,
         answer: active.answer,
         seq: said.length,
-        text: sentence,
+        text: spoken,
         audio: toBase64(audio)
       })
       if (said.length === 0) {
@@ -691,7 +724,7 @@ export class VoiceDirector {
           total: this.deps.now() - startedAt
         })
       }
-      said.push(sentence)
+      said.push(spoken)
     }
 
     try {
@@ -708,6 +741,7 @@ export class VoiceDirector {
         return
       }
       const settings = await this.deps.settings()
+      const stage = this.deps.stage ?? null
       const lines = (await this.deps.transcript(meetingId)).slice(-CONTEXT_LINES)
       const ownerName = settings?.ownerName || 'my owner'
       const desktop = this.deps.desktop(pending.botId)
@@ -754,10 +788,15 @@ export class VoiceDirector {
             ? { question: pending.resume.question, said: pending.resume.heard.join(' ') }
             : undefined,
           brief: (await this.deps.store.get<{ text: string }>(briefKey(meetingId, pending.botId)))
-            ?.text
+            ?.text,
+          ...(stage ? { stage: await stage.describe(meetingId, pending.botId) } : {})
         },
         {
           onSentence: (sentence) => say(sentence),
+          show: stage
+            ? (scenes, mode) => stage.show(meetingId, pending.botId, scenes, mode)
+            : null,
+          stopSharing: stage ? () => stage.stop(meetingId, pending.botId) : null,
           leave: async () => {
             if (active.mutedAt !== undefined) {
               return

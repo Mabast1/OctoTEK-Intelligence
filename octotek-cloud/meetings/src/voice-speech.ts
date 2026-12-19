@@ -1,6 +1,7 @@
 // The two outside services a spoken answer needs: Claude to write it (streamed, so the first sentence
 // can be spoken while the rest is written) and the speech service to voice each sentence.
 import Anthropic from '@anthropic-ai/sdk'
+import { endsInsideCue } from './stage-cues'
 
 export type ReplyInput = {
   colleague: { name: string; role: string; soul: string }
@@ -18,6 +19,8 @@ export type ReplyInput = {
   brief?: string
   /** It was cut off mid-answer and is now asked to go on: the question and what was heard. */
   resume?: { question: string; said: string }
+  /** Its Stage (the screen it can share): what is up and what it can point at; null when empty. */
+  stage?: string | null
 }
 
 /** What an answer may do besides talk. */
@@ -31,6 +34,11 @@ export type ReplyHooks = {
   lookup: ((request: string, signal: AbortSignal) => Promise<string>) | null
   /** Leaves the call after the goodbye is heard; null when this speaker can't send it away. */
   leave: (() => Promise<void>) | null
+  /** Puts scenes on its Stage and shares its screen; resolves with what is now on screen. Null when
+   *  this speaker can't steer the Stage. */
+  show: ((scenes: unknown, mode: 'replace' | 'append') => Promise<string>) | null
+  /** Stops sharing its screen. */
+  stopSharing: (() => Promise<void>) | null
 }
 
 export type ReplyWriter = (
@@ -70,10 +78,22 @@ function systemPrompt(input: ReplyInput): string {
       "- Never read out links, IDs or long numbers digit by digit. Don't greet again or say your own name unless asked.",
       '- Use American English and never use em dashes.',
       '- If you are asked to leave, drop off or remove yourself from the call, call leave_call and say nothing else.'
-    ].join('\n')
+    ].join('\n'),
+    input.stage !== undefined ? stageGuide(input) : ''
   ]
     .filter(Boolean)
     .join('\n\n')
+}
+
+function stageGuide(input: ReplyInput): string {
+  return [
+    'Your screen (the Stage):',
+    '- You can share your screen in this call and show things while you talk: slides, documents, code, diffs, images and charts. Use show_on_screen when showing would help more than words: when asked to show, share, walk through, demo or present something, or when the answer is code, numbers or steps. Look things up first when you need the real content.',
+    '- Keep scenes clean: a short title, a few lines of text, the code that matters (with startLine so the numbers match the file), a chart for five or more numbers. One idea per scene. Never invent content: show only what you know or looked up.',
+    '- While sharing, guide people with pointer cues written inside your sentences: [[point X]] moves your pointer to a part, [[highlight X]] lights it up and dims the rest, [[underline X]] underlines it, [[zoom X]] zooms in on it, [[zoom out]], [[clear]], [[next]], [[back]], [[scene N]]. X is a part id from the scene description, a range like l12-l18, or a spot like 30%,60%. Put each cue right before the words it goes with, for example: "The retry lives here [[highlight l24-l30]] and it backs off a bit more each time." Cues are silent; never say them out loud or describe them.',
+    '- Use a cue for almost every sentence while sharing, so people always know where to look. Move through scenes with [[next]] as you go. When you are done or asked to stop sharing, call stop_sharing.',
+    input.stage ? `<stage>\n${input.stage}\n</stage>` : 'Your Stage is empty right now.'
+  ].join('\n')
 }
 
 function userPrompt(input: ReplyInput): string {
@@ -125,6 +145,8 @@ export function takeSentences(
 
 const LOOKUP_TOOL = 'ask_my_computer'
 const LEAVE_TOOL = 'leave_call'
+const SHOW_TOOL = 'show_on_screen'
+const STOP_SHARING_TOOL = 'stop_sharing'
 const GOODBYE = "Sure thing. I'll head out now and send the notes after the call."
 /** The first words are spoken as soon as a clause this long is written, not a whole sentence. */
 const FIRST_CLAUSE_CHARS = 24
@@ -143,7 +165,61 @@ export function takeFirstClause(buffer: string): { clause: string; rest: string 
   return null
 }
 
-function tools(input: ReplyInput, withLookup: boolean, withLeave: boolean) {
+const SCENE_SCHEMA = {
+  type: 'object' as const,
+  properties: {
+    kind: { type: 'string', enum: ['title', 'markdown', 'code', 'diff', 'image', 'chart'] },
+    title: { type: 'string', description: 'Short heading for the scene.' },
+    subtitle: { type: 'string', description: 'title scenes only.' },
+    markdown: {
+      type: 'string',
+      description: 'markdown scenes: headings, short paragraphs, bullet lists, quotes.'
+    },
+    path: { type: 'string', description: 'code and diff scenes: the file path.' },
+    code: { type: 'string', description: 'code scenes: the code, as in the file.' },
+    startLine: { type: 'integer', description: 'code scenes: line number of the first line.' },
+    diff: { type: 'string', description: 'diff scenes: a unified diff.' },
+    url: { type: 'string', description: 'image scenes: an https image address.' },
+    caption: { type: 'string' },
+    type: { type: 'string', enum: ['bar', 'line'], description: 'chart scenes.' },
+    labels: { type: 'array', items: { type: 'string' } },
+    series: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: { name: { type: 'string' }, values: { type: 'array', items: { type: 'number' } } },
+        required: ['name', 'values']
+      }
+    },
+    unit: { type: 'string', description: 'chart scenes: a short unit like %, $ or ms.' }
+  },
+  required: ['kind']
+}
+
+function tools(
+  input: ReplyInput,
+  withLookup: boolean,
+  withLeave: boolean,
+  withStage: boolean
+) {
+  const show = {
+    name: SHOW_TOOL,
+    description:
+      'Puts scenes on your screen and shares it in the call (sharing starts on the first use). replace swaps everything on screen; append adds after what is there and shows the first new scene. Returns what is now on screen, with the part ids you can point at.',
+    input_schema: {
+      type: 'object' as const,
+      properties: {
+        scenes: { type: 'array', items: SCENE_SCHEMA, minItems: 1, maxItems: 12 },
+        mode: { type: 'string', enum: ['replace', 'append'] }
+      },
+      required: ['scenes']
+    }
+  }
+  const stopSharing = {
+    name: STOP_SHARING_TOOL,
+    description: 'Stops sharing your screen in the call.',
+    input_schema: { type: 'object' as const, properties: {} }
+  }
   const leave = {
     name: LEAVE_TOOL,
     description:
@@ -166,7 +242,8 @@ function tools(input: ReplyInput, withLookup: boolean, withLeave: boolean) {
     { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 },
     { type: 'web_fetch_20260318' as const, name: 'web_fetch' as const, max_uses: 3 },
     ...(withLookup ? [lookup] : []),
-    ...(withLeave ? [leave] : [])
+    ...(withLeave ? [leave] : []),
+    ...(withStage ? [show, stopSharing] : [])
   ]
 }
 
@@ -195,7 +272,7 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
           cache_control: { type: 'ephemeral' as const }
         }
       ],
-      tools: tools(input, hooks.lookup !== null, hooks.leave !== null)
+      tools: tools(input, hooks.lookup !== null, hooks.leave !== null, hooks.show !== null)
     }
     const messages: Anthropic.Beta.Messages.BetaMessageParam[] = [
       { role: 'user', content: userPrompt(input) }
@@ -245,6 +322,10 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
             return
           }
           reply.gate = 'open'
+        }
+        // A pointer cue still being written stays with its words.
+        if (endsInsideCue(buffer)) {
+          return
         }
         if (!saidAny) {
           const first = takeFirstClause(buffer)
@@ -296,13 +377,33 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
         await hooks.leave()
         return
       }
-      if (!saidThisRound) {
+      if (!saidThisRound && uses.some((use) => use.name === LOOKUP_TOOL)) {
         say(FILLER)
       }
       // The line before a lookup is heard before the wait starts.
       await spoken
       const results = []
       for (const use of uses) {
+        if (use.name === SHOW_TOOL || use.name === STOP_SHARING_TOOL) {
+          let content: string
+          let failed = false
+          try {
+            if (use.name === STOP_SHARING_TOOL) {
+              await hooks.stopSharing?.()
+              content = 'Stopped sharing.'
+            } else {
+              const raw = use.input as { scenes?: unknown; mode?: unknown } | null
+              content = hooks.show
+                ? await hooks.show(raw?.scenes, raw?.mode === 'append' ? 'append' : 'replace')
+                : 'You cannot share your screen for this person.'
+            }
+          } catch (error) {
+            failed = true
+            content = `Could not change the screen: ${error instanceof Error ? error.message : 'unknown error'}.`
+          }
+          results.push({ type: 'tool_result' as const, tool_use_id: use.id, content, is_error: failed })
+          continue
+        }
         const asked = use.name === LOOKUP_TOOL ? requestOf(use.input) : null
         if (!asked || !hooks.lookup) {
           results.push({

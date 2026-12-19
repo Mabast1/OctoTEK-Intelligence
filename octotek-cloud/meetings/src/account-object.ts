@@ -12,6 +12,8 @@ import { eventToAccept, rsvpMail } from './rsvp'
 import { PRODUCT_NAME } from './product-name'
 import { RecallClient } from './recall'
 import { signToken } from './tokens'
+import { Stage, stageFrame, type StageFrame, type StageState } from './stage'
+import type { StageHooks } from './voice'
 import type { RecallTranscriptEvent } from './transcript'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting, MeetingDetail } from './types'
 import { VoiceDirector } from './voice'
@@ -22,6 +24,7 @@ import type { AccountInput, ColleagueInput, JoinInput } from './validate'
 export type AccountContext = { account: string; config: ServiceConfig }
 
 type TileAttachment = { kind: 'tile'; meetingId: string; botId: string }
+type StageAttachment = { kind: 'stage'; meetingId: string; botId: string }
 type DesktopAttachment = DesktopSocketAttachment
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string }
@@ -80,6 +83,7 @@ export class AccountObject extends DurableObject<Env> {
       desktop: (botId) => this.lookups.lookupFor(botId),
       keepAlive: (work) => this.ctx.waitUntil(work),
       store: this.kv,
+      stage: this.stageHooks,
       log: (message, detail) =>
         (message === 'timing' ? console.log : console.error)(
           `[meetings] voice ${message}`,
@@ -87,6 +91,93 @@ export class AccountObject extends DurableObject<Env> {
         )
     })
     return this.voiceDirector
+  }
+
+  private stageRoom: Stage | null = null
+
+  /** Each colleague's Stage: the screen it shares in a call. */
+  private get stage(): Stage {
+    this.stageRoom ??= new Stage({
+      store: this.kv,
+      now: () => Date.now(),
+      recallBot: async (meetingId, botId) => {
+        const meeting = await this.kv.get<Meeting>(`meeting:${meetingId}`)
+        const attendance = meeting?.colleagues.find((entry) => entry.botId === botId)
+        return attendance?.state === 'in_call' && attendance.recallBotId
+          ? attendance.recallBotId
+          : null
+      },
+      stageUrl: async (meetingId, botId) => {
+        const context = await this.ctx.storage.get<AccountContext>('context')
+        return stageUrlFor(
+          context?.config.publicUrl ?? '',
+          this.env.TILE_SECRET ?? '',
+          context?.account ?? '',
+          meetingId,
+          botId
+        )
+      },
+      share: this.recallClient
+        ? (recallBotId, url) => this.recallClient!.shareScreen(recallBotId, url)
+        : null,
+      unshare: this.recallClient ? (recallBotId) => this.recallClient!.stopScreen(recallBotId) : null,
+      send: (meetingId, botId, frame) => this.sendStage(meetingId, botId, frame),
+      changed: (meetingId, botId, state) => {
+        const frame = JSON.stringify({ meetingId, type: 'stage', botId, stage: stageSummary(state) })
+        for (const socket of this.ctx.getWebSockets('desktop')) {
+          try {
+            socket.send(frame)
+          } catch {
+            // The desktop reconnects and reloads.
+          }
+        }
+      },
+      log: (message, detail) => console.error(`[meetings] stage ${message}`, detail ?? '')
+    })
+    return this.stageRoom
+  }
+
+  private get recallClient(): RecallClient | null {
+    return this.env.RECALL_API_KEY
+      ? new RecallClient({
+          apiKey: this.env.RECALL_API_KEY,
+          region: this.env.RECALL_REGION || 'us-west-2'
+        })
+      : null
+  }
+
+  private get stageHooks(): StageHooks {
+    return {
+      describe: (meetingId, botId) => this.stage.describe(meetingId, botId),
+      show: async (meetingId, botId, scenes, mode) => {
+        const result = await this.stage.show(meetingId, botId, scenes, mode)
+        if ('error' in result) {
+          return 'Nothing was shown: every scene was empty or not valid.'
+        }
+        if (result.problem) {
+          return result.problem
+        }
+        return (await this.stage.describe(meetingId, botId)) ?? 'Shown.'
+      },
+      stop: async (meetingId, botId) => {
+        await this.stage.stop(meetingId, botId)
+      },
+      cue: (meetingId, botId, cue, at) => {
+        this.ctx.waitUntil(this.stage.cue(meetingId, botId, cue, at))
+      },
+      caption: (meetingId, botId, text, at, ms) => this.stage.caption(meetingId, botId, text, at, ms)
+    }
+  }
+
+  private sendStage(meetingId: string, botId: string, frame: StageFrame): void {
+    const text = JSON.stringify(frame)
+    for (const socket of this.ctx.getWebSockets(`s:${meetingId}:${botId}`)) {
+      try {
+        socket.send(text)
+      } catch {
+        // The Stage page reconnects by itself.
+      }
+    }
   }
 
   private get kv(): Kv {
@@ -195,6 +286,13 @@ export class AccountObject extends DurableObject<Env> {
         }
       }
     }
+    if (event.type === 'voice' || event.type === 'hush') {
+      this.sendStage(
+        meetingId,
+        event.botId,
+        event.type === 'voice' ? { type: 'voice', state: event.state } : { type: 'hush' }
+      )
+    }
     for (const socket of this.ctx.getWebSockets(`m:${meetingId}`)) {
       const attachment = socket.deserializeAttachment() as TileAttachment | null
       const tileFrame = attachment && tileEvent(event, attachment.botId)
@@ -216,7 +314,17 @@ export class AccountObject extends DurableObject<Env> {
     const kind = request.headers.get('x-meetings-socket')
     const pair = new WebSocketPair()
     const [client, server] = [pair[0], pair[1]]
-    if (kind === 'tile') {
+    if (kind === 'stage') {
+      const meetingId = request.headers.get('x-meetings-meeting') ?? ''
+      const botId = request.headers.get('x-meetings-bot') ?? ''
+      this.ctx.acceptWebSocket(server, ['stage', `s:${meetingId}:${botId}`])
+      server.serializeAttachment({ kind: 'stage', meetingId, botId } satisfies StageAttachment)
+      server.send(JSON.stringify({ type: 'clock', now: Date.now() } satisfies StageFrame))
+      const state = await this.stage.state(meetingId, botId)
+      if (state?.scenes.length) {
+        server.send(JSON.stringify(stageFrame(state)))
+      }
+    } else if (kind === 'tile') {
       const meetingId = request.headers.get('x-meetings-meeting') ?? ''
       const botId = request.headers.get('x-meetings-bot') ?? ''
       this.ctx.acceptWebSocket(server, ['tile', `m:${meetingId}`])
@@ -420,6 +528,110 @@ export class AccountObject extends DurableObject<Env> {
     return (await this.must(context)).remove(id)
   }
 
+  // ---- the Stage -----------------------------------------------------------------------------
+
+  async stageShow(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    scenes: unknown,
+    mode: 'replace' | 'append',
+    index?: number
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const result = await this.stage.show(meetingId, botId, scenes, mode, index)
+    return 'error' in result
+      ? { ok: false, status: 400, error: result.error }
+      : { ok: true, value: await this.stageView(context, meetingId, botId, result) }
+  }
+
+  async stageControl(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    action: { kind: 'go'; index: number } | { kind: 'stop' } | { kind: 'pause'; paused: boolean } | { kind: 'share' }
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    let state: StageState | { error: string } | undefined
+    if (action.kind === 'go') state = await this.stage.go(meetingId, botId, action.index)
+    else if (action.kind === 'stop') state = await this.stage.stop(meetingId, botId)
+    else if (action.kind === 'share') state = await this.stage.show(meetingId, botId, [], 'append')
+    else {
+      await this.stage.pause(meetingId, botId, action.paused)
+      state = await this.stage.state(meetingId, botId)
+    }
+    if (!state || 'error' in state) {
+      return { ok: false, status: 409, error: 'stage_empty' }
+    }
+    return { ok: true, value: await this.stageView(context, meetingId, botId, state) }
+  }
+
+  async stageGet(
+    context: AccountContext,
+    meetingId: string,
+    botId: string
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const state = (await this.stage.state(meetingId, botId)) ?? {
+      scenes: [],
+      index: 0,
+      sharing: 'off' as const,
+      updatedAt: 0
+    }
+    return { ok: true, value: await this.stageView(context, meetingId, botId, state) }
+  }
+
+  /** A Stage belongs to a colleague of this account in one of its meetings, or to a preview. */
+  private async ownsStage(context: AccountContext, meetingId: string, botId: string): Promise<boolean> {
+    await this.remember(context)
+    if (!(await this.kv.get<ColleagueProfile>(`colleague:${botId}`))) {
+      return false
+    }
+    if (isPreviewMeeting(meetingId)) {
+      return true
+    }
+    const meeting = await this.kv.get<Meeting>(`meeting:${meetingId}`)
+    return !!meeting?.colleagues.some((entry) => entry.botId === botId)
+  }
+
+  private async stageView(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    state: StageState
+  ): Promise<StageView> {
+    return {
+      ...stageSummary(state),
+      previewUrl: await stageUrlFor(
+        context.config.publicUrl,
+        this.env.TILE_SECRET ?? '',
+        context.account,
+        meetingId,
+        botId
+      )
+    }
+  }
+
+  /** What a Stage page needs: the colleague's name, color and picture. */
+  async stagePage(
+    meetingId: string,
+    botId: string
+  ): Promise<{ profile: ColleagueProfile; hasAvatar: boolean } | null> {
+    if (!isPreviewMeeting(meetingId)) {
+      return this.tile(meetingId, botId)
+    }
+    const profile = await this.kv.get<ColleagueProfile>(`colleague:${botId}`)
+    return profile
+      ? { profile, hasAvatar: (await this.ctx.storage.get(`avatar:${botId}`)) !== undefined }
+      : null
+  }
+
   // ---- the outside world -------------------------------------------------------------------
 
   /** An email to one of this account's colleague addresses. */
@@ -499,6 +711,43 @@ export class AccountObject extends DurableObject<Env> {
   async avatar(botId: string): Promise<ArrayBuffer | null> {
     return (await this.ctx.storage.get<ArrayBuffer>(`avatar:${botId}`)) ?? null
   }
+}
+
+/** A Stage made ahead of a call, to rehearse and preview: never shared into one. */
+export function isPreviewMeeting(meetingId: string): boolean {
+  return meetingId.startsWith('preview-')
+}
+
+export type StageView = ReturnType<typeof stageSummary> & { previewUrl: string }
+
+/** What the desktop is told about a Stage: never the rendered pages, only what it shows. */
+export function stageSummary(state: StageState) {
+  return {
+    scenes: state.scenes,
+    index: state.index,
+    sharing: state.sharing,
+    ...(state.problem ? { problem: state.problem } : {}),
+    paused: !!state.paused
+  }
+}
+
+const STAGE_TOKEN_MS = 12 * 3600_000
+
+async function stageUrlFor(
+  publicUrl: string,
+  secret: string,
+  account: string,
+  meetingId: string,
+  botId: string
+): Promise<string> {
+  const token = await signToken(secret, {
+    a: account,
+    m: meetingId,
+    b: botId,
+    k: 'stage',
+    e: Date.now() + STAGE_TOKEN_MS
+  })
+  return `${publicUrl}/stage/${token}`
 }
 
 /** The little a tile needs: never words, emails or notes, only that people are talking. */

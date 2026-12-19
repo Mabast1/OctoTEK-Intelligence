@@ -2,6 +2,7 @@
 // camera, Recall's webhooks, and the inbox of every colleague address. See README.md.
 import { EmailMessage } from 'cloudflare:email'
 import fontData from '../assets/outfit.woff2'
+import monoData from '../assets/mono.woff2'
 import { JwksCache, verifyEs256 } from '../../connector/src/crypto'
 import type { AccountContext } from './account-object'
 import { readServiceConfig, type Env, type ServiceConfig } from './env'
@@ -9,7 +10,8 @@ import { senderVerified } from './mail-auth'
 import { PRODUCT_NAME } from './product-name'
 import { verifyRecallWebhook } from './recall'
 import { tilePage } from './tile-page'
-import { readToken, type RealtimeClaims, type TileClaims } from './tokens'
+import { readToken, type RealtimeClaims, type StageClaims, type TileClaims } from './tokens'
+import { stagePage } from './stage-page'
 import type { RecallTranscriptEvent } from './transcript'
 import { isBotId, parseAccountInput, parseColleagueInput, parseJoinInput } from './validate'
 import { elevenLabsSpeaker } from './voice-speech'
@@ -155,6 +157,51 @@ async function desktopRoute(
       ? answer(await stub.join(context, input.value))
       : json(400, { error: input.error })
   }
+  const stageMatch = /^\/([\w-]{8,80})\/stage\/([^/]+)(\/control)?$/.exec(path)
+  if (stageMatch) {
+    const meetingId = stageMatch[1]!
+    const botId = decodeURIComponent(stageMatch[2]!)
+    if (!isBotId(botId)) {
+      return json(400, { error: 'invalid_colleague' })
+    }
+    if (!stageMatch[3] && method === 'GET') {
+      return answer(await stub.stageGet(context, meetingId, botId))
+    }
+    if (!stageMatch[3] && method === 'PUT') {
+      const body = (await readJson(request)) as
+        | { scenes?: unknown; mode?: unknown; index?: unknown }
+        | undefined
+      const index = Number(body?.index)
+      return answer(
+        await stub.stageShow(
+          context,
+          meetingId,
+          botId,
+          body?.scenes,
+          body?.mode === 'append' ? 'append' : 'replace',
+          Number.isInteger(index) ? index : undefined
+        )
+      )
+    }
+    if (stageMatch[3] && method === 'POST') {
+      const body = (await readJson(request)) as { action?: unknown; index?: unknown } | undefined
+      const index = Number(body?.index)
+      const action =
+        body?.action === 'go' && Number.isInteger(index)
+          ? ({ kind: 'go', index } as const)
+          : body?.action === 'stop'
+            ? ({ kind: 'stop' } as const)
+            : body?.action === 'share'
+              ? ({ kind: 'share' } as const)
+              : body?.action === 'pause' || body?.action === 'resume'
+                ? ({ kind: 'pause', paused: body.action === 'pause' } as const)
+                : null
+      return action
+        ? answer(await stub.stageControl(context, meetingId, botId, action))
+        : json(400, { error: 'invalid_action' })
+    }
+    return json(405, { error: 'method_not_allowed' })
+  }
   const followUp = /^\/([\w-]{8,64})\/follow-up$/.exec(path)
   if (followUp && method === 'POST') {
     const body = (await readJson(request)) as { fresh?: unknown; when?: unknown } | undefined
@@ -213,7 +260,8 @@ async function tileRoute(
     return notFound()
   }
   const claims = await readToken<TileClaims>(secret, match[1]!)
-  if (!claims?.b) {
+  // Only a tile's own token: a Stage or feed token for the same colleague opens nothing here.
+  if (!claims?.b || 'k' in claims) {
     return json(403, { error: 'expired' })
   }
   const stub = accounts(env, claims.a)
@@ -248,6 +296,62 @@ async function tileRoute(
     avatarUrl: tile.hasAvatar ? `${base}/avatar?v=${tile.profile.avatarRev ?? 0}` : null,
     liveUrl: `${base.replace(/^http/, 'ws')}/live`,
     fontUrl: `${config.publicUrl}/tile/font.woff2`
+  })
+}
+
+async function stageRoute(
+  env: Env,
+  request: Request,
+  url: URL,
+  config: ServiceConfig
+): Promise<Response> {
+  if (url.pathname === '/stage/font.woff2' || url.pathname === '/stage/mono.woff2') {
+    return new Response(url.pathname.endsWith('mono.woff2') ? monoData : fontData, {
+      headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=604800, immutable' }
+    })
+  }
+  const match = /^\/stage\/([\w-]+\.[\w-]+)(\/avatar|\/live)?$/.exec(url.pathname)
+  const secret = env.TILE_SECRET
+  if (!match || !secret) {
+    return notFound()
+  }
+  const claims = await readToken<StageClaims>(secret, match[1]!)
+  if (claims?.k !== 'stage' || !claims.b) {
+    return json(403, { error: 'expired' })
+  }
+  const stub = accounts(env, claims.a)
+  if (match[2] === '/live') {
+    if (request.headers.get('upgrade') !== 'websocket') {
+      return json(426, { error: 'upgrade_required' })
+    }
+    const forwarded = new Request(request.url, { headers: request.headers })
+    forwarded.headers.set('x-meetings-socket', 'stage')
+    forwarded.headers.set('x-meetings-meeting', claims.m)
+    forwarded.headers.set('x-meetings-bot', claims.b)
+    return stub.fetch(forwarded)
+  }
+  if (match[2] === '/avatar') {
+    const png = await stub.avatar(claims.b)
+    return png
+      ? new Response(png, {
+          headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=600' }
+        })
+      : notFound()
+  }
+  const page = await stub.stagePage(claims.m, claims.b)
+  if (!page) {
+    return notFound()
+  }
+  const base = `${config.publicUrl}/stage/${match[1]}`
+  return stagePage({
+    name: page.profile.name,
+    color: page.profile.color ?? '#ff5c8a',
+    productName: PRODUCT_NAME,
+    showMark: true,
+    avatarUrl: page.hasAvatar ? `${base}/avatar?v=${page.profile.avatarRev ?? 0}` : null,
+    liveUrl: `${base.replace(/^http/, 'ws')}/live`,
+    fontUrl: `${config.publicUrl}/stage/font.woff2`,
+    monoUrl: `${config.publicUrl}/stage/mono.woff2`
   })
 }
 
@@ -386,6 +490,9 @@ export default {
       }
       if (url.pathname.startsWith('/tile/') && request.method === 'GET') {
         return await tileRoute(env, request, url, config)
+      }
+      if (url.pathname.startsWith('/stage/') && request.method === 'GET') {
+        return await stageRoute(env, request, url, config)
       }
       if (url.pathname === '/v1/recall/status' && request.method === 'POST') {
         return await recallStatus(env, request)
