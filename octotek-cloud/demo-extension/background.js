@@ -19,17 +19,6 @@ const KEYS = {
   ArrowDown: { code: 'ArrowDown', keyCode: 40 },
   ArrowUp: { code: 'ArrowUp', keyCode: 38 }
 }
-const GROUP_COLORS = {
-  grey: [128, 134, 139],
-  blue: [26, 115, 232],
-  red: [217, 48, 37],
-  yellow: [249, 171, 0],
-  green: [30, 142, 62],
-  pink: [208, 24, 132],
-  purple: [161, 66, 244],
-  cyan: [0, 123, 131],
-  orange: [250, 144, 62]
-}
 
 let socket = null
 let tries = 0
@@ -43,6 +32,8 @@ let lastSentAt = 0
 let loading = false
 let stallTimer = null
 let pageTimer = null
+/** The last navigation kept off the demo's sites, so the colleague hears about it. */
+let blocked = null
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -114,23 +105,6 @@ async function handle(message) {
 
 // ---- the demo tab ----------------------------------------------------------------------------
 
-function groupColor(hex) {
-  const match = /^#?([0-9a-f]{6})$/i.exec(hex || '')
-  if (!match) return 'pink'
-  const value = parseInt(match[1], 16)
-  const rgb = [(value >> 16) & 255, (value >> 8) & 255, value & 255]
-  let best = 'pink'
-  let bestDistance = Infinity
-  for (const [name, color] of Object.entries(GROUP_COLORS)) {
-    const distance = color.reduce((sum, part, i) => sum + (part - rgb[i]) ** 2, 0)
-    if (distance < bestDistance) {
-      best = name
-      bestDistance = distance
-    }
-  }
-  return best
-}
-
 async function startDemo(next) {
   const same = demo && demo.meetingId === next.meetingId && demo.botId === next.botId
   if (same && demo.tabId !== undefined) {
@@ -160,7 +134,7 @@ async function startDemo(next) {
       demo.groupId = await chrome.tabs.group({ tabIds: tab.id, createProperties: { windowId: window.id } })
       await chrome.tabGroups.update(demo.groupId, {
         title: `${next.name} is presenting`,
-        color: groupColor(next.color),
+        color: 'pink',
         collapsed: false
       })
     } catch {
@@ -251,8 +225,10 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
       try {
         host = new URL(params.request.url).host
       } catch {}
-      void command('Fetch.failRequest', { requestId: params.requestId, errorReason: 'BlockedByClient' })
-      void reportPage(`${host} is not one of this demo's sites`)
+      // A 204 answer cancels the navigation and leaves the page as it was, with no error page.
+      void command('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 204 })
+      blocked = { text: `${host} is not one of this demo's sites, so it was not opened`, at: Date.now() }
+      void reportPage(blocked.text)
     } else {
       void command('Fetch.continueRequest', { requestId: params.requestId })
     }
@@ -465,9 +441,15 @@ async function act(message) {
     return
   }
   try {
+    const started = Date.now()
     const result = await step(message)
     if (message.action !== 'reveal' && message.action !== 'look') await settle()
-    reply(result ?? { ok: false, text: 'Nothing happened.' }, await snapshot())
+    const page = await snapshot()
+    const stopped = blocked && blocked.at >= started ? blocked.text : null
+    reply(
+      stopped ? { ok: false, text: stopped } : (result ?? { ok: false, text: 'Nothing happened.' }),
+      page && stopped ? { ...page, blocked: stopped } : page
+    )
   } catch (error) {
     reply({ ok: false, text: error?.message || 'The step failed.' }, await snapshot())
   }

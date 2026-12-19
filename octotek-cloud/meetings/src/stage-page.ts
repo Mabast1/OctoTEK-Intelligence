@@ -22,7 +22,8 @@ function escapeHtml(text: string): string {
   return text.replace(/[&<>"']/g, (char) => `&#${char.charCodeAt(0)};`)
 }
 
-const SAFE_COLOR = /^#[0-9a-f]{6}$/i
+/** Pintella™ pink: the pointer, highlights and marks on every Stage, whatever the colleague's color. */
+const BRAND_PINK = '#f24e6e'
 
 const STYLE = `
 *{box-sizing:border-box;margin:0;padding:0}
@@ -307,7 +308,7 @@ const POINTER_SVG = (id: string) =>
 
 /** The Stage page; every name and color is escaped or checked before it is written in. */
 export function stagePage(view: StageView): Response {
-  const color = SAFE_COLOR.test(view.color) ? view.color : '#ff5c8a'
+  const color = BRAND_PINK
   const name = escapeHtml(view.name)
   const initial = view.initial === undefined ? '' : JSON.stringify(view.initial).replace(/</g, '\\u003c')
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</title>

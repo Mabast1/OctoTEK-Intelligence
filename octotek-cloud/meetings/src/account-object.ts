@@ -697,6 +697,19 @@ export class AccountObject extends DurableObject<Env> {
     return { ok: true, value: await this.stageView(context, meetingId, botId, state) }
   }
 
+  /** One step in the browser tab on a Stage, from the owner (rehearsing, or steering live). */
+  async stageBrowse(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    action: unknown
+  ): Promise<Answer<{ text: string }>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    return { ok: true, value: { text: await this.demos.act(meetingId, botId, action) } }
+  }
+
   /** A Stage belongs to a colleague of this account in one of its meetings, or to a preview. */
   private async ownsStage(context: AccountContext, meetingId: string, botId: string): Promise<boolean> {
     await this.remember(context)

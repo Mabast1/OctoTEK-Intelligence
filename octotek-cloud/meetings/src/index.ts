@@ -174,6 +174,13 @@ async function desktopRoute(
   if (browser && method === 'DELETE') {
     return (await stub.browserRemove(context, browser[1]!)) ? json(204) : notFound()
   }
+  const browse = /^\/([\w-]{8,80})\/stage\/([^/]+)\/browser$/.exec(path)
+  if (browse && method === 'POST') {
+    const botId = decodeURIComponent(browse[2]!)
+    return isBotId(botId)
+      ? answer(await stub.stageBrowse(context, browse[1]!, botId, await readJson(request)))
+      : json(400, { error: 'invalid_colleague' })
+  }
   const stageMatch = /^\/([\w-]{8,80})\/stage\/([^/]+)(\/control)?$/.exec(path)
   if (stageMatch) {
     const meetingId = stageMatch[1]!
