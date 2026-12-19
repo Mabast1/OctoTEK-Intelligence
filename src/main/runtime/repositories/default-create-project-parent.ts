@@ -24,5 +24,9 @@ export function getDefaultCreateProjectParent(
   if (configured && isAbsolute(configured) && !isUntouchedDefault) {
     return configured
   }
+  return defaultProjectsDirectory(home)
+}
+
+export function defaultProjectsDirectory(home: string): string {
   return join(home, HOME_FOLDER_NAME, 'projects')
 }

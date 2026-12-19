@@ -42,7 +42,7 @@ import {
   assertTerminalQuickCommandMutationReadableForClient,
   projectTerminalQuickCommandsForClient
 } from '../terminal/terminal-quick-command-client-capabilities'
-import { PRODUCT_DISPLAY_NAME } from '../../../../../shared/branding/product-brand'
+import { PRODUCT_DISPLAY_NAME as APP_NAME } from '../../../../../shared/branding/product-brand'
 
 function uiForCaller(
   state: PersistedUIState,
@@ -153,9 +153,7 @@ export const CLIENT_UI_METHODS = [
       }
       // Redirecting the workspace root changes where host worktrees live, so only a person may change it.
       if (params.workspaceDir !== undefined && (plugin || isAgentRpcCaller(caller))) {
-        throw new InvalidArgumentError(
-          `Change the workspace folder from ${PRODUCT_DISPLAY_NAME} Settings.`
-        )
+        throw new InvalidArgumentError(`Change the workspace folder from ${APP_NAME} Settings.`)
       }
       if (params.botsEnabled !== undefined) {
         assertTeamAllowsBots()
@@ -214,10 +212,12 @@ export const CLIENT_UI_METHODS = [
     params: NativeChatSessionOptionsMutation,
     handler: async (params, { runtime }) => {
       const mutation = withoutSendCheckedEffortPicks(params)
-      if (mutation.type === 'apply-picks' && mutation.picks.length === 0) {
-        return { ok: true as const }
+      if (mutation.type === 'apply-picks' && mutation.sessionId && mutation.picks.length) {
+        const bot = await keepSessionPicksOnBot(runtime.bots, mutation)
+        if (!bot && mutation.agent === 'codex') {
+          runtime.updateClientNativeChatSessionOptions(mutation)
+        }
       }
-      await keepSessionPicksOnBot(runtime.bots, mutation)
       return { ok: true as const }
     }
   }),

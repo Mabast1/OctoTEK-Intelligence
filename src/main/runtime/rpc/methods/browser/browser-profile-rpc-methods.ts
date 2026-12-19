@@ -10,6 +10,7 @@ import {
 import { ProfileCreate } from '../../../../../shared/rpc-contract/browser/browser-identity-params'
 import {
   ProfileDelete,
+  ProfileSetDefault,
   ProfileClearCookies,
   ProfileClearGoogleCookies,
   ProfileImportFromBrowser,
@@ -96,6 +97,13 @@ export const BROWSER_PROFILE_METHODS = [
     share: 'not-shared',
     params: ProfileDelete,
     handler: async (params, { runtime }) => runtime.browserProfileDelete(params)
+  }),
+  defineMethod({
+    name: 'browser.profileSetDefault',
+    permission: 'workspace',
+    share: 'not-shared',
+    params: ProfileSetDefault,
+    handler: async (params, { runtime }) => runtime.browserProfileSetDefault(params)
   }),
   defineMethod({
     name: 'browser.profileDetectBrowsers',

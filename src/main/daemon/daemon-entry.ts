@@ -1,5 +1,8 @@
-import '../memory/host-malloc-tunables-claim'
-import { dropInheritedOrcaIdentityEnv } from '../ipc/pty/host-env/inherited-orca-identity-env'
+import {
+  claimHostMallocTunables,
+  dropInheritedOrcaIdentityEnv,
+  withHostProcessBootstrap
+} from '../ipc/pty/host-env/host-process-bootstrap'
 import { parseArgs } from './launch/daemon-command-arguments'
 import { randomUUID } from 'node:crypto'
 import { readFileSync } from 'node:fs'
@@ -54,7 +57,10 @@ import { setDaemonProcessName } from './daemon-process-name'
 import { isMacTerminalHostExecPath } from './executable-host/macos/macos-terminal-host-name'
 
 async function main(): Promise<void> {
-  dropInheritedOrcaIdentityEnv()
+  withHostProcessBootstrap('daemon-entry', (host) => {
+    claimHostMallocTunables(host)
+    dropInheritedOrcaIdentityEnv(host)
+  })
   // The parent closes startup stderr after readiness; later EPIPE errors must not kill the daemon.
   process.stderr.on('error', () => {})
   setDaemonProcessName()
