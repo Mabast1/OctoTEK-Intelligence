@@ -72,6 +72,53 @@ export function meetingWhen(start: number, locale: string): string {
       })
 }
 
+type MeetingTone = 'good' | 'bad' | 'busy' | 'quiet'
+
+function meetingTone(meeting: MeetingSummary): MeetingTone {
+  switch (meeting.state) {
+    case 'failed':
+      return 'bad'
+    case 'ready':
+      return meeting.hasNotes ? 'good' : 'quiet'
+    case 'joining':
+    case 'waiting_room':
+    case 'in_call':
+    case 'writing_notes':
+    case 'needs_approval':
+      return 'busy'
+    default:
+      return 'quiet'
+  }
+}
+
+const TONE_DOT: Record<MeetingTone, string> = {
+  good: 'bg-[var(--octotek-pink)]',
+  bad: 'bg-destructive',
+  busy: 'bg-[var(--octotek-pink)] motion-safe:animate-pulse',
+  quiet: 'bg-muted-foreground/50'
+}
+
+function isToday(start: number): boolean {
+  return new Date(start).toDateString() === new Date().toDateString()
+}
+
+/** Day and month in a small calendar tile, so a list of calls scans by date. */
+function DateTile({ start, locale }: { start: number; locale: string }): React.JSX.Element {
+  const date = new Date(start)
+  const today = isToday(start)
+  return (
+    <span
+      aria-hidden
+      className={`flex size-9 shrink-0 flex-col items-center justify-center rounded-md border leading-none ${today ? 'border-[color-mix(in_srgb,var(--octotek-pink)_45%,transparent)] text-[var(--octotek-pink)]' : 'border-border text-muted-foreground'}`}
+    >
+      <span className="text-3xs font-semibold tracking-wider uppercase">
+        {date.toLocaleString(locale, { month: 'short' })}
+      </span>
+      <span className="mt-0.5 text-sm font-semibold text-foreground">{date.getDate()}</span>
+    </span>
+  )
+}
+
 export function MeetingRow({
   bot,
   meeting,
@@ -83,23 +130,30 @@ export function MeetingRow({
 }): React.JSX.Element {
   const t = useTranslate()
   const locale = useIntlLocale()
-  const failed = meeting.state === 'failed'
+  const tone = meetingTone(meeting)
   return (
     <button
       type="button"
       onClick={onOpen}
-      className="group flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+      className="group flex w-full items-center gap-2.5 rounded-md px-1.5 py-1.5 text-left hover:bg-accent focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     >
+      <DateTile start={meeting.start} locale={locale} />
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[13px]">{meeting.title}</span>
-        <span className="block text-xs text-muted-foreground">
-          {meetingWhen(meeting.start, locale)} ·{' '}
-          <span className={failed ? 'text-destructive' : undefined}>
+        <span className="block truncate text-[13px] font-medium">{meeting.title}</span>
+        <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
+          <span className="shrink-0">
+            {new Date(meeting.start).toLocaleTimeString(locale, {
+              hour: 'numeric',
+              minute: '2-digit'
+            })}
+          </span>
+          <span aria-hidden className={`size-1.5 shrink-0 rounded-full ${TONE_DOT[tone]}`} />
+          <span className={`truncate ${tone === 'bad' ? 'text-destructive' : ''}`}>
             {meetingStateText(meeting, bot.id, t)}
           </span>
         </span>
       </span>
-      <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 group-hover:opacity-100" />
+      <ChevronRight className="size-4 shrink-0 text-muted-foreground opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100" />
     </button>
   )
 }

@@ -38,6 +38,11 @@ html,body{width:1280px;height:720px;overflow:hidden;background:#0e0e14;color:#ec
 .chapters span.on{color:#fff;background:color-mix(in srgb,var(--c) 22%,#1a1a23)}
 .mark{font-size:15px;font-weight:600;color:#77748a;letter-spacing:.01em;white-space:nowrap}
 .card{position:absolute;left:24px;top:66px;width:1232px;height:630px;border-radius:22px;background:#15151d;overflow:hidden;box-shadow:0 0 0 1px rgba(255,255,255,.07),0 30px 80px rgba(0,0,0,.35)}
+.bar{transition:opacity .35s ease}
+.card{transition:left .45s cubic-bezier(.2,.8,.2,1),top .45s cubic-bezier(.2,.8,.2,1),width .45s cubic-bezier(.2,.8,.2,1),height .45s cubic-bezier(.2,.8,.2,1),border-radius .45s ease}
+body.full .bar{opacity:0;pointer-events:none}
+body.full .card{left:0;top:0;width:1280px;height:720px;border-radius:0;box-shadow:none}
+body.full .paused{inset:0;border-radius:0}
 .camera{position:absolute;inset:0;transform-origin:0 0}
 .scene{position:absolute;inset:0;padding:44px 56px;overflow:hidden;opacity:0;transform:scale(.985);transition:opacity .38s ease,transform .5s cubic-bezier(.2,.8,.2,1)}
 .scene.in{opacity:1;transform:none}
@@ -119,7 +124,10 @@ const SCRIPT = `
 var card=document.querySelector('.card'),camera=document.querySelector('.camera'),chapters=document.querySelector('.chapters');
 var spot=document.getElementById('spot'),ink=document.getElementById('ink'),captionEl=document.querySelector('.caption');
 var ptr=document.getElementById('ptr'),ghosts=[document.getElementById('g1'),document.getElementById('g2')];
-var CARD={x:24,y:66,w:1232,h:630};
+// The card's box on the Stage. A shared browser fills the whole screen, edge to edge, so the
+// page is shown at full size; other scenes sit in the card under the bar.
+var FRAMED={x:24,y:66,w:1232,h:630},FULL={x:0,y:0,w:1280,h:720},CARD=FRAMED;
+function fit(full){CARD=full?FULL:FRAMED;document.body.classList.toggle('full',full)}
 var state={scenes:[],index:0},sceneEl=null,clock=0,timers=[];
 // Pointer: where it is, where it is going, and the curve between.
 var pos={x:1040,y:560},move=null,anchor=null,anchorOnIt=false,trail=[],shown=false,lastActive=0;
@@ -140,7 +148,7 @@ function showScene(index,instant){
  if(!changed)return;
  clearMarks();zoomTo(null,true);
  var old=sceneEl,holder=document.createElement('div');holder.innerHTML=state.scenes[index].html;
- sceneEl=holder.firstChild;camera.appendChild(sceneEl);sceneEl.getBoundingClientRect();
+ sceneEl=holder.firstChild;fit(sceneEl.classList.contains('browser'));camera.appendChild(sceneEl);sceneEl.getBoundingClientRect();
  if(instant)sceneEl.style.transition='none';
  requestAnimationFrame(function(){sceneEl.classList.add('in')});
  if(old){old.classList.remove('in');setTimeout(function(){if(old.parentNode)old.parentNode.removeChild(old)},520)}

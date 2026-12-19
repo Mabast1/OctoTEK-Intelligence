@@ -217,7 +217,42 @@ export function pageAgent(command) {
     const fullyInView = (r) =>
       r.top >= 8 && r.bottom <= innerHeight - 8 && r.left >= 0 && r.right <= innerWidth
 
+    // What a scroll moves: the page itself, or else the biggest panel in view that scrolls that way
+    // (apps often scroll an inner panel while the page stays put).
+    const scroller = (dy) => {
+      const page = document.scrollingElement || document.documentElement
+      const room = (el) =>
+        dy > 0 ? el.scrollHeight - el.clientHeight - el.scrollTop > 1 : el.scrollTop > 1
+      if (room(page) && page.scrollHeight > innerHeight + 1) return page
+      let best = null
+      let area = 0
+      for (const el of document.querySelectorAll('body *')) {
+        if (el.scrollHeight <= el.clientHeight + 1) continue
+        const overflow = getComputedStyle(el).overflowY
+        if (overflow !== 'auto' && overflow !== 'scroll' && overflow !== 'overlay') continue
+        if (!room(el)) continue
+        const r = visible(el)
+        if (!r) continue
+        const seen =
+          Math.max(0, Math.min(r.right, innerWidth) - Math.max(r.left, 0)) *
+          Math.max(0, Math.min(r.bottom, innerHeight) - Math.max(r.top, 0))
+        if (seen > area) {
+          area = seen
+          best = el
+        }
+      }
+      return best
+    }
+
     W.__pintellaDemo = {
+      async scroll(dy) {
+        const el = scroller(dy)
+        if (!el)
+          return { ok: false, text: dy > 0 ? 'Already at the bottom.' : 'Already at the top.' }
+        el.scrollBy({ top: dy, behavior: 'smooth' })
+        await new Promise((resolve) => setTimeout(resolve, 450))
+        return { ok: true }
+      },
       snapshot,
       changed,
       async reveal(id) {
@@ -260,6 +295,8 @@ export function pageAgent(command) {
       return agent.reveal(command.id)
     case 'target':
       return agent.target(command.id)
+    case 'scroll':
+      return agent.scroll(command.dy)
     default:
       return null
   }

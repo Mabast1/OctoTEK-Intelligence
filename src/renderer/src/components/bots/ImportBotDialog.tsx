@@ -325,6 +325,7 @@ export function ImportBotDialog({
       {/* New bot's own Computer and Agent fields, so both dialogs pick where a bot runs the same way. */}
       {again ? null : (
         <BotRunsOnPicker
+          stackWhenNarrow={exporting}
           hostChoice={hostChoice}
           setup={agentSetup.setup}
           model={menu.model}
@@ -361,7 +362,12 @@ export function ImportBotDialog({
               )}
             </p>
           ) : null}
-          <ImportBotExportFields attempted={attempted} value={exported} onChange={setExported} />
+          <ImportBotExportFields
+            attempted={attempted}
+            disabled={creating}
+            value={exported}
+            onChange={setExported}
+          />
           {notOnServer ? <p className="text-xs text-muted-foreground">{notOnServer}</p> : null}
         </div>
       ) : null}

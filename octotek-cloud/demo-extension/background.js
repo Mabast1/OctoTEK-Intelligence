@@ -4,11 +4,11 @@
 import { pageAgent } from './page-agent.js'
 
 const SERVICE = 'wss://meet.pintella.ai/v1/browser/live'
-const WIDTH = 1232
-const HEIGHT = 630
-// Pages are laid out 20% smaller and drawn at 1.2x, so their text reads clearly once a call
+const WIDTH = 1280
+const HEIGHT = 720
+// Pages are laid out 15% smaller and drawn at 1.15x, so their text reads clearly once a call
 // compresses the shared screen. Layout stays above 1024 px wide, so sites keep their desktop design.
-const ZOOM = 1.2
+const ZOOM = 1.15
 const LAYOUT_WIDTH = Math.round(WIDTH / ZOOM)
 const LAYOUT_HEIGHT = Math.round(HEIGHT / ZOOM)
 const FRAME_GAP_MS = 62
@@ -39,6 +39,10 @@ let stallTimer = null
 let pageTimer = null
 /** The last navigation kept off the demo's sites, so the colleague hears about it. */
 let blocked = null
+// A new page is not shown in the call until the page agent has blurred its secrets: frames wait
+// until a snapshot has run on it, and a moment more for that blur to be painted.
+let veiledFrom = Infinity
+let pageTurn = 0
 
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -235,6 +239,7 @@ async function attach() {
     everyNthFrame: 1
   })
   watchStall()
+  void snapshot()
   schedulePage(300)
 }
 
@@ -275,11 +280,16 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
     }
   } else if (method === 'Page.frameStartedLoading' && params.frameId === mainFrame) {
     loading = true
+    veiledFrom = Infinity
+    pageTurn++
   } else if (method === 'Page.frameStoppedLoading' && params.frameId === mainFrame) {
     loading = false
     schedulePage(150)
   } else if (method === 'Page.frameNavigated' && !params.frame.parentId) {
     mainFrame = params.frame.id
+    veiledFrom = Infinity
+    pageTurn++
+    void snapshot()
     schedulePage(250)
   } else if (method === 'Runtime.bindingCalled' && params.name === '__pintellaPing') {
     schedulePage(params.payload === 'scroll' ? 160 : 400)
@@ -322,6 +332,7 @@ function frameBytes(base64) {
 
 function sendFrame(base64) {
   lastFrameAt = Date.now()
+  if (lastFrameAt < veiledFrom) return
   if (!socket || socket.readyState !== 1 || !demo) return
   // At most about 16 a second, and never pile up behind a slow connection.
   if (lastFrameAt - lastSentAt < FRAME_GAP_MS || socket.bufferedAmount > MAX_BUFFERED) return
@@ -360,8 +371,11 @@ async function evaluate(kind, extra = {}) {
 }
 
 async function snapshot() {
+  const turn = pageTurn
   try {
-    return await evaluate('snapshot')
+    const page = await evaluate('snapshot')
+    if (page && turn === pageTurn && veiledFrom === Infinity) veiledFrom = Date.now() + 150
+    return page
   } catch {
     return null
   }
@@ -454,18 +468,8 @@ async function step(message) {
     }
     case 'scroll': {
       const dy = Math.max(-1200, Math.min(1200, Number(message.dy) || 0))
-      await mouse('mouseMoved', LAYOUT_WIDTH / 2, LAYOUT_HEIGHT / 2, { button: 'none' })
-      // Several small wheel turns read as one smooth scroll in the call.
-      for (let i = 0; i < 8; i++) {
-        await command('Input.dispatchMouseEvent', {
-          type: 'mouseWheel',
-          x: LAYOUT_WIDTH / 2,
-          y: LAYOUT_HEIGHT / 2,
-          deltaX: 0,
-          deltaY: dy / 8
-        })
-        await sleep(32)
-      }
+      const moved = await evaluate('scroll', { dy })
+      if (moved && !moved.ok) return moved
       return { ok: true, text: dy < 0 ? 'Scrolled up.' : 'Scrolled down.' }
     }
     case 'open':
