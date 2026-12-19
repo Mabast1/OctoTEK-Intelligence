@@ -3,7 +3,7 @@
 // on it, and does what the colleague asks (click, type, scroll, open) only inside that tab. Frames
 // pass straight through to the Stage page; nothing of the page is kept except the last map.
 
-/** A part of the page the colleague can point at or use; its box is in tab pixels (1232x630). */
+/** A part of the page the colleague can point at or use; its box is in tab pixels (1280x720, the whole shared screen). */
 export type BrowserElement = {
   id: string
   role: string
@@ -66,8 +66,8 @@ export type BrowserSocket = {
 export type BrowserResult = { ok: boolean; text: string; page?: BrowserPage }
 
 /** Tab size the extension sets, matching the Stage card so a pixel there is a pixel here. */
-export const TAB_WIDTH = 1232
-export const TAB_HEIGHT = 630
+export const TAB_WIDTH = 1280
+export const TAB_HEIGHT = 720
 export const ACT_LIMIT_MS = 15_000
 const MAX_ELEMENTS = 160
 const MAX_TEXT = 4_000
@@ -430,7 +430,7 @@ export function parseBrowserAction(raw: unknown): BrowserAction | string {
     }
     case 'scroll': {
       const dy = input.direction === 'up' ? -1 : 1
-      const amount = input.amount === 'little' ? 220 : input.amount === 'page' ? 560 : 380
+      const amount = input.amount === 'little' ? 200 : input.amount === 'page' ? 540 : 340
       return { action: 'scroll', dy: dy * amount }
     }
     case 'open': {
