@@ -24218,6 +24218,10 @@
           "handedOff": "Handed off"
         }
       },
+      "reactions": {
+        "checking": "Looking into it",
+        "reacted": "Reacted {{emoji}}"
+      },
       "goal": {
         "placeholder": "Describe your goal, define measurable outcomes for best results",
         "clear": "Clear goal",

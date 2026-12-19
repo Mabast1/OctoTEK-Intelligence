@@ -2,6 +2,7 @@ import { useContext } from 'react'
 import { NativeChatSetupButton } from '../../host-access/NativeChatSetupButton'
 import { NativeChatTranscriptSignInNotice } from '../../host-access/NativeChatSignInRow'
 import { NativeChatUserBubble } from './NativeChatUserBubble'
+import { NativeChatMessageReactions } from '../reactions/NativeChatMessageReactions'
 import { Clock, Goal, RotateCw } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { cn } from '@/lib/class-names'
@@ -256,6 +257,7 @@ export function NativeChatUserMessageRow({
           )}
         </NativeChatUserBubble>
       )}
+      {from || temporary ? null : <NativeChatMessageReactions messageId={message.id} />}
       {message.sentAs === 'goal' ? (
         <div className="flex items-center gap-1 text-xs text-chat-foreground-faint">
           <Goal className="size-3" aria-hidden />
