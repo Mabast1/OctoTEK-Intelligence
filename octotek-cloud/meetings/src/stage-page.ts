@@ -146,11 +146,18 @@ function parts(target){
  if(from<0)return [];if(!target.to)return [all[from]];if(to<0)to=from;if(to<from){var t=from;from=to;to=t}
  var picked=[],first=all[from];for(var j=from;j<=to;j++){if(all[j].parentNode===first.parentNode)picked.push(all[j])}return picked;
 }
+// A part's own box: the words of a line of text or code, not the empty width of its row.
+var TEXT=/^(P|LI|H1|H2|H3|BLOCKQUOTE|FIGCAPTION)$/;
+function rectOf(el){
+ if(el.classList.contains('ln'))return el.lastElementChild.getBoundingClientRect();
+ if(TEXT.test(el.tagName)){var r=document.createRange();r.selectNodeContents(el);var q=r.getBoundingClientRect();if(q.width)return q}
+ return el.getBoundingClientRect();
+}
 // Box of a target in Stage pixels, as it looks now through the camera.
 function box(target){
  if(target&&target.x!==undefined){return{x:CARD.x+target.x*CARD.w,y:CARD.y+target.y*CARD.h,w:0,h:0}}
  var els=parts(target);if(!els.length)return null;
- var l=1e9,t=1e9,r=-1e9,b=-1e9;els.forEach(function(el){var q=(el.classList.contains('ln')?el.lastElementChild:el).getBoundingClientRect();l=Math.min(l,q.left);t=Math.min(t,q.top);r=Math.max(r,q.right);b=Math.max(b,q.bottom)});
+ var l=1e9,t=1e9,r=-1e9,b=-1e9;els.forEach(function(el){var q=rectOf(el);l=Math.min(l,q.left);t=Math.min(t,q.top);r=Math.max(r,q.right);b=Math.max(b,q.bottom)});
  l=Math.max(l,CARD.x+6);r=Math.min(r,CARD.x+CARD.w-6);t=Math.max(t,CARD.y+4);b=Math.min(b,CARD.y+CARD.h-4);
  return{x:l,y:t,w:Math.max(0,r-l),h:Math.max(0,b-t)};
 }
@@ -179,8 +186,8 @@ function zoomTo(target,instant){
  if(instant){cam=goal;camFrom=null}
 }
 function aimAt(target){var b=box(target);if(!b)return null;
- // The tip lands just inside the left of a wide part, or at the middle of a small one.
- return b.w>260?{x:b.x+Math.min(46,b.w*.12),y:b.y+Math.min(b.h/2,26)}:{x:b.x+b.w/2,y:b.y+b.h/2};
+ // The tip rests just before the start of a wide part (never over its words), or on a small one.
+ return b.w>260?{x:Math.max(CARD.x+8,b.x-20),y:b.y+Math.min(b.h/2,22)}:{x:b.x+b.w/2,y:b.y+b.h/2};
 }
 function moveTo(target,then){
  var aim=aimAt(target);if(!aim){if(then)then();return}
