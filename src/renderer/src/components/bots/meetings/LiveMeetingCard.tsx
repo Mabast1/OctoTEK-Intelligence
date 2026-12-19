@@ -6,12 +6,13 @@ import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { motionSafeScrollBehavior } from '@/hooks/theme/usePrefersReducedMotion'
 import type { Bot } from '../../../../../shared/bot-types'
 import { transcriptClock, type MeetingSummary } from '../../../../../shared/octotek/meetings'
 import { meetingStateText, platformName } from './MeetingRow'
 import type { LiveTranscript } from './use-colleague-meetings'
-import { joinErrorText } from './BotMeetingsPanel'
+import { joinErrorText } from './meeting-errors'
 import { CallPeople } from './CallPeople'
 import { MeetingNoticed } from './MeetingNoticed'
 import { LiveStage } from './LiveStage'
@@ -32,6 +33,12 @@ export function LiveMeetingCard({
   const scroller = useRef<HTMLDivElement>(null)
   const lines = live?.lines ?? []
   const inCall = meeting.state === 'in_call'
+  const noticed = live?.noticed ?? null
+  const noticedCount = noticed
+    ? noticed.decisions.length + noticed.actionItems.length + noticed.openQuestions.length
+    : 0
+  const [pane, setPane] = useState<'transcript' | 'noticed'>('transcript')
+  const showNoticed = pane === 'noticed' && noticedCount > 0
 
   useEffect(() => {
     const element = scroller.current
@@ -39,6 +46,12 @@ export function LiveMeetingCard({
       element.scrollTo({ top: element.scrollHeight, behavior: motionSafeScrollBehavior('smooth') })
     }
   }, [lines.length, live?.partial?.text])
+
+  useEffect(() => {
+    if (!showNoticed) {
+      scroller.current?.scrollTo({ top: scroller.current.scrollHeight })
+    }
+  }, [showNoticed])
 
   const leave = () => {
     setLeaving(true)
@@ -60,7 +73,7 @@ export function LiveMeetingCard({
       <header className="flex items-start gap-2 border-b border-border px-3 py-2.5">
         <span
           aria-hidden
-          className={`mt-1.5 size-2 shrink-0 rounded-full ${inCall ? 'bg-destructive motion-safe:animate-pulse' : 'bg-muted-foreground'}`}
+          className={`mt-1.5 size-2 shrink-0 rounded-full ${inCall ? 'bg-[var(--octotek-pink)] motion-safe:animate-pulse' : 'bg-muted-foreground'}`}
         />
         <div className="min-w-0 flex-1">
           <p className="truncate text-[13px] font-medium">{meeting.title}</p>
@@ -115,10 +128,27 @@ export function LiveMeetingCard({
         />
       ) : null}
       {inCall ? <LiveStage bot={bot} meetingId={meeting.id} live={live?.stage ?? null} /> : null}
-      <MeetingNoticed name={bot.name} noticed={live?.noticed ?? null} />
+      {noticedCount > 0 ? (
+        <div className="border-b border-border px-3 py-2">
+          <Tabs
+            value={pane}
+            onValueChange={(value) => setPane(value === 'noticed' ? 'noticed' : 'transcript')}
+          >
+            <TabsList size="segmented" className="w-full">
+              <TabsTrigger value="transcript">
+                {t('bots.meetings.transcript', 'Transcript')}
+              </TabsTrigger>
+              <TabsTrigger value="noticed">
+                {t('bots.meetings.view.noticed', 'Noticed ({{count}})', { count: noticedCount })}
+              </TabsTrigger>
+            </TabsList>
+          </Tabs>
+        </div>
+      ) : null}
+      {showNoticed ? <MeetingNoticed name={bot.name} noticed={noticed} /> : null}
       <div
         ref={scroller}
-        className="scrollbar-sleek flex max-h-72 min-h-24 flex-col gap-2 overflow-y-auto px-3 py-2.5"
+        className={`scrollbar-sleek flex max-h-72 min-h-24 flex-col gap-2 overflow-y-auto px-3 py-2.5 ${showNoticed ? 'hidden' : ''}`}
         aria-live="polite"
         aria-label={t('bots.meetings.liveTranscript', 'Live transcript')}
       >

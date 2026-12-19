@@ -1,9 +1,10 @@
 // One past (or upcoming) meeting: what it was, the notes the colleague wrote, and the transcript.
 import { useEffect, useState } from 'react'
-import { ChevronDown, ChevronRight, Loader2, MessageSquare, Sparkles, Trash2 } from 'lucide-react'
+import { Loader2, MessageSquare, Sparkles, Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { useIntlLocale, useTranslate } from '@/i18n/use-translate'
 import { Button } from '@/components/ui/button'
+import { Tabs, TabsList, TabsTrigger } from '@/components/ui/tabs'
 import { openBotHomeTab } from '@/lib/bot-home-open'
 import type { Bot } from '../../../../../shared/bot-types'
 import {
@@ -86,7 +87,7 @@ export function MeetingDetailView({
   const locale = useIntlLocale()
   const [detail, setDetail] = useState<MeetingDetail | null>(null)
   const [loadFailed, setLoadFailed] = useState(false)
-  const [showTranscript, setShowTranscript] = useState(false)
+  const [pane, setPane] = useState<'notes' | 'transcript'>('notes')
   const [removing, setRemoving] = useState(false)
 
   useEffect(() => {
@@ -123,6 +124,7 @@ export function MeetingDetailView({
   }
 
   const notes = detail?.notes
+  const hasTranscript = Boolean(detail && detail.transcript.length > 0)
   const people = detail?.people ?? meeting.people
   const when = meetingWhen(meeting.start, locale)
   const prep = () =>
@@ -135,11 +137,12 @@ export function MeetingDetailView({
     })
   return (
     <article className="flex flex-col gap-4">
-      <header className="flex flex-col gap-0.5">
+      <header className="flex flex-col gap-1 rounded-lg border border-border px-3 py-2.5">
         <h2 className="text-sm font-semibold">{meeting.title}</h2>
         <p className="text-xs text-muted-foreground">
-          {when} · {platformName(meeting.platform, t)} · {meetingStateText(meeting, bot.id, t)}
+          {when} · {platformName(meeting.platform, t)}
         </p>
+        <p className="text-xs font-medium">{meetingStateText(meeting, bot.id, t)}</p>
         {people.length > 0 ? (
           <p className="text-xs text-muted-foreground">
             {t('bots.meetings.people', 'With {{names}}', { names: people.join(', ') })}
@@ -147,104 +150,110 @@ export function MeetingDetailView({
         ) : null}
       </header>
 
-      {!detail && !loadFailed ? (
-        <div className="flex justify-center py-4 text-muted-foreground">
-          <Loader2 className="size-4 animate-spin" />
-        </div>
-      ) : null}
-      {loadFailed ? (
-        <p className="text-xs text-muted-foreground">
-          {t('bots.meetings.loadFailed', 'The meeting could not be loaded. Try again later.')}
-        </p>
-      ) : null}
-
-      {detail?.briefs?.length ? (
-        <MeetingBriefs briefs={detail.briefs} nameOf={() => bot.name} />
-      ) : meeting.state === 'scheduled' ? (
-        <Button variant="outline" size="xs" className="self-start" onClick={prep}>
-          <Sparkles />
-          {t('bots.meetings.prep', 'Prep me for this call')}
-        </Button>
+      {hasTranscript ? (
+        <Tabs
+          value={pane}
+          onValueChange={(value) => setPane(value === 'transcript' ? 'transcript' : 'notes')}
+        >
+          <TabsList size="segmented" className="w-full">
+            <TabsTrigger value="notes">{t('bots.meetings.view.notes', 'Notes')}</TabsTrigger>
+            <TabsTrigger value="transcript">
+              {t('bots.meetings.transcript', 'Transcript')}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
       ) : null}
 
-      {meeting.state === 'writing_notes' ? (
-        <p className="flex items-center gap-2 text-xs text-muted-foreground">
-          <Loader2 className="size-3.5 animate-spin" />
-          {t('bots.meetings.writingNotes', '{{name}} is writing the notes.', { name: bot.name })}
-        </p>
-      ) : null}
-
-      {notes ? (
+      {pane === 'notes' || !hasTranscript ? (
         <>
-          <section className="flex flex-col gap-1.5">
-            <MeetingSectionLabel>{t('bots.meetings.summary', 'Summary')}</MeetingSectionLabel>
-            <p className="text-xs leading-relaxed whitespace-pre-wrap">{notes.summary}</p>
-          </section>
-          <NotesList title={t('bots.meetings.decisions', 'Decisions')} items={notes.decisions} />
-          <NotesList
-            title={t('bots.meetings.actionItems', 'Action items')}
-            items={notes.actionItems.map((item) =>
-              [item.task, item.owner && `(${item.owner})`, item.due && `· ${item.due}`]
-                .filter(Boolean)
-                .join(' ')
-            )}
-          />
-          <NotesList
-            title={t('bots.meetings.openQuestions', 'Open questions')}
-            items={notes.openQuestions}
-          />
-          {detail ? (
-            <MeetingNextSteps bot={bot} meeting={detail} notes={notes} when={when} />
+          {!detail && !loadFailed ? (
+            <div className="flex justify-center py-4 text-muted-foreground">
+              <Loader2 className="size-4 animate-spin" />
+            </div>
           ) : null}
-          <div className="flex flex-col items-start gap-1.5 rounded-md border border-border px-3 py-2.5">
+          {loadFailed ? (
             <p className="text-xs text-muted-foreground">
-              {t(
-                'bots.meetings.discussHelp',
-                '{{name}} keeps these notes in its memory. Ask it about this call in chat.',
-                { name: bot.name }
-              )}
+              {t('bots.meetings.loadFailed', 'The meeting could not be loaded. Try again later.')}
             </p>
-            <Button variant="outline" size="xs" onClick={() => void openBotHomeTab(bot)}>
-              <MessageSquare />
-              {t('bots.meetings.openChat', 'Chat with {{name}}', { name: bot.name })}
+          ) : null}
+
+          {detail?.briefs?.length ? (
+            <MeetingBriefs briefs={detail.briefs} nameOf={() => bot.name} />
+          ) : meeting.state === 'scheduled' ? (
+            <Button variant="outline" size="xs" className="self-start" onClick={prep}>
+              <Sparkles />
+              {t('bots.meetings.prep', 'Prep me for this call')}
             </Button>
-          </div>
+          ) : null}
+
+          {meeting.state === 'writing_notes' ? (
+            <p className="flex items-center gap-2 text-xs text-muted-foreground">
+              <Loader2 className="size-3.5 animate-spin" />
+              {t('bots.meetings.writingNotes', '{{name}} is writing the notes.', {
+                name: bot.name
+              })}
+            </p>
+          ) : null}
+
+          {notes ? (
+            <>
+              <section className="flex flex-col gap-1.5">
+                <MeetingSectionLabel>{t('bots.meetings.summary', 'Summary')}</MeetingSectionLabel>
+                <p className="text-xs leading-relaxed whitespace-pre-wrap">{notes.summary}</p>
+              </section>
+              <NotesList
+                title={t('bots.meetings.decisions', 'Decisions')}
+                items={notes.decisions}
+              />
+              <NotesList
+                title={t('bots.meetings.actionItems', 'Action items')}
+                items={notes.actionItems.map((item) =>
+                  [item.task, item.owner && `(${item.owner})`, item.due && `· ${item.due}`]
+                    .filter(Boolean)
+                    .join(' ')
+                )}
+              />
+              <NotesList
+                title={t('bots.meetings.openQuestions', 'Open questions')}
+                items={notes.openQuestions}
+              />
+              {detail ? (
+                <MeetingNextSteps bot={bot} meeting={detail} notes={notes} when={when} />
+              ) : null}
+              <div className="flex flex-col items-start gap-1.5 rounded-md border border-border px-3 py-2.5">
+                <p className="text-xs text-muted-foreground">
+                  {t(
+                    'bots.meetings.discussHelp',
+                    '{{name}} keeps these notes in its memory. Ask it about this call in chat.',
+                    { name: bot.name }
+                  )}
+                </p>
+                <Button variant="outline" size="xs" onClick={() => void openBotHomeTab(bot)}>
+                  <MessageSquare />
+                  {t('bots.meetings.openChat', 'Chat with {{name}}', { name: bot.name })}
+                </Button>
+              </div>
+            </>
+          ) : null}
+
+          {meeting.state === 'scheduled' || meeting.state === 'needs_approval' ? null : (
+            <ShownList bot={bot} meetingId={meeting.id} />
+          )}
         </>
       ) : null}
 
-      {meeting.state === 'scheduled' || meeting.state === 'needs_approval' ? null : (
-        <ShownList bot={bot} meetingId={meeting.id} />
-      )}
-
-      {detail && detail.transcript.length > 0 ? (
-        <section className="flex flex-col gap-1.5">
-          <button
-            type="button"
-            className="flex items-center gap-1 self-start text-2xs font-semibold tracking-wider text-muted-foreground uppercase hover:text-foreground"
-            aria-expanded={showTranscript}
-            onClick={() => setShowTranscript((open) => !open)}
-          >
-            {showTranscript ? (
-              <ChevronDown className="size-3.5" />
-            ) : (
-              <ChevronRight className="size-3.5" />
-            )}
-            {t('bots.meetings.transcript', 'Transcript')}
-          </button>
-          {showTranscript ? (
-            <div className="flex flex-col gap-2">
-              {detail.transcript.map((line) => (
-                <p key={line.seq} className="text-xs leading-relaxed">
-                  <span className="mr-1.5 font-mono text-3xs text-muted-foreground">
-                    {transcriptClock(line.start)}
-                  </span>
-                  <span className="font-medium">{line.speaker}</span>
-                  <span className="text-muted-foreground">: </span>
-                  {line.text}
-                </p>
-              ))}
-            </div>
-          ) : null}
+      {pane === 'transcript' && detail ? (
+        <section className="flex flex-col gap-2">
+          {detail.transcript.map((line) => (
+            <p key={line.seq} className="text-xs leading-relaxed">
+              <span className="mr-1.5 font-mono text-3xs text-muted-foreground">
+                {transcriptClock(line.start)}
+              </span>
+              <span className="font-medium">{line.speaker}</span>
+              <span className="text-muted-foreground">: </span>
+              {line.text}
+            </p>
+          ))}
         </section>
       ) : null}
 

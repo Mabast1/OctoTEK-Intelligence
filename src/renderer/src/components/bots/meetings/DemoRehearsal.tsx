@@ -86,7 +86,7 @@ export function DemoRehearsal({
     <div className="scrollbar-sleek flex min-h-0 flex-1 flex-col gap-3 overflow-y-auto px-3 py-3">
       <Button variant="ghost" size="xs" className="self-start" onClick={onBack}>
         <ArrowLeft />
-        {t('bots.meetings.back', 'All meetings')}
+        {t('bots.meetings.backToDemos', 'All demos')}
       </Button>
       <div className="flex flex-col gap-1">
         <MeetingSectionLabel>
