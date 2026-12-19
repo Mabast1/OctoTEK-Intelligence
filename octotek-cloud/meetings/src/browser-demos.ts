@@ -1,0 +1,278 @@
+// Demos in the owner's own browser, as the account object runs them: which colleague drives the
+// tab, what the tab shows, and each step the colleague takes there, timed with its pointer on the
+// Stage so people see it move to a button before the button is pressed.
+import {
+  allowedHosts,
+  BrowserLink,
+  describePage,
+  hostAllowed,
+  isRiskyLabel,
+  NOT_CONNECTED,
+  pageForStage,
+  parseBrowserAction,
+  type BrowserAction,
+  type BrowserDemo,
+  type BrowserPage
+} from './browser-link'
+import type { Kv } from './kv'
+import type { StageBrowser, StageFrame } from './stage'
+import type { StageCue } from './stage-cues'
+import type { StageScene } from './stage-scenes'
+
+/** How long the Stage pointer takes to reach a part before the tab acts on it. */
+export const POINTER_LEAD_MS = 700
+
+export type BrowserDemosDeps = {
+  link: BrowserLink
+  store: Kv
+  now: () => number
+  /** To the Stage pages of this colleague in this call. */
+  sendStage: (meetingId: string, botId: string, frame: StageFrame) => void
+  /** The colleague's name and color, for the tab group in the owner's browser. */
+  profile: (botId: string) => Promise<{ name: string; color?: string } | undefined>
+  /** The scene on this colleague's Stage now. */
+  scene: (meetingId: string, botId: string) => Promise<StageScene | undefined>
+  sleep: (ms: number) => Promise<void>
+  log: (message: string, detail?: unknown) => void
+}
+
+const DEMO_KEY = 'browser-demo'
+const pageKey = (meetingId: string, botId: string) => `browser-page:${meetingId}:${botId}`
+
+export class BrowserDemos {
+  private demo: BrowserDemo | null | undefined
+  private readonly pages = new Map<string, BrowserPage>()
+
+  constructor(private readonly deps: BrowserDemosDeps) {}
+
+  private async current(): Promise<BrowserDemo | null> {
+    if (this.demo === undefined) {
+      this.demo = (await this.deps.store.get<BrowserDemo>(DEMO_KEY)) ?? null
+    }
+    return this.demo
+  }
+
+  private async setCurrent(demo: BrowserDemo | null): Promise<void> {
+    this.demo = demo
+    if (demo) {
+      await this.deps.store.put(DEMO_KEY, demo)
+    } else {
+      await this.deps.store.delete(DEMO_KEY)
+    }
+  }
+
+  /** What the account's Stage needs to run browser scenes. */
+  get stage(): StageBrowser {
+    return {
+      show: (meetingId, botId, scene) =>
+        this.show(meetingId, botId, scene).catch((error) =>
+          this.deps.log('show failed', String(error))
+        ),
+      hide: (meetingId, botId) =>
+        this.hide(meetingId, botId).catch((error) => this.deps.log('hide failed', String(error))),
+      describe: async (meetingId, botId) =>
+        this.deps.link.connected() ? describePage(await this.page(meetingId, botId)) : NOT_CONNECTED
+    }
+  }
+
+  private async show(
+    meetingId: string,
+    botId: string,
+    scene: Extract<StageScene, { kind: 'browser' }>
+  ): Promise<void> {
+    const before = await this.current()
+    const url = scene.url ?? before?.url ?? ''
+    const profile = await this.deps.profile(botId)
+    const demo: BrowserDemo = {
+      meetingId,
+      botId,
+      url,
+      allow: allowedHosts(url, scene.allow ?? []),
+      name: profile?.name ?? 'Colleague',
+      color: profile?.color ?? '#ff5c8a'
+    }
+    if (
+      before &&
+      before.meetingId === meetingId &&
+      before.botId === botId &&
+      before.url === demo.url &&
+      before.allow.join() === demo.allow.join()
+    ) {
+      return
+    }
+    if (before && (before.meetingId !== meetingId || before.botId !== botId)) {
+      this.deps.link.stop(before.meetingId, before.botId)
+    }
+    await this.setCurrent(demo)
+    if (!this.deps.link.start(demo)) {
+      this.deps.sendStage(meetingId, botId, {
+        type: 'browser-state',
+        live: false,
+        text: 'Waiting for a browser with the Pintella™ demo extension'
+      })
+      return
+    }
+    this.deps.sendStage(meetingId, botId, {
+      type: 'browser-state',
+      live: false,
+      text: 'Opening the browser tab'
+    })
+  }
+
+  private async hide(meetingId: string, botId: string): Promise<void> {
+    const demo = await this.current()
+    if (demo?.meetingId === meetingId && demo.botId === botId) {
+      this.deps.link.stop(meetingId, botId)
+      await this.setCurrent(null)
+    }
+  }
+
+  /** A browser that just connected picks up the demo that is running, if any. */
+  async connected(): Promise<void> {
+    const demo = await this.current()
+    if (demo) {
+      this.deps.link.start(demo)
+    }
+  }
+
+  private async page(meetingId: string, botId: string): Promise<BrowserPage | undefined> {
+    const id = `${meetingId}:${botId}`
+    const cached = this.pages.get(id)
+    if (cached) {
+      return cached
+    }
+    const stored = await this.deps.store.get<BrowserPage>(pageKey(meetingId, botId))
+    if (stored) {
+      this.pages.set(id, stored)
+    }
+    return stored
+  }
+
+  /** The tab reported what it shows. Only the demo that is running may report. */
+  async reported(meetingId: string, botId: string, page: BrowserPage): Promise<void> {
+    const demo = await this.current()
+    if (demo?.meetingId !== meetingId || demo.botId !== botId) {
+      return
+    }
+    this.pages.set(`${meetingId}:${botId}`, page)
+    await this.deps.store.put(pageKey(meetingId, botId), page)
+    this.deps.sendStage(meetingId, botId, pageForStage(page))
+    this.deps.sendStage(meetingId, botId, { type: 'browser-state', live: true, text: '' })
+  }
+
+  /** Whether frames for this colleague may reach its Stage. */
+  async streaming(meetingId: string, botId: string): Promise<boolean> {
+    const demo = await this.current()
+    return demo?.meetingId === meetingId && demo.botId === botId
+  }
+
+  async ended(meetingId: string, botId: string, reason: string): Promise<void> {
+    if (!(await this.streaming(meetingId, botId))) {
+      return
+    }
+    await this.setCurrent(null)
+    this.deps.sendStage(meetingId, botId, {
+      type: 'browser-state',
+      live: false,
+      text: reason || 'The browser tab was closed'
+    })
+  }
+
+  /**
+   * One step the colleague takes in the tab, from its use_browser tool. The pointer goes first,
+   * then the tab acts; it resolves with what the tab shows after, for the colleague to go on.
+   */
+  async act(meetingId: string, botId: string, raw: unknown): Promise<string> {
+    const action = parseBrowserAction(raw)
+    if (typeof action === 'string') {
+      return action
+    }
+    const scene = await this.deps.scene(meetingId, botId)
+    if (scene?.kind !== 'browser' || !(await this.streaming(meetingId, botId))) {
+      return 'No browser tab is on your screen. Show one first with show_on_screen (a browser scene with the url to start at).'
+    }
+    if (!this.deps.link.connected()) {
+      return NOT_CONNECTED
+    }
+    const refused = await this.refuse(meetingId, botId, action)
+    if (refused) {
+      return refused
+    }
+    if (action.action === 'click' || action.action === 'type') {
+      const shown = await this.deps.link.act(meetingId, botId, { action: 'reveal', el: action.el })
+      if (shown.page) {
+        await this.reported(meetingId, botId, shown.page)
+      }
+      if (!shown.ok) {
+        return `${shown.text || 'That part is not on the page any more.'}\n\n${describePage(shown.page ?? (await this.page(meetingId, botId)))}`
+      }
+      this.deps.sendStage(meetingId, botId, {
+        type: 'cue',
+        cue: { action: action.action === 'click' ? 'click' : 'point', target: { el: action.el } },
+        at: 0
+      })
+      await this.deps.sleep(POINTER_LEAD_MS)
+    }
+    const result = await this.deps.link.act(meetingId, botId, action)
+    if (result.page) {
+      await this.reported(meetingId, botId, result.page)
+    }
+    const page = result.page ?? (await this.page(meetingId, botId))
+    return `${result.ok ? 'Done' : 'Did not work'}${result.text ? `: ${result.text}` : '.'}\n\n${describePage(page)}`
+  }
+
+  /**
+   * A click, type or scroll cue written inside a sentence, on a browser scene: the pointer is
+   * already on its way (the Stage got the cue), so the tab acts once it arrives.
+   */
+  async cued(meetingId: string, botId: string, cue: StageCue, at: number): Promise<void> {
+    if (cue.action !== 'click' && cue.action !== 'type' && cue.action !== 'scroll') {
+      return
+    }
+    if (!('el' in cue.target) || !/^e\d{1,5}$/.test(cue.target.el)) {
+      return
+    }
+    const scene = await this.deps.scene(meetingId, botId)
+    if (scene?.kind !== 'browser' || !(await this.streaming(meetingId, botId))) {
+      return
+    }
+    const el = cue.target.el
+    const action: BrowserAction =
+      cue.action === 'click'
+        ? { action: 'click', el }
+        : cue.action === 'type'
+          ? { action: 'type', el, text: cue.text }
+          : { action: 'reveal', el }
+    if (await this.refuse(meetingId, botId, action)) {
+      return
+    }
+    await this.deps.sleep(
+      Math.max(0, at - this.deps.now()) + (cue.action === 'scroll' ? 0 : POINTER_LEAD_MS)
+    )
+    const result = await this.deps.link.act(meetingId, botId, action)
+    if (result.page) {
+      await this.reported(meetingId, botId, result.page)
+    }
+  }
+
+  /** Steps the colleague is never allowed to take for anyone: risky buttons and other sites. */
+  private async refuse(
+    meetingId: string,
+    botId: string,
+    action: BrowserAction
+  ): Promise<string | null> {
+    const demo = await this.current()
+    if (action.action === 'open' && demo && !hostAllowed(action.url, demo.allow)) {
+      return `That site is not part of this demo (allowed: ${demo.allow.join(', ') || 'none'}). Say you can't open it here.`
+    }
+    if (action.action === 'click') {
+      const element = (await this.page(meetingId, botId))?.elements.find(
+        (entry) => entry.id === action.el
+      )
+      if (element && isRiskyLabel(element.name)) {
+        return `"${element.name}" would change something real, so you may point at it but not press it. Point at it and say what it would do.`
+      }
+    }
+    return null
+  }
+}

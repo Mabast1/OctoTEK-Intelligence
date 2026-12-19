@@ -14,6 +14,7 @@ import type { LiveTranscript } from './use-colleague-meetings'
 import { joinErrorText } from './BotMeetingsPanel'
 import { CallPeople } from './CallPeople'
 import { MeetingNoticed } from './MeetingNoticed'
+import { LiveStage } from './LiveStage'
 
 export function LiveMeetingCard({
   bot,
@@ -113,6 +114,7 @@ export function LiveMeetingCard({
           onChanged={onChanged}
         />
       ) : null}
+      {inCall ? <LiveStage bot={bot} meetingId={meeting.id} live={live?.stage ?? null} /> : null}
       <MeetingNoticed name={bot.name} noticed={live?.noticed ?? null} />
       <div
         ref={scroller}

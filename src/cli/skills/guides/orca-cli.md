@@ -332,13 +332,13 @@ for new profiles; there is no CLI or RPC way to grant it. `list`, `unshare`, and
 stay auditable and revocable.
 
 A denied share fails with `artifact_sharing_disabled` before any upload. Do not retry. Tell
-the user publishing is off; mention the setting only if they asked for Pintella™ by name, and
+the user publishing is off, or that their team blocks it; mention the setting only if they asked for Pintella™ by name, and
 otherwise deliver the file as your Pintella™ session rules say, locally, or through the provider they
 chose.
 
-On a headless Pintella™ server, artifact commands fail with `sharing_unavailable_on_host`: no
-Pintella™ cloud sign-in exists there. Do not retry or ask the user to change settings; deliver the
-file as your Pintella™ session rules say, or tell them to share from the Pintella™ desktop app.
+On a Pintella™ server, artifacts publish under the Pintella™ account signed in on that server. A host
+too old to publish fails with `sharing_unavailable_on_host`. Do not retry; deliver the file as
+your Pintella™ session rules say, or tell the user to update Pintella™ on that host.
 
 The `artifacts` commands are in `references/artifacts.md`. Load it before publishing.
 

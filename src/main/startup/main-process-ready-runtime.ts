@@ -190,7 +190,8 @@ function desktopCoreNative(store: Store): DesktopCoreNative {
           batch
         )
       },
-      attachBrowserHost: attachRuntimeBrowserHost
+      attachBrowserHost: attachRuntimeBrowserHost,
+      headlessServer: state.isServeMode
     }),
     createAgentBrowserBridge: createAgentBrowserBridgeWithHub,
     configureBrowserAutomation: configureBrowserAutomationWhenHubLoads,

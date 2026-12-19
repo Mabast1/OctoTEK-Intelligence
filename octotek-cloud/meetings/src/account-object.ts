@@ -12,17 +12,30 @@ import { eventToAccept, rsvpMail } from './rsvp'
 import { PRODUCT_NAME } from './product-name'
 import { RecallClient } from './recall'
 import { signToken } from './tokens'
+import { Stage, stageFrame, type StageFrame, type StageState } from './stage'
+import type { StageHooks } from './voice'
 import type { RecallTranscriptEvent } from './transcript'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting, MeetingDetail } from './types'
 import { VoiceDirector } from './voice'
 import { DesktopLookups, desktopMessage, type DesktopSocketAttachment } from './desktop-lookups'
+import { BrowserLink, browserMessage, checkFrame, type BrowserAttachment } from './browser-link'
+import { BrowserDemos } from './browser-demos'
+import { DemoDesk } from './demo-desk'
+import type { DemoPlan } from './demo-plans'
+import { forgetRehearsal, rehearse, type RehearsalTurn } from './rehearsal'
 import { claudeReplyWriter, elevenLabsSpeaker } from './voice-speech'
 import type { AccountInput, ColleagueInput, JoinInput } from './validate'
 
 export type AccountContext = { account: string; config: ServiceConfig }
 
 type TileAttachment = { kind: 'tile'; meetingId: string; botId: string }
+type StageAttachment = { kind: 'stage'; meetingId: string; botId: string }
 type DesktopAttachment = DesktopSocketAttachment
+type SocketAttachment = DesktopAttachment | TileAttachment | StageAttachment | BrowserAttachment
+
+/** A browser the owner connected, as the desktop lists it. */
+export type BrowserDevice = { device: string; name: string; addedAt: number; seenAt?: number }
+const BROWSER_TOKEN_MS = 180 * 24 * 3600_000
 
 export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string }
 
@@ -57,6 +70,42 @@ export class AccountObject extends DurableObject<Env> {
     () => crypto.randomUUID()
   )
 
+  private readonly browserLink = new BrowserLink(
+    () =>
+      this.ctx.getWebSockets('browser').map((socket) => ({
+        attachment: socket.deserializeAttachment() as BrowserAttachment | null,
+        send: (frame: string) => socket.send(frame)
+      })),
+    () => crypto.randomUUID()
+  )
+
+  private demosRoom: BrowserDemos | null = null
+  private deskRoom: DemoDesk | null = null
+
+  /** Each colleague's demo plans and what it showed in each call. */
+  private get desk(): DemoDesk {
+    this.deskRoom ??= new DemoDesk(this.kv, () => Date.now())
+    return this.deskRoom
+  }
+
+  /** Demos in the owner's own browser, through the Pintella™ demo extension. */
+  private get demos(): BrowserDemos {
+    this.demosRoom ??= new BrowserDemos({
+      link: this.browserLink,
+      store: this.kv,
+      now: () => Date.now(),
+      sendStage: (meetingId, botId, frame) => this.sendStage(meetingId, botId, frame),
+      profile: (botId) => this.kv.get<ColleagueProfile>(`colleague:${botId}`),
+      scene: async (meetingId, botId) => {
+        const state = await this.stage.state(meetingId, botId)
+        return state?.scenes[state.index]
+      },
+      sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+      log: (message, detail) => console.error(`[meetings] browser ${message}`, detail ?? '')
+    })
+    return this.demosRoom
+  }
+
   /** Kept for the object's life: it holds who is mid-sentence and who is waiting for an answer. */
   private get voice(): VoiceDirector {
     this.voiceDirector ??= new VoiceDirector({
@@ -82,6 +131,7 @@ export class AccountObject extends DurableObject<Env> {
       desktop: (botId) => this.lookups.lookupFor(botId),
       keepAlive: (work) => this.ctx.waitUntil(work),
       store: this.kv,
+      stage: this.stageHooks,
       log: (message, detail) =>
         (message === 'timing' ? console.log : console.error)(
           `[meetings] voice ${message}`,
@@ -89,6 +139,147 @@ export class AccountObject extends DurableObject<Env> {
         )
     })
     return this.voiceDirector
+  }
+
+  private stageRoom: Stage | null = null
+
+  /** Each colleague's Stage: the screen it shares in a call. */
+  private get stage(): Stage {
+    this.stageRoom ??= new Stage({
+      store: this.kv,
+      now: () => Date.now(),
+      recallBot: async (meetingId, botId) => {
+        const meeting = await this.kv.get<Meeting>(`meeting:${meetingId}`)
+        const attendance = meeting?.colleagues.find((entry) => entry.botId === botId)
+        return attendance?.state === 'in_call' && attendance.recallBotId
+          ? attendance.recallBotId
+          : null
+      },
+      stageUrl: async (meetingId, botId) => {
+        const context = await this.ctx.storage.get<AccountContext>('context')
+        return stageUrlFor(
+          context?.config.publicUrl ?? '',
+          this.env.TILE_SECRET ?? '',
+          context?.account ?? '',
+          meetingId,
+          botId
+        )
+      },
+      share: this.recallClient
+        ? (recallBotId, url) => this.recallClient!.shareScreen(recallBotId, url)
+        : null,
+      unshare: this.recallClient
+        ? (recallBotId) => this.recallClient!.stopScreen(recallBotId)
+        : null,
+      send: (meetingId, botId, frame) => this.sendStage(meetingId, botId, frame),
+      changed: (meetingId, botId, state) => {
+        const frame = JSON.stringify({
+          meetingId,
+          type: 'stage',
+          botId,
+          stage: stageSummary(state)
+        })
+        for (const socket of this.ctx.getWebSockets('desktop')) {
+          try {
+            socket.send(frame)
+          } catch {
+            // The desktop reconnects and reloads.
+          }
+        }
+      },
+      log: (message, detail) => console.error(`[meetings] stage ${message}`, detail ?? ''),
+      browser: {
+        show: (meetingId, botId, scene) => {
+          const work = this.demos.stage.show(meetingId, botId, scene)
+          this.ctx.waitUntil(work)
+          return work
+        },
+        hide: (meetingId, botId) => {
+          const work = this.demos.stage.hide(meetingId, botId)
+          this.ctx.waitUntil(work)
+          return work
+        },
+        describe: (meetingId, botId) => this.demos.stage.describe(meetingId, botId)
+      }
+    })
+    return this.stageRoom
+  }
+
+  private get recallClient(): RecallClient | null {
+    return this.env.RECALL_API_KEY
+      ? new RecallClient({
+          apiKey: this.env.RECALL_API_KEY,
+          region: this.env.RECALL_REGION || 'us-west-2'
+        })
+      : null
+  }
+
+  private get stageHooks(): StageHooks {
+    return {
+      describe: async (meetingId, botId) => {
+        const [stage, running] = await Promise.all([
+          this.stage.describe(meetingId, botId),
+          this.desk.running(meetingId, botId)
+        ])
+        return stage && running ? `${running}\n\n${stage}` : stage
+      },
+      show: (meetingId, botId, scenes, mode) => this.showOnStage(meetingId, botId, scenes, mode),
+      stop: async (meetingId, botId) => {
+        await this.stage.stop(meetingId, botId)
+        await this.desk.finish(meetingId, botId)
+        await this.desk.log(meetingId, botId, 'Stopped sharing')
+      },
+      plans: (botId) => this.desk.offer(botId),
+      startDemo: async (meetingId, botId, id) => {
+        const scenes = await this.desk.start(meetingId, botId, id)
+        if (typeof scenes === 'string') {
+          return scenes
+        }
+        const shown = await this.showOnStage(meetingId, botId, scenes, 'replace')
+        const running = await this.desk.running(meetingId, botId)
+        return running ? `${running}\n\n${shown}` : shown
+      },
+      cue: (meetingId, botId, cue, at) => {
+        this.ctx.waitUntil(this.stage.cue(meetingId, botId, cue, at))
+        this.ctx.waitUntil(this.demos.cued(meetingId, botId, cue, at))
+      },
+      caption: (meetingId, botId, text, at, ms) =>
+        this.stage.caption(meetingId, botId, text, at, ms),
+      browse: async (meetingId, botId, action) => {
+        const result = await this.demos.act(meetingId, botId, action)
+        await this.desk.log(meetingId, botId, `Browser: ${result.split('\n')[0]}`)
+        return result
+      }
+    }
+  }
+
+  private async showOnStage(
+    meetingId: string,
+    botId: string,
+    scenes: unknown,
+    mode: 'replace' | 'append'
+  ): Promise<string> {
+    const result = await this.stage.show(meetingId, botId, scenes, mode)
+    if ('error' in result) {
+      return 'Nothing was shown: every scene was empty or not valid.'
+    }
+    const labels = result.scenes.map((scene) => ('title' in scene && scene.title) || scene.kind)
+    await this.desk.log(meetingId, botId, `Showed ${labels.join(', ')}`)
+    if (result.problem) {
+      return result.problem
+    }
+    return (await this.stage.describe(meetingId, botId)) ?? 'Shown.'
+  }
+
+  private sendStage(meetingId: string, botId: string, frame: StageFrame): void {
+    const text = JSON.stringify(frame)
+    for (const socket of this.ctx.getWebSockets(`s:${meetingId}:${botId}`)) {
+      try {
+        socket.send(text)
+      } catch {
+        // The Stage page reconnects by itself.
+      }
+    }
   }
 
   private get kv(): Kv {
@@ -198,6 +389,13 @@ export class AccountObject extends DurableObject<Env> {
         }
       }
     }
+    if (event.type === 'voice' || event.type === 'hush') {
+      this.sendStage(
+        meetingId,
+        event.botId,
+        event.type === 'voice' ? { type: 'voice', state: event.state } : { type: 'hush' }
+      )
+    }
     for (const socket of this.ctx.getWebSockets(`m:${meetingId}`)) {
       const attachment = socket.deserializeAttachment() as TileAttachment | null
       const tileFrame = attachment && tileEvent(event, attachment.botId)
@@ -219,7 +417,33 @@ export class AccountObject extends DurableObject<Env> {
     const kind = request.headers.get('x-meetings-socket')
     const pair = new WebSocketPair()
     const [client, server] = [pair[0], pair[1]]
-    if (kind === 'tile') {
+    if (kind === 'stage') {
+      const meetingId = request.headers.get('x-meetings-meeting') ?? ''
+      const botId = request.headers.get('x-meetings-bot') ?? ''
+      this.ctx.acceptWebSocket(server, ['stage', `s:${meetingId}:${botId}`])
+      server.serializeAttachment({ kind: 'stage', meetingId, botId } satisfies StageAttachment)
+      server.send(JSON.stringify({ type: 'clock', now: Date.now() } satisfies StageFrame))
+      const state = await this.stage.state(meetingId, botId)
+      if (state?.scenes.length) {
+        server.send(JSON.stringify(stageFrame(state)))
+      }
+    } else if (kind === 'browser') {
+      const device = request.headers.get('x-meetings-device') ?? ''
+      const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+      if (!devices.some((entry) => entry.device === device)) {
+        // Removed from the app: told so, so the extension forgets it instead of retrying.
+        server.accept()
+        server.close(4001, 'removed')
+        return new Response(null, { status: 101, webSocket: client })
+      }
+      this.ctx.acceptWebSocket(server, ['browser', `b:${device}`])
+      server.serializeAttachment({
+        kind: 'browser',
+        device,
+        at: Date.now()
+      } satisfies BrowserAttachment)
+      this.ctx.waitUntil(this.demos.connected())
+    } else if (kind === 'tile') {
       const meetingId = request.headers.get('x-meetings-meeting') ?? ''
       const botId = request.headers.get('x-meetings-bot') ?? ''
       this.ctx.acceptWebSocket(server, ['tile', `m:${meetingId}`])
@@ -238,7 +462,11 @@ export class AccountObject extends DurableObject<Env> {
 
   override async webSocketMessage(socket: WebSocket, raw: string | ArrayBuffer): Promise<void> {
     // Keepalives are answered without waking the object; tiles only listen.
-    const attachment = socket.deserializeAttachment() as DesktopAttachment | TileAttachment | null
+    const attachment = socket.deserializeAttachment() as SocketAttachment | null
+    if (attachment?.kind === 'browser') {
+      await this.browserSaid(socket, attachment, raw)
+      return
+    }
     if (attachment?.kind !== 'desktop') {
       return
     }
@@ -251,6 +479,48 @@ export class AccountObject extends DurableObject<Env> {
       } satisfies DesktopAttachment)
     } else if (message?.type === 'lookup-answer') {
       this.lookups.answered(message.id, message.ok, message.text)
+    }
+  }
+
+  private async browserSaid(
+    socket: WebSocket,
+    attachment: BrowserAttachment,
+    raw: string | ArrayBuffer
+  ): Promise<void> {
+    if (typeof raw !== 'string') {
+      // Pictures of the tab go straight to the Stage of the colleague driving it.
+      const target = checkFrame(raw)
+      if (target && (await this.demos.streaming(target.meetingId, target.botId))) {
+        for (const stage of this.ctx.getWebSockets(`s:${target.meetingId}:${target.botId}`)) {
+          try {
+            stage.send(raw)
+          } catch {
+            // The Stage page reconnects by itself.
+          }
+        }
+      }
+      return
+    }
+    const message = browserMessage(raw, Date.now())
+    if (message?.type === 'hello') {
+      socket.serializeAttachment({
+        ...attachment,
+        name: message.name,
+        at: Date.now()
+      } satisfies BrowserAttachment)
+      const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+      const device = devices.find((entry) => entry.device === attachment.device)
+      if (device) {
+        device.name = message.name
+        device.seenAt = Date.now()
+        await this.kv.put('browser-devices', devices)
+      }
+    } else if (message?.type === 'page') {
+      await this.demos.reported(message.meetingId, message.botId, message.page)
+    } else if (message?.type === 'act-result') {
+      this.browserLink.answered(message.id, message.ok, message.text, message.page)
+    } else if (message?.type === 'demo-ended') {
+      await this.demos.ended(message.meetingId, message.botId, message.reason)
     }
   }
 
@@ -446,6 +716,272 @@ export class AccountObject extends DurableObject<Env> {
     return (await this.must(context)).remove(id)
   }
 
+  // ---- the Stage -----------------------------------------------------------------------------
+
+  async stageShow(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    scenes: unknown,
+    mode: 'replace' | 'append',
+    index?: number
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const result = await this.stage.show(meetingId, botId, scenes, mode, index)
+    return 'error' in result
+      ? { ok: false, status: 400, error: result.error }
+      : { ok: true, value: await this.stageView(context, meetingId, botId, result) }
+  }
+
+  async stageControl(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    action:
+      | { kind: 'go'; index: number }
+      | { kind: 'stop' }
+      | { kind: 'pause'; paused: boolean }
+      | { kind: 'share' }
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    let state: StageState | { error: string } | undefined
+    if (action.kind === 'go') state = await this.stage.go(meetingId, botId, action.index)
+    else if (action.kind === 'stop') state = await this.stage.stop(meetingId, botId)
+    else if (action.kind === 'share') state = await this.stage.show(meetingId, botId, [], 'append')
+    else {
+      await this.stage.pause(meetingId, botId, action.paused)
+      state = await this.stage.state(meetingId, botId)
+    }
+    if (!state || 'error' in state) {
+      return { ok: false, status: 409, error: 'stage_empty' }
+    }
+    return { ok: true, value: await this.stageView(context, meetingId, botId, state) }
+  }
+
+  async stageGet(
+    context: AccountContext,
+    meetingId: string,
+    botId: string
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const state = (await this.stage.state(meetingId, botId)) ?? {
+      scenes: [],
+      index: 0,
+      sharing: 'off' as const,
+      updatedAt: 0
+    }
+    return { ok: true, value: await this.stageView(context, meetingId, botId, state) }
+  }
+
+  // ---- demo plans --------------------------------------------------------------------------
+
+  async demoPlans(context: AccountContext, botId: string): Promise<Answer<DemoPlan[]>> {
+    await this.remember(context)
+    if (!(await this.kv.get<ColleagueProfile>(`colleague:${botId}`))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    return { ok: true, value: await this.desk.plans(botId) }
+  }
+
+  async saveDemoPlan(
+    context: AccountContext,
+    botId: string,
+    id: string,
+    raw: unknown
+  ): Promise<Answer<DemoPlan>> {
+    await this.remember(context)
+    if (!(await this.kv.get<ColleagueProfile>(`colleague:${botId}`))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const plan = await this.desk.save(botId, id, raw)
+    return typeof plan === 'string'
+      ? { ok: false, status: 400, error: plan }
+      : { ok: true, value: plan }
+  }
+
+  async removeDemoPlan(context: AccountContext, botId: string, id: string): Promise<boolean> {
+    await this.remember(context)
+    return this.desk.remove(botId, id)
+  }
+
+  /** Puts a plan on a Stage, as the colleague would: to rehearse it, or to start it live. */
+  async stageStartDemo(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    id: string
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const scenes = await this.desk.start(meetingId, botId, id)
+    if (typeof scenes === 'string') {
+      return { ok: false, status: 404, error: 'no_such_demo' }
+    }
+    await this.showOnStage(meetingId, botId, scenes, 'replace')
+    return this.stageGet(context, meetingId, botId)
+  }
+
+  /** The owner asks a colleague something on a preview Stage, to rehearse a demo. */
+  async stageRehearse(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    question: string,
+    fresh: boolean
+  ): Promise<Answer<{ text: string; turns: RehearsalTurn[] }>> {
+    if (!isPreviewMeeting(meetingId) || !(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    if (!this.env.ANTHROPIC_API_KEY) {
+      return { ok: false, status: 503, error: 'no_reply_model' }
+    }
+    if (fresh) {
+      await forgetRehearsal(this.kv, meetingId, botId)
+    }
+    const profile = await this.kv.get<ColleagueProfile>(`colleague:${botId}`)
+    const settings = await this.kv.get<AccountSettings>('settings')
+    try {
+      const answer = await rehearse(
+        {
+          writer: claudeReplyWriter(this.env.ANTHROPIC_API_KEY, this.env.REPLY_MODEL || undefined),
+          stage: this.stageHooks,
+          store: this.kv,
+          now: () => Date.now(),
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+        },
+        {
+          meetingId,
+          botId,
+          question: question.slice(0, 1000),
+          colleague: { name: profile!.name, role: profile!.role, soul: profile!.soul },
+          ownerName: settings?.ownerName || 'my owner',
+          productName: PRODUCT_NAME
+        }
+      )
+      return { ok: true, value: answer }
+    } catch (error) {
+      console.error('[meetings] rehearsal failed', error instanceof Error ? error.message : error)
+      return { ok: false, status: 502, error: 'rehearsal_failed' }
+    }
+  }
+
+  /** One step in the browser tab on a Stage, from the owner (rehearsing, or steering live). */
+  async stageBrowse(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    action: unknown
+  ): Promise<Answer<{ text: string }>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    return { ok: true, value: { text: await this.demos.act(meetingId, botId, action) } }
+  }
+
+  /** A Stage belongs to a colleague of this account in one of its meetings, or to a preview. */
+  private async ownsStage(
+    context: AccountContext,
+    meetingId: string,
+    botId: string
+  ): Promise<boolean> {
+    await this.remember(context)
+    if (!(await this.kv.get<ColleagueProfile>(`colleague:${botId}`))) {
+      return false
+    }
+    if (isPreviewMeeting(meetingId)) {
+      return true
+    }
+    const meeting = await this.kv.get<Meeting>(`meeting:${meetingId}`)
+    return !!meeting?.colleagues.some((entry) => entry.botId === botId)
+  }
+
+  private async stageView(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    state: StageState
+  ): Promise<StageView> {
+    return {
+      ...stageSummary(state),
+      log: await this.desk.history(meetingId, botId),
+      previewUrl: await stageUrlFor(
+        context.config.publicUrl,
+        this.env.TILE_SECRET ?? '',
+        context.account,
+        meetingId,
+        botId
+      )
+    }
+  }
+
+  /** What a Stage page needs: the colleague's name, color and picture. */
+  async stagePage(
+    meetingId: string,
+    botId: string
+  ): Promise<{ profile: ColleagueProfile; hasAvatar: boolean } | null> {
+    if (!isPreviewMeeting(meetingId)) {
+      return this.tile(meetingId, botId)
+    }
+    const profile = await this.kv.get<ColleagueProfile>(`colleague:${botId}`)
+    return profile
+      ? { profile, hasAvatar: (await this.ctx.storage.get(`avatar:${botId}`)) !== undefined }
+      : null
+  }
+
+  // ---- the owner's browsers ------------------------------------------------------------------
+
+  /** A link that connects one more browser: the extension reads the token from the address. */
+  async browserPair(context: AccountContext): Promise<{ url: string; device: string }> {
+    await this.remember(context)
+    const device = crypto.randomUUID()
+    const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+    devices.push({ device, name: 'Browser', addedAt: Date.now() })
+    await this.kv.put('browser-devices', devices.slice(-20))
+    const token = await signToken(this.env.TILE_SECRET ?? '', {
+      a: context.account,
+      k: 'browser',
+      d: device,
+      e: Date.now() + BROWSER_TOKEN_MS
+    })
+    return { url: `${context.config.publicUrl}/connect#${token}`, device }
+  }
+
+  async browserDevices(context: AccountContext): Promise<(BrowserDevice & { online: boolean })[]> {
+    await this.remember(context)
+    const online = new Set(
+      this.ctx
+        .getWebSockets('browser')
+        .map((socket) => (socket.deserializeAttachment() as BrowserAttachment | null)?.device)
+    )
+    return ((await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []).map((entry) => ({
+      ...entry,
+      online: online.has(entry.device)
+    }))
+  }
+
+  /** Forgets a browser and closes its connection now; its token stops working. */
+  async browserRemove(context: AccountContext, device: string): Promise<boolean> {
+    await this.remember(context)
+    const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
+    const left = devices.filter((entry) => entry.device !== device)
+    await this.kv.put('browser-devices', left)
+    for (const socket of this.ctx.getWebSockets(`b:${device}`)) {
+      try {
+        socket.close(4001, 'removed')
+      } catch {
+        // Already closed.
+      }
+    }
+    return left.length !== devices.length
+  }
+
   // ---- the outside world -------------------------------------------------------------------
 
   /** An email to one of this account's colleague addresses. */
@@ -525,6 +1061,46 @@ export class AccountObject extends DurableObject<Env> {
   async avatar(botId: string): Promise<ArrayBuffer | null> {
     return (await this.ctx.storage.get<ArrayBuffer>(`avatar:${botId}`)) ?? null
   }
+}
+
+/** A Stage made ahead of a call, to rehearse and preview: never shared into one. */
+export function isPreviewMeeting(meetingId: string): boolean {
+  return meetingId.startsWith('preview-')
+}
+
+export type StageView = ReturnType<typeof stageSummary> & {
+  previewUrl: string
+  log: { at: number; text: string }[]
+}
+
+/** What the desktop is told about a Stage: never the rendered pages, only what it shows. */
+export function stageSummary(state: StageState) {
+  return {
+    scenes: state.scenes,
+    index: state.index,
+    sharing: state.sharing,
+    ...(state.problem ? { problem: state.problem } : {}),
+    paused: !!state.paused
+  }
+}
+
+const STAGE_TOKEN_MS = 12 * 3600_000
+
+async function stageUrlFor(
+  publicUrl: string,
+  secret: string,
+  account: string,
+  meetingId: string,
+  botId: string
+): Promise<string> {
+  const token = await signToken(secret, {
+    a: account,
+    m: meetingId,
+    b: botId,
+    k: 'stage',
+    e: Date.now() + STAGE_TOKEN_MS
+  })
+  return `${publicUrl}/stage/${token}`
 }
 
 /** The little a tile needs: never words, emails or notes, only that people are talking. */

@@ -14,6 +14,48 @@ import {
 import { MeetingSectionLabel, meetingStateText, meetingWhen, platformName } from './MeetingRow'
 import { MeetingNextSteps } from './MeetingNextSteps'
 import { MeetingBriefs } from './MeetingNoticed'
+import type { StageLogEntry } from '../../../../../shared/octotek/meeting-demos'
+
+/** What the colleague put on its shared screen during the call, in order. */
+function ShownList({ bot, meetingId }: { bot: Bot; meetingId: string }): React.JSX.Element | null {
+  const t = useTranslate()
+  const locale = useIntlLocale()
+  const [log, setLog] = useState<StageLogEntry[]>([])
+  useEffect(() => {
+    let current = true
+    void window.api.orcaProfiles.meetingStage(meetingId, bot.id).then((answer) => {
+      if (current && answer.ok) {
+        setLog(answer.value.log)
+      }
+    })
+    return () => {
+      current = false
+    }
+  }, [bot.id, meetingId])
+  if (log.length === 0) {
+    return null
+  }
+  return (
+    <section className="flex flex-col gap-1.5">
+      <MeetingSectionLabel>
+        {t('bots.meetings.shown', 'What {{name}} showed', { name: bot.name })}
+      </MeetingSectionLabel>
+      <ol className="flex flex-col gap-1 text-xs leading-relaxed">
+        {log.map((entry) => (
+          <li key={`${entry.at}-${entry.text}`} className="flex gap-2">
+            <span className="shrink-0 font-mono text-3xs leading-5 text-muted-foreground">
+              {new Date(entry.at).toLocaleTimeString(locale, {
+                hour: 'numeric',
+                minute: '2-digit'
+              })}
+            </span>
+            <span>{entry.text}</span>
+          </li>
+        ))}
+      </ol>
+    </section>
+  )
+}
 
 function NotesList({ title, items }: { title: string; items: string[] }): React.JSX.Element | null {
   if (items.length === 0) {
@@ -169,6 +211,10 @@ export function MeetingDetailView({
           </div>
         </>
       ) : null}
+
+      {meeting.state === 'scheduled' || meeting.state === 'needs_approval' ? null : (
+        <ShownList bot={bot} meetingId={meeting.id} />
+      )}
 
       {detail && detail.transcript.length > 0 ? (
         <section className="flex flex-col gap-1.5">

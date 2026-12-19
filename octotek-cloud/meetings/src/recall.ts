@@ -177,6 +177,19 @@ export class RecallClient {
     })
   }
 
+  /** Starts sharing a webpage as the bot's screen; its camera tile keeps running. */
+  async shareScreen(botId: string, url: string): Promise<void> {
+    await this.call('POST', `/bot/${encodeURIComponent(botId)}/output_media/`, {
+      screenshare: { kind: 'webpage', config: { url } }
+    })
+  }
+
+  async stopScreen(botId: string): Promise<void> {
+    await this.call('DELETE', `/bot/${encodeURIComponent(botId)}/output_media/`, {
+      screenshare: true
+    })
+  }
+
   /** Deletes everything Recall kept for this bot (recording, transcript). */
   async deleteMedia(botId: string): Promise<void> {
     await this.call('POST', `/bot/${encodeURIComponent(botId)}/delete_media/`)

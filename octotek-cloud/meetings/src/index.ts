@@ -2,6 +2,7 @@
 // camera, Recall's webhooks, and the inbox of every colleague address. See README.md.
 import { EmailMessage } from 'cloudflare:email'
 import fontData from '../assets/outfit.woff2'
+import monoData from '../assets/mono.woff2'
 import { JwksCache, verifyEs256 } from '../../connector/src/crypto'
 import type { AccountContext } from './account-object'
 import { readServiceConfig, type Env, type ServiceConfig } from './env'
@@ -9,8 +10,17 @@ import { senderVerified } from './mail-auth'
 import { PRODUCT_NAME } from './product-name'
 import { verifyRecallWebhook } from './recall'
 import { tilePage } from './tile-page'
-import { readToken, type RealtimeClaims, type TileClaims } from './tokens'
+import {
+  readToken,
+  type BrowserClaims,
+  type RealtimeClaims,
+  type StageClaims,
+  type TileClaims
+} from './tokens'
+import { connectPage } from './connect-page'
+import { stagePage } from './stage-page'
 import type { RecallTranscriptEvent } from './transcript'
+import { isPlanId } from './demo-plans'
 import { isBotId, parseAccountInput, parseColleagueInput, parseJoinInput } from './validate'
 import { elevenLabsSpeaker } from './voice-speech'
 import { isVoiceId } from './voices'
@@ -166,6 +176,101 @@ async function desktopRoute(
       ? answer(await stub.join(context, input.value))
       : json(400, { error: input.error })
   }
+  if (path === '/browsers' && method === 'GET') {
+    return json(200, { browsers: await stub.browserDevices(context) })
+  }
+  if (path === '/browsers' && method === 'POST') {
+    return json(200, await stub.browserPair(context))
+  }
+  const browser = /^\/browsers\/([\w-]{8,64})$/.exec(path)
+  if (browser && method === 'DELETE') {
+    return (await stub.browserRemove(context, browser[1]!)) ? json(204) : notFound()
+  }
+  const plans = /^\/colleagues\/([^/]+)\/demos(?:\/([^/]+))?$/.exec(path)
+  if (plans) {
+    const botId = decodeURIComponent(plans[1]!)
+    const id = plans[2] ? decodeURIComponent(plans[2]) : null
+    if (!isBotId(botId) || (id !== null && !isPlanId(id))) {
+      return json(400, { error: 'invalid_demo' })
+    }
+    if (!id && method === 'GET') {
+      return answer(await stub.demoPlans(context, botId))
+    }
+    if (id && method === 'PUT') {
+      return answer(await stub.saveDemoPlan(context, botId, id, await readJson(request)))
+    }
+    if (id && method === 'DELETE') {
+      return (await stub.removeDemoPlan(context, botId, id)) ? json(204) : notFound()
+    }
+    return json(405, { error: 'method_not_allowed' })
+  }
+  const stageAction = /^\/([\w-]{8,80})\/stage\/([^/]+)\/(browser|demo|rehearse)$/.exec(path)
+  if (stageAction && method === 'POST') {
+    const meetingId = stageAction[1]!
+    const botId = decodeURIComponent(stageAction[2]!)
+    if (!isBotId(botId)) {
+      return json(400, { error: 'invalid_colleague' })
+    }
+    const body = await readJson(request)
+    if (stageAction[3] === 'browser') {
+      return answer(await stub.stageBrowse(context, meetingId, botId, body))
+    }
+    const input = (body ?? {}) as { id?: unknown; question?: unknown; fresh?: unknown }
+    if (stageAction[3] === 'demo') {
+      return typeof input.id === 'string' && isPlanId(input.id)
+        ? answer(await stub.stageStartDemo(context, meetingId, botId, input.id))
+        : json(400, { error: 'invalid_demo' })
+    }
+    const question = typeof input.question === 'string' ? input.question.trim() : ''
+    return question
+      ? answer(await stub.stageRehearse(context, meetingId, botId, question, input.fresh === true))
+      : json(400, { error: 'question_required' })
+  }
+  const stageMatch = /^\/([\w-]{8,80})\/stage\/([^/]+)(\/control)?$/.exec(path)
+  if (stageMatch) {
+    const meetingId = stageMatch[1]!
+    const botId = decodeURIComponent(stageMatch[2]!)
+    if (!isBotId(botId)) {
+      return json(400, { error: 'invalid_colleague' })
+    }
+    if (!stageMatch[3] && method === 'GET') {
+      return answer(await stub.stageGet(context, meetingId, botId))
+    }
+    if (!stageMatch[3] && method === 'PUT') {
+      const body = (await readJson(request)) as
+        | { scenes?: unknown; mode?: unknown; index?: unknown }
+        | undefined
+      const index = Number(body?.index)
+      return answer(
+        await stub.stageShow(
+          context,
+          meetingId,
+          botId,
+          body?.scenes,
+          body?.mode === 'append' ? 'append' : 'replace',
+          Number.isInteger(index) ? index : undefined
+        )
+      )
+    }
+    if (stageMatch[3] && method === 'POST') {
+      const body = (await readJson(request)) as { action?: unknown; index?: unknown } | undefined
+      const index = Number(body?.index)
+      const action =
+        body?.action === 'go' && Number.isInteger(index)
+          ? ({ kind: 'go', index } as const)
+          : body?.action === 'stop'
+            ? ({ kind: 'stop' } as const)
+            : body?.action === 'share'
+              ? ({ kind: 'share' } as const)
+              : body?.action === 'pause' || body?.action === 'resume'
+                ? ({ kind: 'pause', paused: body.action === 'pause' } as const)
+                : null
+      return action
+        ? answer(await stub.stageControl(context, meetingId, botId, action))
+        : json(400, { error: 'invalid_action' })
+    }
+    return json(405, { error: 'method_not_allowed' })
+  }
   const followUp = /^\/([\w-]{8,64})\/follow-up$/.exec(path)
   if (followUp && method === 'POST') {
     const body = (await readJson(request)) as { fresh?: unknown; when?: unknown } | undefined
@@ -224,7 +329,8 @@ async function tileRoute(
     return notFound()
   }
   const claims = await readToken<TileClaims>(secret, match[1]!)
-  if (!claims?.b) {
+  // Only a tile's own token: a Stage or browser token for the same colleague opens nothing here.
+  if (!claims?.b || 'k' in claims) {
     return json(403, { error: 'expired' })
   }
   const stub = accounts(env, claims.a)
@@ -260,6 +366,81 @@ async function tileRoute(
     liveUrl: `${base.replace(/^http/, 'ws')}/live`,
     fontUrl: `${config.publicUrl}/tile/font.woff2`
   })
+}
+
+async function stageRoute(
+  env: Env,
+  request: Request,
+  url: URL,
+  config: ServiceConfig
+): Promise<Response> {
+  if (url.pathname === '/stage/font.woff2' || url.pathname === '/stage/mono.woff2') {
+    return new Response(url.pathname.endsWith('mono.woff2') ? monoData : fontData, {
+      headers: {
+        'content-type': 'font/woff2',
+        'cache-control': 'public, max-age=604800, immutable'
+      }
+    })
+  }
+  const match = /^\/stage\/([\w-]+\.[\w-]+)(\/avatar|\/live)?$/.exec(url.pathname)
+  const secret = env.TILE_SECRET
+  if (!match || !secret) {
+    return notFound()
+  }
+  const claims = await readToken<StageClaims>(secret, match[1]!)
+  if (claims?.k !== 'stage' || !claims.b) {
+    return json(403, { error: 'expired' })
+  }
+  const stub = accounts(env, claims.a)
+  if (match[2] === '/live') {
+    if (request.headers.get('upgrade') !== 'websocket') {
+      return json(426, { error: 'upgrade_required' })
+    }
+    const forwarded = new Request(request.url, { headers: request.headers })
+    forwarded.headers.set('x-meetings-socket', 'stage')
+    forwarded.headers.set('x-meetings-meeting', claims.m)
+    forwarded.headers.set('x-meetings-bot', claims.b)
+    return stub.fetch(forwarded)
+  }
+  if (match[2] === '/avatar') {
+    const png = await stub.avatar(claims.b)
+    return png
+      ? new Response(png, {
+          headers: { 'content-type': 'image/png', 'cache-control': 'private, max-age=600' }
+        })
+      : notFound()
+  }
+  const page = await stub.stagePage(claims.m, claims.b)
+  if (!page) {
+    return notFound()
+  }
+  const base = `${config.publicUrl}/stage/${match[1]}`
+  return stagePage({
+    name: page.profile.name,
+    color: page.profile.color ?? '#ff5c8a',
+    productName: PRODUCT_NAME,
+    showMark: true,
+    avatarUrl: page.hasAvatar ? `${base}/avatar?v=${page.profile.avatarRev ?? 0}` : null,
+    liveUrl: `${base.replace(/^http/, 'ws')}/live`,
+    fontUrl: `${config.publicUrl}/stage/font.woff2`,
+    monoUrl: `${config.publicUrl}/stage/mono.woff2`
+  })
+}
+
+/** The Pintella™ demo extension's live socket: its token says which account and which browser. */
+async function browserLive(env: Env, request: Request, url: URL): Promise<Response> {
+  if (request.headers.get('upgrade') !== 'websocket') {
+    return json(426, { error: 'upgrade_required' })
+  }
+  const token = url.searchParams.get('token') ?? ''
+  const claims = env.TILE_SECRET ? await readToken<BrowserClaims>(env.TILE_SECRET, token) : null
+  if (claims?.k !== 'browser' || !claims.a || !claims.d) {
+    return json(403, { error: 'expired' })
+  }
+  const forwarded = new Request(request.url, { headers: request.headers })
+  forwarded.headers.set('x-meetings-socket', 'browser')
+  forwarded.headers.set('x-meetings-device', claims.d)
+  return accounts(env, claims.a).fetch(forwarded)
 }
 
 type StatusWebhook = {
@@ -397,6 +578,15 @@ export default {
       }
       if (url.pathname.startsWith('/tile/') && request.method === 'GET') {
         return await tileRoute(env, request, url, config)
+      }
+      if (url.pathname.startsWith('/stage/') && request.method === 'GET') {
+        return await stageRoute(env, request, url, config)
+      }
+      if (url.pathname === '/v1/browser/live') {
+        return await browserLive(env, request, url)
+      }
+      if (url.pathname === '/connect' && request.method === 'GET') {
+        return connectPage(config.publicUrl)
       }
       if (url.pathname === '/v1/recall/status' && request.method === 'POST') {
         return await recallStatus(env, request)

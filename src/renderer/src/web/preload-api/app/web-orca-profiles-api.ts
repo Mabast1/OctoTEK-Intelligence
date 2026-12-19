@@ -96,7 +96,18 @@ export function createWebOrcaProfilesApi(): Partial<PreloadApi> {
       removeAllMeetings: async () => ({ ok: false, error: MEETINGS_OFF }),
       openMeetingMail: async () => false,
       watchMeetings: async () => undefined,
-      onMeetingEvent: () => noopUnsubscribe
+      onMeetingEvent: () => noopUnsubscribe,
+      meetingBrowsers: async () => ({ ok: false, error: MEETINGS_OFF }),
+      connectMeetingBrowser: async () => ({ ok: false, error: MEETINGS_OFF }),
+      removeMeetingBrowser: async () => ({ ok: false, error: MEETINGS_OFF }),
+      demoPlans: async () => ({ ok: false, error: MEETINGS_OFF }),
+      saveDemoPlan: async () => ({ ok: false, error: MEETINGS_OFF }),
+      removeDemoPlan: async () => ({ ok: false, error: MEETINGS_OFF }),
+      meetingStage: async () => ({ ok: false, error: MEETINGS_OFF }),
+      meetingStageControl: async () => ({ ok: false, error: MEETINGS_OFF }),
+      startDemo: async () => ({ ok: false, error: MEETINGS_OFF }),
+      rehearseDemo: async () => ({ ok: false, error: MEETINGS_OFF }),
+      openStagePreview: async () => false
     }
   }
 }

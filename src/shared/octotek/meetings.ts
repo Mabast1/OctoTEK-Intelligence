@@ -1,6 +1,8 @@
 // Pintella™ meetings: colleagues joining Zoom, Google Meet and Microsoft Teams calls. The shapes the
 // meetings service (octotek-cloud/meetings) sends, and what the app's Meetings tab reads over IPC.
 
+import type { StageLiveState } from './meeting-demos'
+
 export const OCTOTEK_MEETINGS_EVENT_CHANNEL = 'octotekMeetings:event'
 export const OCTOTEK_MEETINGS_IPC_CHANNELS = [
   'octotekMeetings:status',
@@ -17,7 +19,18 @@ export const OCTOTEK_MEETINGS_IPC_CHANNELS = [
   'octotekMeetings:followUp',
   'octotekMeetings:removeAll',
   'octotekMeetings:openMail',
-  'octotekMeetings:watch'
+  'octotekMeetings:watch',
+  'octotekMeetings:browsers',
+  'octotekMeetings:connectBrowser',
+  'octotekMeetings:removeBrowser',
+  'octotekMeetings:demoPlans',
+  'octotekMeetings:saveDemoPlan',
+  'octotekMeetings:removeDemoPlan',
+  'octotekMeetings:stage',
+  'octotekMeetings:stageControl',
+  'octotekMeetings:startDemo',
+  'octotekMeetings:rehearse',
+  'octotekMeetings:openStagePreview'
 ] as const
 
 export type MeetingPlatform = 'zoom' | 'google_meet' | 'microsoft_teams'
@@ -198,6 +211,7 @@ export type MeetingLiveEvent = { meetingId: string } & (
   | { type: 'voice'; botId: string; state: 'thinking' | 'checking' | 'speaking' | 'idle' }
   | { type: 'hush'; botId: string }
   | { type: 'noticed'; noticed: MeetingNoticed }
+  | { type: 'stage'; botId: string; stage: StageLiveState }
 )
 
 const ACTIVE: ReadonlySet<MeetingState> = new Set(['joining', 'waiting_room', 'in_call'])

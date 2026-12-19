@@ -31,6 +31,9 @@ import { LiveMeetingCard } from './LiveMeetingCard'
 import { MeetingDetailView } from './MeetingDetailView'
 import { MeetingVoiceSettings } from './MeetingVoiceSettings'
 import { MeetingDataControls } from './MeetingDataControls'
+import { MeetingDemos } from './MeetingDemos'
+import { DemoRehearsal } from './DemoRehearsal'
+import type { DemoPlan } from '../../../../../shared/octotek/meeting-demos'
 import { useColleagueMeetings } from './use-colleague-meetings'
 
 export default function BotMeetingsPanel(): React.JSX.Element | null {
@@ -75,6 +78,7 @@ function BotMeetingsBody({ bot }: { bot: Bot }): React.JSX.Element {
   const t = useTranslate()
   const meetings = useColleagueMeetings(bot.id)
   const [openId, setOpenId] = useState<string | null>(null)
+  const [rehearsing, setRehearsing] = useState<DemoPlan | null>(null)
   const { reload } = meetings
   // Its call tile shows its picture: drawn here if no connector drew it yet, then sent on by a reload.
   useEffect(() => drawBotIconForMeetings(bot, () => void reload()), [bot, reload])
@@ -98,6 +102,9 @@ function BotMeetingsBody({ bot }: { bot: Bot }): React.JSX.Element {
         ) : null}
       </div>
     )
+  }
+  if (rehearsing) {
+    return <DemoRehearsal bot={bot} plan={rehearsing} onBack={() => setRehearsing(null)} />
   }
   const open = openId ? status.meetings.find((entry) => entry.id === openId) : undefined
   if (open) {
@@ -167,6 +174,7 @@ function BotMeetingsBody({ bot }: { bot: Bot }): React.JSX.Element {
       ) : null}
       <InviteAddress bot={bot} status={status} onStatus={meetings.setStatus} />
       <MeetingVoiceSettings bot={bot} status={status} onStatus={meetings.setStatus} />
+      <MeetingDemos bot={bot} onRehearse={setRehearsing} />
       <section className="flex flex-col gap-0.5">
         <MeetingSectionLabel>{t('bots.meetings.past', 'Past meetings')}</MeetingSectionLabel>
         {past.length === 0 ? (

@@ -3,6 +3,10 @@
 
 export type TileClaims = { a: string; m: string; b: string; e: number }
 export type RealtimeClaims = { a: string; m: string; k: 'rt'; e: number }
+/** The Stage page a bot shares as its screen. */
+export type StageClaims = { a: string; m: string; b: string; k: 'stage'; e: number }
+/** A browser the owner connected with the Pintella™ demo extension; d names it so it can be removed. */
+export type BrowserClaims = { a: string; k: 'browser'; d: string; e: number }
 
 const encoder = new TextEncoder()
 
@@ -32,7 +36,7 @@ async function hmacKey(secret: string): Promise<CryptoKey> {
 
 export async function signToken(
   secret: string,
-  claims: TileClaims | RealtimeClaims
+  claims: TileClaims | RealtimeClaims | StageClaims | BrowserClaims
 ): Promise<string> {
   const body = toBase64Url(encoder.encode(JSON.stringify(claims)))
   const signature = new Uint8Array(
