@@ -129,6 +129,17 @@ async function desktopRoute(
   if (path === '/colleagues' && method === 'GET') {
     return json(200, { colleagues: await stub.colleagues(context) })
   }
+  const still = /^\/colleagues\/([^/]+)\/still$/.exec(path)
+  if (still && method === 'PUT') {
+    const botId = decodeURIComponent(still[1]!)
+    if (!isBotId(botId)) {
+      return json(400, { error: 'invalid_colleague' })
+    }
+    if (Number(request.headers.get('content-length') ?? '0') > 1024 * 1024) {
+      return json(413, { error: 'jpeg_up_to_1mb' })
+    }
+    return answer(await stub.saveStill(context, botId, await request.arrayBuffer()))
+  }
   const colleague = /^\/colleagues\/([^/]+)(\/avatar)?$/.exec(path)
   if (colleague) {
     const botId = decodeURIComponent(colleague[1]!)
