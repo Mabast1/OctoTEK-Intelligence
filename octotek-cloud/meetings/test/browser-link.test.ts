@@ -24,7 +24,9 @@ describe('the owner browser link', () => {
       meetingId: 'preview-1',
       botId: 'bot-a'
     })
-    expect(checkFrame(frame({ type: 'frame', m: 'preview-1', b: 'bot-a' }, [0x3c, 0x68, 1, 2]))).toBeNull()
+    expect(
+      checkFrame(frame({ type: 'frame', m: 'preview-1', b: 'bot-a' }, [0x3c, 0x68, 1, 2]))
+    ).toBeNull()
     expect(checkFrame(frame({ type: 'other', m: 'm', b: 'b' }, jpeg))).toBeNull()
     const lying = new Uint8Array(frame({ type: 'frame', m: 'm', b: 'b' }, jpeg))
     new DataView(lying.buffer).setUint32(0, 9_999)
@@ -32,7 +34,10 @@ describe('the owner browser link', () => {
   })
 
   it('keeps a demo on its sites', () => {
-    const allow = allowedHosts('https://app.acme.com/start', ['*.auth.acme.io', 'javascript:alert(1)'])
+    const allow = allowedHosts('https://app.acme.com/start', [
+      '*.auth.acme.io',
+      'javascript:alert(1)'
+    ])
     expect(allow).toEqual(['app.acme.com', 'auth.acme.io'])
     expect(hostAllowed('https://app.acme.com/x', allow)).toBe(true)
     expect(hostAllowed('https://eu.app.acme.com/x', allow)).toBe(true)
@@ -44,7 +49,13 @@ describe('the owner browser link', () => {
   })
 
   it('never lets the colleague press what changes real things', () => {
-    for (const name of ['Delete account', 'Send invoice', 'Pay now', 'Place order', 'Merge pull request']) {
+    for (const name of [
+      'Delete account',
+      'Send invoice',
+      'Pay now',
+      'Place order',
+      'Merge pull request'
+    ]) {
       expect(isRiskyLabel(name)).toBe(true)
     }
     for (const name of ['Settings', 'Search', 'Open report', 'Next']) {
@@ -53,10 +64,15 @@ describe('the owner browser link', () => {
   })
 
   it('accepts only element ids and http pages from the colleague', () => {
-    expect(parseBrowserAction({ action: 'click', element: 'e12' })).toEqual({ action: 'click', el: 'e12' })
+    expect(parseBrowserAction({ action: 'click', element: 'e12' })).toEqual({
+      action: 'click',
+      el: 'e12'
+    })
     expect(typeof parseBrowserAction({ action: 'click', element: 'e1"><script>' })).toBe('string')
     expect(typeof parseBrowserAction({ action: 'open', url: 'javascript:alert(1)' })).toBe('string')
-    expect(typeof parseBrowserAction({ action: 'open', url: 'https://u:p@acme.com/' })).toBe('string')
+    expect(typeof parseBrowserAction({ action: 'open', url: 'https://u:p@acme.com/' })).toBe(
+      'string'
+    )
     expect(typeof parseBrowserAction({ action: 'press', key: 'F12' })).toBe('string')
   })
 

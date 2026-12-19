@@ -4,25 +4,88 @@
     <meta charset="utf-8" />
     <title>Pintella™ demos</title>
     <style>
-      * { box-sizing: border-box; margin: 0; }
-      body { width: 300px; padding: 18px; background: #15141c; color: #f4f2fb; font: 400 14px/1.5 system-ui, sans-serif; }
-      header { display: flex; align-items: center; gap: 10px; margin-bottom: 14px; font-weight: 600; font-size: 15px; }
-      header img { width: 22px; height: 22px; border-radius: 6px; }
-      .row { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(255,255,255,.05); }
-      .dot { width: 8px; height: 8px; border-radius: 50%; background: #77748a; flex: none; }
-      .on .dot { background: #3ddc97; }
-      .live .dot { background: #e5484d; box-shadow: 0 0 10px #e5484d; }
-      p { color: #a9a6bb; margin-top: 10px; font-size: 13px; }
-      .actions { display: flex; gap: 8px; margin-top: 14px; }
-      button { flex: 1; padding: 8px 10px; border: 1px solid rgba(255,255,255,.12); border-radius: 8px; background: rgba(255,255,255,.06); color: inherit; font: inherit; cursor: pointer; }
-      button:hover { background: rgba(255,255,255,.1); }
-      [hidden] { display: none !important; }
+      * {
+        box-sizing: border-box;
+        margin: 0;
+      }
+      body {
+        width: 300px;
+        padding: 18px;
+        background: #15141c;
+        color: #f4f2fb;
+        font:
+          400 14px/1.5 system-ui,
+          sans-serif;
+      }
+      header {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        margin-bottom: 14px;
+        font-weight: 600;
+        font-size: 15px;
+      }
+      header img {
+        width: 22px;
+        height: 22px;
+        border-radius: 6px;
+      }
+      .row {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        padding: 10px 12px;
+        border-radius: 10px;
+        background: rgba(255, 255, 255, 0.05);
+      }
+      .dot {
+        width: 8px;
+        height: 8px;
+        border-radius: 50%;
+        background: #77748a;
+        flex: none;
+      }
+      .on .dot {
+        background: #3ddc97;
+      }
+      .live .dot {
+        background: #e5484d;
+        box-shadow: 0 0 10px #e5484d;
+      }
+      p {
+        color: #a9a6bb;
+        margin-top: 10px;
+        font-size: 13px;
+      }
+      .actions {
+        display: flex;
+        gap: 8px;
+        margin-top: 14px;
+      }
+      button {
+        flex: 1;
+        padding: 8px 10px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.06);
+        color: inherit;
+        font: inherit;
+        cursor: pointer;
+      }
+      button:hover {
+        background: rgba(255, 255, 255, 0.1);
+      }
+      [hidden] {
+        display: none !important;
+      }
     </style>
   </head>
   <body>
     <header><img src="icons/icon-32.png" alt="" />Pintella™ demos</header>
     <div id="status" class="row"><span class="dot"></span><span id="words">Checking...</span></div>
-    <div id="demo" class="row live" style="margin-top: 8px" hidden><span class="dot"></span><span id="demo-words"></span></div>
+    <div id="demo" class="row live" style="margin-top: 8px" hidden>
+      <span class="dot"></span><span id="demo-words"></span>
+    </div>
     <p id="hint"></p>
     <div class="actions">
       <button id="stop" hidden>Stop demo</button>

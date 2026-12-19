@@ -9,6 +9,14 @@ import type {
   AnswersMode
 } from '../../../shared/octotek/meetings'
 import type {
+  ConnectedBrowser,
+  DemoPlan,
+  DemoPlanInput,
+  RehearsalTurn,
+  StageAction,
+  StageView
+} from '../../../shared/octotek/meeting-demos'
+import type {
   AccountDeletionPreviewResult,
   AccountDeletionStartArgs,
   AccountDeletionStartResult
@@ -116,4 +124,33 @@ export type OrcaProfileApi = {
   openMeetingMail: (draft: { to: string[]; subject: string; body: string }) => Promise<boolean>
   watchMeetings: (on: boolean) => Promise<void>
   onMeetingEvent: (callback: (event: MeetingLiveEvent) => void) => () => void
+  /** Pintella: browsers connected for demos, demo plans and the Stage a colleague shares. */
+  meetingBrowsers: () => Promise<MeetingsActionResult<ConnectedBrowser[]>>
+  connectMeetingBrowser: () => Promise<MeetingsActionResult<true>>
+  removeMeetingBrowser: (device: string) => Promise<MeetingsActionResult<true>>
+  demoPlans: (botId: string) => Promise<MeetingsActionResult<DemoPlan[]>>
+  saveDemoPlan: (
+    botId: string,
+    planId: string,
+    input: DemoPlanInput
+  ) => Promise<MeetingsActionResult<DemoPlan>>
+  removeDemoPlan: (botId: string, planId: string) => Promise<MeetingsActionResult<true>>
+  meetingStage: (meetingId: string, botId: string) => Promise<MeetingsActionResult<StageView>>
+  meetingStageControl: (
+    meetingId: string,
+    botId: string,
+    action: StageAction
+  ) => Promise<MeetingsActionResult<StageView>>
+  startDemo: (
+    meetingId: string,
+    botId: string,
+    planId: string
+  ) => Promise<MeetingsActionResult<StageView>>
+  rehearseDemo: (
+    meetingId: string,
+    botId: string,
+    question: string,
+    fresh: boolean
+  ) => Promise<MeetingsActionResult<{ text: string; turns: RehearsalTurn[] }>>
+  openStagePreview: (url: string) => Promise<boolean>
 }

@@ -159,8 +159,15 @@ export const NOT_CONNECTED =
 export function allowedHosts(startUrl: string, extra: readonly string[] = []): string[] {
   const hosts = new Set<string>()
   const add = (raw: string) => {
-    const host = raw.trim().toLowerCase().replace(/^\*\./, '').replace(/^www\./, '')
-    if (/^[a-z0-9.-]{1,253}(:\d{1,5})?$/.test(host) && host.includes('.') !== host.startsWith('.')) {
+    const host = raw
+      .trim()
+      .toLowerCase()
+      .replace(/^\*\./, '')
+      .replace(/^www\./, '')
+    if (
+      /^[a-z0-9.-]{1,253}(:\d{1,5})?$/.test(host) &&
+      host.includes('.') !== host.startsWith('.')
+    ) {
       hosts.add(host)
     } else if (/^localhost(:\d{1,5})?$/.test(host)) {
       hosts.add(host)
@@ -292,7 +299,9 @@ export function describePage(page: BrowserPage | null | undefined): string {
   return [
     `Browser tab: ${page.title || '(untitled)'} - ${page.url}`,
     page.blocked ? `Last navigation was stopped: ${page.blocked}` : '',
-    lines.length ? `Parts in view you can point at or use:\n${lines.join('\n')}` : 'Nothing to point at in view.',
+    lines.length
+      ? `Parts in view you can point at or use:\n${lines.join('\n')}`
+      : 'Nothing to point at in view.',
     page.text ? `Words in view:\n${page.text.slice(0, 2500)}` : ''
   ]
     .filter(Boolean)
@@ -324,7 +333,11 @@ export function checkFrame(data: ArrayBuffer): { meetingId: string; botId: strin
   }
   const view = new DataView(data)
   const headerLength = view.getUint32(0)
-  if (headerLength < 2 || headerLength > MAX_HEADER_BYTES || 4 + headerLength + 4 > data.byteLength) {
+  if (
+    headerLength < 2 ||
+    headerLength > MAX_HEADER_BYTES ||
+    4 + headerLength + 4 > data.byteLength
+  ) {
     return null
   }
   const bytes = new Uint8Array(data)
@@ -402,7 +415,8 @@ export function browserMessage(
 /** The colleague's browser request (from its tool), checked; a string says what is wrong. */
 export function parseBrowserAction(raw: unknown): BrowserAction | string {
   const input = (raw && typeof raw === 'object' ? raw : {}) as Record<string, unknown>
-  const el = typeof input.element === 'string' && /^e\d{1,5}$/.test(input.element) ? input.element : null
+  const el =
+    typeof input.element === 'string' && /^e\d{1,5}$/.test(input.element) ? input.element : null
   switch (input.action) {
     case 'look':
       return { action: 'look' }

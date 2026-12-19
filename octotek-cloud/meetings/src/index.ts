@@ -365,7 +365,10 @@ async function stageRoute(
 ): Promise<Response> {
   if (url.pathname === '/stage/font.woff2' || url.pathname === '/stage/mono.woff2') {
     return new Response(url.pathname.endsWith('mono.woff2') ? monoData : fontData, {
-      headers: { 'content-type': 'font/woff2', 'cache-control': 'public, max-age=604800, immutable' }
+      headers: {
+        'content-type': 'font/woff2',
+        'cache-control': 'public, max-age=604800, immutable'
+      }
     })
   }
   const match = /^\/stage\/([\w-]+\.[\w-]+)(\/avatar|\/live)?$/.exec(url.pathname)

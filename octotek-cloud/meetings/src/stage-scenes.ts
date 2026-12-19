@@ -32,7 +32,9 @@ const MAX_POINTS = 60
 const MAX_SERIES = 6
 
 function text(value: unknown, max: number): string | null {
-  return typeof value === 'string' && value.trim() ? value.replace(/\r\n?/g, '\n').slice(0, max) : null
+  return typeof value === 'string' && value.trim()
+    ? value.replace(/\r\n?/g, '\n').slice(0, max)
+    : null
 }
 
 function optionalText(value: unknown, max: number): string | undefined {
@@ -134,9 +136,16 @@ export function parseScene(raw: unknown): StageScene | null {
     case 'browser': {
       const url = demoUrl(input.url)
       const allow = Array.isArray(input.allow)
-        ? input.allow.filter((host): host is string => typeof host === 'string' && host.length <= 253).slice(0, 20)
+        ? input.allow
+            .filter((host): host is string => typeof host === 'string' && host.length <= 253)
+            .slice(0, 20)
         : []
-      return { kind: 'browser', ...withTitle, ...(url ? { url } : {}), ...(allow.length ? { allow } : {}) }
+      return {
+        kind: 'browser',
+        ...withTitle,
+        ...(url ? { url } : {}),
+        ...(allow.length ? { allow } : {})
+      }
     }
     default:
       return null
@@ -167,7 +176,10 @@ function inline(source: string): string {
     .replace(/\*\*([^*]+)\*\*/g, '<b>$1</b>')
     .replace(/(^|[\s(])\*([^*\s][^*]*)\*/g, '$1<i>$2</i>')
     .replace(/(^|[\s(])_([^_\s][^_]*)_/g, '$1<i>$2</i>')
-  return out.replace(/\u0000(\d+)\u0000/g, (_, index: string) => `<code>${codes[Number(index)]}</code>`)
+  return out.replace(
+    /\u0000(\d+)\u0000/g,
+    (_, index: string) => `<code>${codes[Number(index)]}</code>`
+  )
 }
 
 /** A small, strict markdown: headings, paragraphs, lists, quotes, code blocks, rules. */
@@ -472,7 +484,10 @@ export function describeScene(scene: StageScene, index: number, count: number): 
       return `${where}: image${scene.title ? ` "${scene.title}"` : ''}. Parts: img${scene.caption ? ', cap' : ''}.`
     case 'chart':
       return `${where}: ${scene.type} chart${scene.title ? ` "${scene.title}"` : ''}. Labels: ${scene.labels.join(', ')}. Series: ${scene.series
-        .map((series, s) => `${series.name || `series ${s}`} (s${s}-0..s${s}-${series.values.length - 1}: ${series.values.join(', ')})`)
+        .map(
+          (series, s) =>
+            `${series.name || `series ${s}`} (s${s}-0..s${s}-${series.values.length - 1}: ${series.values.join(', ')})`
+        )
         .join('; ')}.`
     case 'browser':
       return `${where}: a live browser tab${scene.url ? ` (started at ${scene.url})` : ''}.`

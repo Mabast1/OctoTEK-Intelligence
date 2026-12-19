@@ -106,5 +106,21 @@ export const orcaProfilesApi = {
     const listener = (_event: unknown, event: MeetingLiveEvent): void => callback(event)
     ipcRenderer.on(OCTOTEK_MEETINGS_EVENT_CHANNEL, listener)
     return () => ipcRenderer.removeListener(OCTOTEK_MEETINGS_EVENT_CHANNEL, listener)
-  }
+  },
+  meetingBrowsers: () => ipcRenderer.invoke('octotekMeetings:browsers'),
+  connectMeetingBrowser: () => ipcRenderer.invoke('octotekMeetings:connectBrowser'),
+  removeMeetingBrowser: (device) => ipcRenderer.invoke('octotekMeetings:removeBrowser', device),
+  demoPlans: (botId) => ipcRenderer.invoke('octotekMeetings:demoPlans', botId),
+  saveDemoPlan: (botId, planId, input) =>
+    ipcRenderer.invoke('octotekMeetings:saveDemoPlan', botId, planId, input),
+  removeDemoPlan: (botId, planId) =>
+    ipcRenderer.invoke('octotekMeetings:removeDemoPlan', botId, planId),
+  meetingStage: (meetingId, botId) => ipcRenderer.invoke('octotekMeetings:stage', meetingId, botId),
+  meetingStageControl: (meetingId, botId, action) =>
+    ipcRenderer.invoke('octotekMeetings:stageControl', meetingId, botId, action),
+  startDemo: (meetingId, botId, planId) =>
+    ipcRenderer.invoke('octotekMeetings:startDemo', meetingId, botId, planId),
+  rehearseDemo: (meetingId, botId, question, fresh) =>
+    ipcRenderer.invoke('octotekMeetings:rehearse', meetingId, botId, question, fresh),
+  openStagePreview: (url) => ipcRenderer.invoke('octotekMeetings:openStagePreview', url)
 } satisfies PreloadApi['orcaProfiles']

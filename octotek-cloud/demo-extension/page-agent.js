@@ -37,8 +37,7 @@ export function pageAgent(command) {
       return sum % 10 === 0
     }
     const isSecret = (match) => (/^[\d -]+$/.test(match) ? luhn(match) : true)
-    const hide = (text) =>
-      text.replace(SECRET, (match) => (isSecret(match) ? '[hidden]' : match))
+    const hide = (text) => text.replace(SECRET, (match) => (isSecret(match) ? '[hidden]' : match))
 
     // Fields that hold secrets are blurred by a style sheet; secrets in text get a blurred box drawn
     // over them, so the page's own nodes are never changed.
@@ -62,15 +61,23 @@ export function pageAgent(command) {
     }
 
     const textNodes = () => {
-      const walker = document.createTreeWalker(document.body || document.documentElement, NodeFilter.SHOW_TEXT, {
-        acceptNode: (node) => {
-          const parent = node.parentElement
-          if (!parent || !node.nodeValue.trim() || parent.closest('script,style,noscript,template')) {
-            return NodeFilter.FILTER_REJECT
+      const walker = document.createTreeWalker(
+        document.body || document.documentElement,
+        NodeFilter.SHOW_TEXT,
+        {
+          acceptNode: (node) => {
+            const parent = node.parentElement
+            if (
+              !parent ||
+              !node.nodeValue.trim() ||
+              parent.closest('script,style,noscript,template')
+            ) {
+              return NodeFilter.FILTER_REJECT
+            }
+            return NodeFilter.FILTER_ACCEPT
           }
-          return NodeFilter.FILTER_ACCEPT
         }
-      })
+      )
       const nodes = []
       for (let node = walker.nextNode(); node && nodes.length < 4000; node = walker.nextNode()) {
         nodes.push(node)
@@ -206,7 +213,8 @@ export function pageAgent(command) {
       }
     }
 
-    const fullyInView = (r) => r.top >= 8 && r.bottom <= innerHeight - 8 && r.left >= 0 && r.right <= innerWidth
+    const fullyInView = (r) =>
+      r.top >= 8 && r.bottom <= innerHeight - 8 && r.left >= 0 && r.right <= innerWidth
 
     W.__pintellaDemo = {
       snapshot,
@@ -235,7 +243,9 @@ export function pageAgent(command) {
           role,
           typable:
             role === 'field' || role === 'textbox' || role === 'combobox' || el.isContentEditable,
-          secret: role === 'password field' || el.matches('[autocomplete^="cc-"],[data-private],[data-sensitive]')
+          secret:
+            role === 'password field' ||
+            el.matches('[autocomplete^="cc-"],[data-private],[data-sensitive]')
         }
       }
     }

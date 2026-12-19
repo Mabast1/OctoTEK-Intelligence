@@ -45,8 +45,16 @@ export function parsePlan(id: string, raw: unknown, now: number): DemoPlan | str
   if (input.url && !url) {
     return 'invalid_url'
   }
-  const scenes = parseScenes(input.scenes).filter((scene) => scene.kind !== 'browser').slice(0, 12)
-  const allow = url && Array.isArray(input.allow) ? allowedHosts(url, input.allow.filter((host): host is string => typeof host === 'string')).slice(1) : []
+  const scenes = parseScenes(input.scenes)
+    .filter((scene) => scene.kind !== 'browser')
+    .slice(0, 12)
+  const allow =
+    url && Array.isArray(input.allow)
+      ? allowedHosts(
+          url,
+          input.allow.filter((host): host is string => typeof host === 'string')
+        ).slice(1)
+      : []
   const talkingPoints =
     typeof input.talkingPoints === 'string'
       ? input.talkingPoints.replace(/\r\n?/g, '\n').trim().slice(0, 4000)
@@ -71,7 +79,14 @@ export function planScenes(plan: DemoPlan): StageScene[] {
   return [
     ...plan.scenes,
     ...(plan.url
-      ? [{ kind: 'browser' as const, title: plan.title, url: plan.url, ...(plan.allow ? { allow: plan.allow } : {}) }]
+      ? [
+          {
+            kind: 'browser' as const,
+            title: plan.title,
+            url: plan.url,
+            ...(plan.allow ? { allow: plan.allow } : {})
+          }
+        ]
       : [])
   ]
 }

@@ -9,6 +9,8 @@ import {
 } from '../../../shared/octotek/meetings'
 import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import * as meetings from '../../octotek/meetings/desktop-meetings'
+import * as demos from '../../octotek/meetings/meetings-demos'
+import type { DemoPlanInput, StageAction } from '../../../shared/octotek/meeting-demos'
 
 const ID = /^[\w.:-]{1,128}$/
 const EMAIL = /^[^\s@,;<>"]{1,64}@[^\s@,;<>"]{1,190}$/
@@ -22,6 +24,51 @@ const id = (value: unknown): string | null =>
 const bad = { ok: false as const, error: 'invalid_request' }
 const fields = (value: unknown): Record<string, unknown> =>
   typeof value === 'object' && value !== null ? Object.fromEntries(Object.entries(value)) : {}
+const DEVICE = /^[\w-]{8,64}$/
+const PLAN = /^[a-z0-9][a-z0-9-]{0,39}$/
+const plan = (value: unknown): string | null =>
+  typeof value === 'string' && PLAN.test(value) ? value : null
+const words = (value: unknown, max: number): string =>
+  typeof value === 'string' ? value.trim().slice(0, max) : ''
+
+function planInput(value: unknown): DemoPlanInput | null {
+  const input = fields(value)
+  const opening = fields(input.opening)
+  const title = words(input.title, 80)
+  if (!title) {
+    return null
+  }
+  return {
+    title,
+    summary: words(input.summary, 300),
+    url: words(input.url, 2000),
+    allow: Array.isArray(input.allow)
+      ? input.allow
+          .map((host) => words(host, 253))
+          .filter(Boolean)
+          .slice(0, 20)
+      : [],
+    opening: { title: words(opening.title, 140), subtitle: words(opening.subtitle, 280) },
+    talkingPoints: words(input.talkingPoints, 4000)
+  }
+}
+
+function stageAction(value: unknown): StageAction | null {
+  const input = fields(value)
+  switch (input.action) {
+    case 'go':
+      return Number.isInteger(input.index) && Number(input.index) >= 0
+        ? { action: 'go', index: Number(input.index) }
+        : null
+    case 'stop':
+    case 'share':
+    case 'pause':
+    case 'resume':
+      return { action: input.action }
+    default:
+      return null
+  }
+}
 
 export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
   // Open Meetings tabs per window, so a window that closes without saying so stops its share.
@@ -147,4 +194,65 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
     }
   )
   ipc.handle('octotekMeetings:watch', (event, on: unknown) => watch(event, on === true))
+
+  ipc.handle('octotekMeetings:browsers', () => demos.connectedBrowsers())
+  ipc.handle('octotekMeetings:connectBrowser', () => demos.connectBrowser())
+  ipc.handle('octotekMeetings:removeBrowser', (_event, device: unknown) =>
+    typeof device === 'string' && DEVICE.test(device) ? demos.removeBrowser(device) : bad
+  )
+  ipc.handle('octotekMeetings:demoPlans', (_event, botId: unknown) => {
+    const bot = id(botId)
+    return bot ? demos.demoPlans(bot) : bad
+  })
+  ipc.handle(
+    'octotekMeetings:saveDemoPlan',
+    (_event, botId: unknown, planId: unknown, input: unknown) => {
+      const bot = id(botId)
+      const key = plan(planId)
+      const body = planInput(input)
+      return bot && key && body ? demos.saveDemoPlan(bot, key, body) : bad
+    }
+  )
+  ipc.handle('octotekMeetings:removeDemoPlan', (_event, botId: unknown, planId: unknown) => {
+    const bot = id(botId)
+    const key = plan(planId)
+    return bot && key ? demos.removeDemoPlan(bot, key) : bad
+  })
+  ipc.handle('octotekMeetings:stage', (_event, meetingId: unknown, botId: unknown) => {
+    const meeting = id(meetingId)
+    const bot = id(botId)
+    return meeting && bot ? demos.stageView(meeting, bot) : bad
+  })
+  ipc.handle(
+    'octotekMeetings:stageControl',
+    (_event, meetingId: unknown, botId: unknown, action: unknown) => {
+      const meeting = id(meetingId)
+      const bot = id(botId)
+      const step = stageAction(action)
+      return meeting && bot && step ? demos.stageControl(meeting, bot, step) : bad
+    }
+  )
+  ipc.handle(
+    'octotekMeetings:startDemo',
+    (_event, meetingId: unknown, botId: unknown, planId: unknown) => {
+      const meeting = id(meetingId)
+      const bot = id(botId)
+      const key = plan(planId)
+      return meeting && bot && key ? demos.startDemo(meeting, bot, key) : bad
+    }
+  )
+  ipc.handle(
+    'octotekMeetings:rehearse',
+    (_event, meetingId: unknown, botId: unknown, question: unknown, fresh: unknown) => {
+      const meeting = id(meetingId)
+      const bot = id(botId)
+      const text = words(question, 1000)
+      return meeting?.startsWith('preview-') && bot && text
+        ? demos.rehearse(meeting, bot, text, fresh === true)
+        : bad
+    }
+  )
+  ipc.handle('octotekMeetings:openStagePreview', (_event, url: unknown) =>
+    typeof url === 'string' ? demos.openServicePage(url) : false
+  )
 }

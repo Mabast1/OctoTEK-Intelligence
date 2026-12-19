@@ -65,7 +65,9 @@ export class BrowserDemos {
   get stage(): StageBrowser {
     return {
       show: (meetingId, botId, scene) =>
-        this.show(meetingId, botId, scene).catch((error) => this.deps.log('show failed', String(error))),
+        this.show(meetingId, botId, scene).catch((error) =>
+          this.deps.log('show failed', String(error))
+        ),
       hide: (meetingId, botId) =>
         this.hide(meetingId, botId).catch((error) => this.deps.log('hide failed', String(error))),
       describe: async (meetingId, botId) =>
@@ -110,7 +112,11 @@ export class BrowserDemos {
       })
       return
     }
-    this.deps.sendStage(meetingId, botId, { type: 'browser-state', live: false, text: 'Opening the browser tab' })
+    this.deps.sendStage(meetingId, botId, {
+      type: 'browser-state',
+      live: false,
+      text: 'Opening the browser tab'
+    })
   }
 
   private async hide(meetingId: string, botId: string): Promise<void> {
@@ -240,7 +246,9 @@ export class BrowserDemos {
     if (await this.refuse(meetingId, botId, action)) {
       return
     }
-    await this.deps.sleep(Math.max(0, at - this.deps.now()) + (cue.action === 'scroll' ? 0 : POINTER_LEAD_MS))
+    await this.deps.sleep(
+      Math.max(0, at - this.deps.now()) + (cue.action === 'scroll' ? 0 : POINTER_LEAD_MS)
+    )
     const result = await this.deps.link.act(meetingId, botId, action)
     if (result.page) {
       await this.reported(meetingId, botId, result.page)
@@ -248,13 +256,19 @@ export class BrowserDemos {
   }
 
   /** Steps the colleague is never allowed to take for anyone: risky buttons and other sites. */
-  private async refuse(meetingId: string, botId: string, action: BrowserAction): Promise<string | null> {
+  private async refuse(
+    meetingId: string,
+    botId: string,
+    action: BrowserAction
+  ): Promise<string | null> {
     const demo = await this.current()
     if (action.action === 'open' && demo && !hostAllowed(action.url, demo.allow)) {
       return `That site is not part of this demo (allowed: ${demo.allow.join(', ') || 'none'}). Say you can't open it here.`
     }
     if (action.action === 'click') {
-      const element = (await this.page(meetingId, botId))?.elements.find((entry) => entry.id === action.el)
+      const element = (await this.page(meetingId, botId))?.elements.find(
+        (entry) => entry.id === action.el
+      )
       if (element && isRiskyLabel(element.name)) {
         return `"${element.name}" would change something real, so you may point at it but not press it. Point at it and say what it would do.`
       }

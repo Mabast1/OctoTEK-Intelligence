@@ -24,6 +24,8 @@ async function render() {
 }
 
 stop.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'stop-demo' }, render))
-disconnect.addEventListener('click', () => chrome.runtime.sendMessage({ type: 'disconnect' }, render))
+disconnect.addEventListener('click', () =>
+  chrome.runtime.sendMessage({ type: 'disconnect' }, render)
+)
 chrome.storage.onChanged.addListener(render)
 void render()

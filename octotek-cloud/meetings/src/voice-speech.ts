@@ -187,7 +187,10 @@ export function takeFirstClause(buffer: string): { clause: string; rest: string 
 const SCENE_SCHEMA = {
   type: 'object' as const,
   properties: {
-    kind: { type: 'string', enum: ['title', 'markdown', 'code', 'diff', 'image', 'chart', 'browser'] },
+    kind: {
+      type: 'string',
+      enum: ['title', 'markdown', 'code', 'diff', 'image', 'chart', 'browser']
+    },
     title: { type: 'string', description: 'Short heading for the scene.' },
     subtitle: { type: 'string', description: 'title scenes only.' },
     markdown: {
@@ -214,7 +217,10 @@ const SCENE_SCHEMA = {
       type: 'array',
       items: {
         type: 'object',
-        properties: { name: { type: 'string' }, values: { type: 'array', items: { type: 'number' } } },
+        properties: {
+          name: { type: 'string' },
+          values: { type: 'array', items: { type: 'number' } }
+        },
         required: ['name', 'values']
       }
     },
@@ -223,12 +229,7 @@ const SCENE_SCHEMA = {
   required: ['kind']
 }
 
-function tools(
-  input: ReplyInput,
-  withLookup: boolean,
-  withLeave: boolean,
-  withStage: boolean
-) {
+function tools(input: ReplyInput, withLookup: boolean, withLeave: boolean, withStage: boolean) {
   const show = {
     name: SHOW_TOOL,
     description:
@@ -272,7 +273,10 @@ function tools(
     input_schema: {
       type: 'object' as const,
       properties: {
-        action: { type: 'string', enum: ['click', 'type', 'scroll', 'open', 'back', 'press', 'look'] },
+        action: {
+          type: 'string',
+          enum: ['click', 'type', 'scroll', 'open', 'back', 'press', 'look']
+        },
         element: { type: 'string', description: 'click and type: the part id, like e12.' },
         text: { type: 'string', description: 'type: what to type.' },
         submit: { type: 'boolean', description: 'type: press Enter after typing.' },
@@ -455,19 +459,31 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
             failed = true
             content = `The demo did not start: ${error instanceof Error ? error.message : 'unknown error'}.`
           }
-          results.push({ type: 'tool_result' as const, tool_use_id: use.id, content, is_error: failed })
+          results.push({
+            type: 'tool_result' as const,
+            tool_use_id: use.id,
+            content,
+            is_error: failed
+          })
           continue
         }
         if (use.name === BROWSER_TOOL) {
           let content: string
           let failed = false
           try {
-            content = hooks.browse ? await hooks.browse(use.input) : 'No browser tab is on your screen.'
+            content = hooks.browse
+              ? await hooks.browse(use.input)
+              : 'No browser tab is on your screen.'
           } catch (error) {
             failed = true
             content = `The browser step failed: ${error instanceof Error ? error.message : 'unknown error'}.`
           }
-          results.push({ type: 'tool_result' as const, tool_use_id: use.id, content, is_error: failed })
+          results.push({
+            type: 'tool_result' as const,
+            tool_use_id: use.id,
+            content,
+            is_error: failed
+          })
           continue
         }
         if (use.name === SHOW_TOOL || use.name === STOP_SHARING_TOOL) {
@@ -487,7 +503,12 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
             failed = true
             content = `Could not change the screen: ${error instanceof Error ? error.message : 'unknown error'}.`
           }
-          results.push({ type: 'tool_result' as const, tool_use_id: use.id, content, is_error: failed })
+          results.push({
+            type: 'tool_result' as const,
+            tool_use_id: use.id,
+            content,
+            is_error: failed
+          })
           continue
         }
         const asked = use.name === LOOKUP_TOOL ? requestOf(use.input) : null

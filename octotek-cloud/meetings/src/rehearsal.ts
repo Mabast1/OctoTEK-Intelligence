@@ -54,7 +54,9 @@ export async function rehearse(
       title: 'Rehearsal',
       people: [input.ownerName],
       transcript: turns
-        .map((turn) => `${turn.who === 'owner' ? input.ownerName : input.colleague.name}: ${turn.text}`)
+        .map(
+          (turn) => `${turn.who === 'owner' ? input.ownerName : input.colleague.name}: ${turn.text}`
+        )
         .join('\n'),
       speaker: input.ownerName,
       question: input.question,

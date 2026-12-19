@@ -58,7 +58,11 @@ export type StageDeps = {
 
 export type StageBrowser = {
   /** A browser scene is on screen: start (or keep) its tab. */
-  show: (meetingId: string, botId: string, scene: Extract<StageScene, { kind: 'browser' }>) => Promise<void>
+  show: (
+    meetingId: string,
+    botId: string,
+    scene: Extract<StageScene, { kind: 'browser' }>
+  ) => Promise<void>
   /** No browser scene is on screen any more. */
   hide: (meetingId: string, botId: string) => Promise<void>
   /** What the tab shows, for the colleague. */
@@ -112,7 +116,12 @@ export class Stage {
       return
     }
     const scene = state.scenes[state.index]
-    if (scene?.kind === 'browser' && state.sharing !== 'failed' && !state.paused && !state.stopped) {
+    if (
+      scene?.kind === 'browser' &&
+      state.sharing !== 'failed' &&
+      !state.paused &&
+      !state.stopped
+    ) {
       void browser.show(meetingId, botId, scene)
     } else {
       void browser.hide(meetingId, botId)
@@ -136,7 +145,11 @@ export class Stage {
       return { error: 'nothing_to_show' }
     }
     const all =
-      mode === 'append' && current ? [...current.scenes, ...scenes].slice(-40) : scenes.length ? scenes : current!.scenes
+      mode === 'append' && current
+        ? [...current.scenes, ...scenes].slice(-40)
+        : scenes.length
+          ? scenes
+          : current!.scenes
     const first =
       index ?? (mode === 'append' && current ? Math.max(0, all.length - scenes.length) : 0)
     const state: StageState = {
@@ -191,7 +204,12 @@ export class Stage {
         this.deps.log('unshare failed', error instanceof Error ? error.message : error)
       }
     }
-    return this.save(meetingId, botId, { ...state, sharing: 'off', problem: undefined, stopped: true })
+    return this.save(meetingId, botId, {
+      ...state,
+      sharing: 'off',
+      problem: undefined,
+      stopped: true
+    })
   }
 
   async go(meetingId: string, botId: string, index: number): Promise<StageState | undefined> {
@@ -245,7 +263,10 @@ export class Stage {
     }
     const scene = state.scenes[state.index]!
     const others = state.scenes
-      .map((entry, index) => `${index + 1}. ${label(entry, index)}${index === state.index ? ' (on screen)' : ''}`)
+      .map(
+        (entry, index) =>
+          `${index + 1}. ${label(entry, index)}${index === state.index ? ' (on screen)' : ''}`
+      )
       .join('\n')
     const tab =
       scene.kind === 'browser' && this.deps.browser

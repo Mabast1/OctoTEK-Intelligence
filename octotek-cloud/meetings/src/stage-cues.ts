@@ -33,7 +33,12 @@ export function parseTarget(raw: string): StageTarget | null {
     return x <= 100 && y <= 100 ? { x: x / 100, y: y / 100 } : null
   }
   const [from, to, extra] = raw.split(/\s*-\s*(?=[a-z])|\s*\.\.\s*|\s+to\s+/i)
-  if (extra !== undefined || !from || !ELEMENT.test(from) || (to !== undefined && !ELEMENT.test(to))) {
+  if (
+    extra !== undefined ||
+    !from ||
+    !ELEMENT.test(from) ||
+    (to !== undefined && !ELEMENT.test(to))
+  ) {
     return null
   }
   return to ? { el: from, to } : { el: from }
@@ -53,9 +58,7 @@ export function parseCue(raw: string): StageCue | null {
         return { action: 'zoom-out' }
       }
       const target = parseTarget(argument)
-      return target
-        ? ({ action: verb.toLowerCase(), target } as StageCue)
-        : null
+      return target ? ({ action: verb.toLowerCase(), target } as StageCue) : null
     }
     case 'type': {
       const match = /^(\S+)\s+"([^"]{1,200})"$/.exec(argument)
@@ -93,7 +96,10 @@ export function splitCues(sentence: string): { text: string; cues: TimedCue[] } 
     }
   }
   CUE.lastIndex = 0
-  text = (text + sentence.slice(last)).replace(/\s+([,.!?;:])/g, '$1').replace(/\s{2,}/g, ' ').trim()
+  text = (text + sentence.slice(last))
+    .replace(/\s+([,.!?;:])/g, '$1')
+    .replace(/\s{2,}/g, ' ')
+    .trim()
   const length = Math.max(1, text.length)
   return {
     text,

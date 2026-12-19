@@ -131,7 +131,10 @@ async function startDemo(next) {
     demo.tabId = tab.id
     demo.windowId = window.id
     try {
-      demo.groupId = await chrome.tabs.group({ tabIds: tab.id, createProperties: { windowId: window.id } })
+      demo.groupId = await chrome.tabs.group({
+        tabIds: tab.id,
+        createProperties: { windowId: window.id }
+      })
       await chrome.tabGroups.update(demo.groupId, {
         title: `${next.name} is presenting`,
         color: 'pink',
@@ -142,7 +145,12 @@ async function startDemo(next) {
     }
     await attach()
   } catch (error) {
-    send({ type: 'demo-ended', meetingId: next.meetingId, botId: next.botId, reason: 'The browser could not open the tab' })
+    send({
+      type: 'demo-ended',
+      meetingId: next.meetingId,
+      botId: next.botId,
+      reason: 'The browser could not open the tab'
+    })
     demo = null
     console.error('demo start failed', error)
   }
@@ -160,7 +168,9 @@ async function stopDemo(reason) {
     await chrome.debugger.detach({ tabId: ending.tabId }).catch(() => undefined)
   }
   if (ending.groupId !== undefined) {
-    await chrome.tabGroups.update(ending.groupId, { title: 'Demo ended', color: 'grey' }).catch(() => undefined)
+    await chrome.tabGroups
+      .update(ending.groupId, { title: 'Demo ended', color: 'grey' })
+      .catch(() => undefined)
   }
   if (reason) send({ type: 'demo-ended', meetingId: ending.meetingId, botId: ending.botId, reason })
   setStatus()
@@ -186,7 +196,9 @@ async function attach() {
   })
   await command('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined)
   // Only the top page's navigations are checked: the demo stays on its sites.
-  await command('Fetch.enable', { patterns: [{ resourceType: 'Document', requestStage: 'Request' }] })
+  await command('Fetch.enable', {
+    patterns: [{ resourceType: 'Document', requestStage: 'Request' }]
+  })
   const tree = await command('Page.getFrameTree')
   mainFrame = tree.frameTree.frame.id
   await command('Page.startScreencast', {
@@ -227,7 +239,10 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
       } catch {}
       // A 204 answer cancels the navigation and leaves the page as it was, with no error page.
       void command('Fetch.fulfillRequest', { requestId: params.requestId, responseCode: 204 })
-      blocked = { text: `${host} is not one of this demo's sites, so it was not opened`, at: Date.now() }
+      blocked = {
+        text: `${host} is not one of this demo's sites, so it was not opened`,
+        at: Date.now()
+      }
       void reportPage(blocked.text)
     } else {
       void command('Fetch.continueRequest', { requestId: params.requestId })
@@ -331,7 +346,12 @@ async function reportPage(blocked) {
   if (!demo || !attached) return
   const page = await snapshot()
   if (page && demo) {
-    send({ type: 'page', meetingId: demo.meetingId, botId: demo.botId, page: { ...page, ...(blocked ? { blocked } : {}) } })
+    send({
+      type: 'page',
+      meetingId: demo.meetingId,
+      botId: demo.botId,
+      page: { ...page, ...(blocked ? { blocked } : {}) }
+    })
   }
 }
 
@@ -360,7 +380,11 @@ async function key(name) {
   const info = KEYS[name]
   if (!info) return
   const base = { key: name, code: info.code, windowsVirtualKeyCode: info.keyCode }
-  await command('Input.dispatchKeyEvent', { type: 'keyDown', ...base, ...(info.text ? { text: info.text } : {}) })
+  await command('Input.dispatchKeyEvent', {
+    type: 'keyDown',
+    ...base,
+    ...(info.text ? { text: info.text } : {})
+  })
   await command('Input.dispatchKeyEvent', { type: 'keyUp', ...base })
 }
 
@@ -415,7 +439,8 @@ async function step(message) {
       return { ok: true, text: dy < 0 ? 'Scrolled up.' : 'Scrolled down.' }
     }
     case 'open':
-      if (!allowed(message.url)) return { ok: false, text: "That site is not one of this demo's sites." }
+      if (!allowed(message.url))
+        return { ok: false, text: "That site is not one of this demo's sites." }
       await command('Page.navigate', { url: message.url })
       return { ok: true, text: 'Opened.' }
     case 'back': {
@@ -435,7 +460,13 @@ async function step(message) {
 
 async function act(message) {
   const reply = (result, page) =>
-    send({ type: 'act-result', id: message.id, ok: !!result.ok, text: result.text || '', ...(page ? { page } : {}) })
+    send({
+      type: 'act-result',
+      id: message.id,
+      ok: !!result.ok,
+      text: result.text || '',
+      ...(page ? { page } : {})
+    })
   if (!demo || !attached || demo.meetingId !== message.meetingId || demo.botId !== message.botId) {
     reply({ ok: false, text: 'No demo tab is open for this colleague.' })
     return

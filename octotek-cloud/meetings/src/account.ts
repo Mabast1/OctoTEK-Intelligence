@@ -106,7 +106,11 @@ const meetingPrefixes = (id: string) => [
   `line:${id}:`,
   `voice-brief:${id}:`,
   `voice-engaged:${id}`,
-  `voice-interrupted:${id}`
+  `voice-interrupted:${id}`,
+  `stage:${id}:`,
+  `stage-log:${id}:`,
+  `demo-running:${id}:`,
+  `browser-page:${id}:`
 ]
 
 /** Enough for a laptop, a phone and a room or two. */
@@ -499,7 +503,19 @@ export class MeetingsAccount {
     for (const meeting of meetings) {
       await this.remove(meeting.id)
     }
-    for (const prefix of ['series:', 'invite:', 'line:', 'voice-', 'noticed:', 'follow-up:']) {
+    for (const prefix of [
+      'series:',
+      'invite:',
+      'line:',
+      'voice-',
+      'noticed:',
+      'follow-up:',
+      'stage:',
+      'stage-log:',
+      'demo-running:',
+      'browser-page:',
+      'rehearse:'
+    ]) {
       for (const key of (await this.kv.list({ prefix })).keys()) {
         await this.kv.delete(key)
       }

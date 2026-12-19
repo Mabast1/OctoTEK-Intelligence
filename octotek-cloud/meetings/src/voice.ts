@@ -807,9 +807,7 @@ export class VoiceDirector {
         },
         {
           onSentence: (sentence) => say(sentence),
-          show: stage
-            ? (scenes, mode) => stage.show(meetingId, pending.botId, scenes, mode)
-            : null,
+          show: stage ? (scenes, mode) => stage.show(meetingId, pending.botId, scenes, mode) : null,
           stopSharing: stage ? () => stage.stop(meetingId, pending.botId) : null,
           startDemo: stage?.startDemo
             ? (id) => stage.startDemo!(meetingId, pending.botId, id)

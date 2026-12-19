@@ -310,7 +310,8 @@ const POINTER_SVG = (id: string) =>
 export function stagePage(view: StageView): Response {
   const color = BRAND_PINK
   const name = escapeHtml(view.name)
-  const initial = view.initial === undefined ? '' : JSON.stringify(view.initial).replace(/</g, '\\u003c')
+  const initial =
+    view.initial === undefined ? '' : JSON.stringify(view.initial).replace(/</g, '\\u003c')
   const html = `<!doctype html><html><head><meta charset="utf-8"><title>${name}</title>
 <style>@font-face{font-family:Outfit;src:url(${escapeHtml(view.fontUrl)}) format('woff2');font-weight:100 900}
 @font-face{font-family:Mono;src:url(${escapeHtml(view.monoUrl)}) format('woff2');font-weight:100 900}

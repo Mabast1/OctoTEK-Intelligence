@@ -18,12 +18,7 @@ import type { RecallTranscriptEvent } from './transcript'
 import type { AccountSettings, ColleagueProfile, LiveEvent, Meeting, MeetingDetail } from './types'
 import { VoiceDirector } from './voice'
 import { DesktopLookups, desktopMessage, type DesktopSocketAttachment } from './desktop-lookups'
-import {
-  BrowserLink,
-  browserMessage,
-  checkFrame,
-  type BrowserAttachment
-} from './browser-link'
+import { BrowserLink, browserMessage, checkFrame, type BrowserAttachment } from './browser-link'
 import { BrowserDemos } from './browser-demos'
 import { DemoDesk } from './demo-desk'
 import type { DemoPlan } from './demo-plans'
@@ -171,10 +166,17 @@ export class AccountObject extends DurableObject<Env> {
       share: this.recallClient
         ? (recallBotId, url) => this.recallClient!.shareScreen(recallBotId, url)
         : null,
-      unshare: this.recallClient ? (recallBotId) => this.recallClient!.stopScreen(recallBotId) : null,
+      unshare: this.recallClient
+        ? (recallBotId) => this.recallClient!.stopScreen(recallBotId)
+        : null,
       send: (meetingId, botId, frame) => this.sendStage(meetingId, botId, frame),
       changed: (meetingId, botId, state) => {
-        const frame = JSON.stringify({ meetingId, type: 'stage', botId, stage: stageSummary(state) })
+        const frame = JSON.stringify({
+          meetingId,
+          type: 'stage',
+          botId,
+          stage: stageSummary(state)
+        })
         for (const socket of this.ctx.getWebSockets('desktop')) {
           try {
             socket.send(frame)
@@ -239,7 +241,8 @@ export class AccountObject extends DurableObject<Env> {
         this.ctx.waitUntil(this.stage.cue(meetingId, botId, cue, at))
         this.ctx.waitUntil(this.demos.cued(meetingId, botId, cue, at))
       },
-      caption: (meetingId, botId, text, at, ms) => this.stage.caption(meetingId, botId, text, at, ms),
+      caption: (meetingId, botId, text, at, ms) =>
+        this.stage.caption(meetingId, botId, text, at, ms),
       browse: async (meetingId, botId, action) => {
         const result = await this.demos.act(meetingId, botId, action)
         await this.desk.log(meetingId, botId, `Browser: ${result.split('\n')[0]}`)
@@ -431,7 +434,11 @@ export class AccountObject extends DurableObject<Env> {
         return new Response(null, { status: 101, webSocket: client })
       }
       this.ctx.acceptWebSocket(server, ['browser', `b:${device}`])
-      server.serializeAttachment({ kind: 'browser', device, at: Date.now() } satisfies BrowserAttachment)
+      server.serializeAttachment({
+        kind: 'browser',
+        device,
+        at: Date.now()
+      } satisfies BrowserAttachment)
       this.ctx.waitUntil(this.demos.connected())
     } else if (kind === 'tile') {
       const meetingId = request.headers.get('x-meetings-meeting') ?? ''
@@ -493,7 +500,11 @@ export class AccountObject extends DurableObject<Env> {
     }
     const message = browserMessage(raw, Date.now())
     if (message?.type === 'hello') {
-      socket.serializeAttachment({ ...attachment, name: message.name, at: Date.now() } satisfies BrowserAttachment)
+      socket.serializeAttachment({
+        ...attachment,
+        name: message.name,
+        at: Date.now()
+      } satisfies BrowserAttachment)
       const devices = (await this.kv.get<BrowserDevice[]>('browser-devices')) ?? []
       const device = devices.find((entry) => entry.device === attachment.device)
       if (device) {
@@ -702,7 +713,11 @@ export class AccountObject extends DurableObject<Env> {
     context: AccountContext,
     meetingId: string,
     botId: string,
-    action: { kind: 'go'; index: number } | { kind: 'stop' } | { kind: 'pause'; paused: boolean } | { kind: 'share' }
+    action:
+      | { kind: 'go'; index: number }
+      | { kind: 'stop' }
+      | { kind: 'pause'; paused: boolean }
+      | { kind: 'share' }
   ): Promise<Answer<StageView>> {
     if (!(await this.ownsStage(context, meetingId, botId))) {
       return { ok: false, status: 404, error: 'not_found' }
@@ -759,7 +774,9 @@ export class AccountObject extends DurableObject<Env> {
       return { ok: false, status: 404, error: 'not_found' }
     }
     const plan = await this.desk.save(botId, id, raw)
-    return typeof plan === 'string' ? { ok: false, status: 400, error: plan } : { ok: true, value: plan }
+    return typeof plan === 'string'
+      ? { ok: false, status: 400, error: plan }
+      : { ok: true, value: plan }
   }
 
   async removeDemoPlan(context: AccountContext, botId: string, id: string): Promise<boolean> {
@@ -843,7 +860,11 @@ export class AccountObject extends DurableObject<Env> {
   }
 
   /** A Stage belongs to a colleague of this account in one of its meetings, or to a preview. */
-  private async ownsStage(context: AccountContext, meetingId: string, botId: string): Promise<boolean> {
+  private async ownsStage(
+    context: AccountContext,
+    meetingId: string,
+    botId: string
+  ): Promise<boolean> {
     await this.remember(context)
     if (!(await this.kv.get<ColleagueProfile>(`colleague:${botId}`))) {
       return false

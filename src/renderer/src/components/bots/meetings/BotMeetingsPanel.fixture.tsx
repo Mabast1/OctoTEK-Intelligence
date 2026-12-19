@@ -12,6 +12,7 @@ import type {
   MeetingDetail,
   MeetingSummary
 } from '../../../../../shared/octotek/meetings'
+import type { DemoPlan, StageView } from '../../../../../shared/octotek/meeting-demos'
 import { folderWorkspaceKey } from '../../../../../shared/workspace/identity/workspace-scope'
 import BotMeetingsPanel from './BotMeetingsPanel'
 
@@ -154,6 +155,77 @@ const details: Record<string, MeetingDetail> = {
   }
 }
 
+const plans: DemoPlan[] = [
+  {
+    id: 'dashboard-tour',
+    title: 'Dashboard tour',
+    summary: 'When someone asks how the reporting dashboard works',
+    url: 'https://app.acme.dev/dashboard',
+    allow: ['docs.acme.dev'],
+    scenes: [
+      { kind: 'title', title: 'Acme reporting', subtitle: 'From raw data to a shared report' }
+    ],
+    talkingPoints: 'Start on the overview, open a report, filter by region, then share it.',
+    updatedAt: now
+  },
+  {
+    id: 'api-keys',
+    title: 'Creating an API key',
+    summary: 'For developers asking how to get started with the API',
+    url: 'https://app.acme.dev/settings/api',
+    scenes: [],
+    talkingPoints: 'Never create a real key. Show where keys live and how scopes work.',
+    updatedAt: now
+  }
+]
+
+const scenes = [
+  { kind: 'title', title: 'Acme reporting' },
+  { kind: 'browser', title: 'Dashboard', url: 'https://app.acme.dev/dashboard' },
+  { kind: 'bullets', title: 'What to try next' }
+]
+
+const stageFor = (meetingId: string): StageView => ({
+  scenes: meetingId === 'm-past' ? [] : scenes,
+  index: 1,
+  sharing: meetingId.startsWith('preview-') ? 'off' : 'on',
+  paused: false,
+  previewUrl: 'https://meet.pintella.ai/stage/preview',
+  log:
+    meetingId === 'm-past'
+      ? [
+          { at: now - 26 * HOUR + 9 * 60_000, text: 'Started the demo “Dashboard tour”' },
+          { at: now - 26 * HOUR + 10 * 60_000, text: 'Showed the Acme reporting dashboard' },
+          { at: now - 26 * HOUR + 12 * 60_000, text: 'Filtered the report to Europe' },
+          { at: now - 26 * HOUR + 14 * 60_000, text: 'Showed “What to try next”' }
+        ]
+      : []
+})
+
+const demoApi = {
+  meetingBrowsers: async () => ({
+    ok: true,
+    value: [{ device: 'd1', name: 'Chrome on MacBook Pro', addedAt: now, online: true }]
+  }),
+  demoPlans: async () => ({ ok: true, value: plans }),
+  meetingStage: async (meetingId: string) => ({ ok: true, value: stageFor(meetingId) }),
+  startDemo: async (meetingId: string) => ({ ok: true, value: stageFor(meetingId) }),
+  rehearseDemo: async (_m: string, _b: string, question: string) => ({
+    ok: true,
+    value: {
+      text: '',
+      turns: [
+        { who: 'owner', text: question },
+        {
+          who: 'colleague',
+          text: 'Sure. This is the overview. Each card is one report, and the numbers update every hour. Let me open the sales report and filter it to Europe so you can see how that works.'
+        }
+      ]
+    }
+  }),
+  openStagePreview: async () => true
+}
+
 function setup(): void {
   stubBots([nova])
   Reflect.set(window.api, 'orcaProfiles', {
@@ -173,7 +245,8 @@ function setup(): void {
     watchMeetings: async () => undefined,
     setMeetingCharacter: async () => false,
     previewMeetingVoice: async () => ({ ok: false, error: 'voice_not_configured' }),
-    onMeetingEvent: () => () => {}
+    onMeetingEvent: () => () => {},
+    ...demoApi
   })
   useAppStore.setState({
     folderWorkspaces: [
@@ -249,5 +322,35 @@ export const notes = defineFixture({
     }
     row?.click()
     await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+
+const pause = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+function buttonWith(frame: HTMLElement, text: string): HTMLButtonElement | undefined {
+  return [...frame.querySelectorAll('button')].find((button) => button.textContent?.includes(text))
+}
+
+export const rehearse = defineFixture({
+  width: 340,
+  setup,
+  render: panel,
+  interact: async (frame) => {
+    await pause(300)
+    buttonWith(frame, 'Rehearse')?.click()
+    await pause(300)
+    const input = frame.querySelector<HTMLInputElement>(
+      'input[aria-label="Question for the rehearsal"]'
+    )
+    if (input) {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(
+        input,
+        'Can you show me how the dashboard works?'
+      )
+      input.dispatchEvent(new Event('input', { bubbles: true }))
+      await pause(50)
+      input.form?.requestSubmit()
+    }
+    await pause(400)
   }
 })

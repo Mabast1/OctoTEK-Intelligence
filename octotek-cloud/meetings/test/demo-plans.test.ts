@@ -12,7 +12,10 @@ describe('demo plans', () => {
         url: 'https://app.acme.com/',
         allow: ['auth.acme.com', 'not a host'],
         // A plan cannot smuggle in its own browser scene with other sites.
-        scenes: [{ kind: 'browser', url: 'https://evil.io' }, { kind: 'title', title: 'Hi' }]
+        scenes: [
+          { kind: 'browser', url: 'https://evil.io' },
+          { kind: 'title', title: 'Hi' }
+        ]
       },
       1
     )

@@ -4,17 +4,30 @@ import { Stage, type StageFrame } from '../src/stage'
 import { splitCues } from '../src/stage-cues'
 import { parseScene, renderScene } from '../src/stage-scenes'
 
-const ALLOWED_TAGS = 'section header h1 h2 h3 span p article ul ol li b i u code pre blockquote hr div s figure img figcaption svg line text rect polyline circle canvas'.split(' ')
+const ALLOWED_TAGS =
+  'section header h1 h2 h3 span p article ul ol li b i u code pre blockquote hr div s figure img figcaption svg line text rect polyline circle canvas'.split(
+    ' '
+  )
 
 describe('Stage scenes', () => {
   it('never lets scene text become markup or script', () => {
     const evil = '<img src=x onerror=alert(1)>"\'`<script>alert(2)</script>'
     const scenes = [
       { kind: 'title', title: evil, subtitle: evil },
-      { kind: 'markdown', title: evil, markdown: `# ${evil}\n\n- **${evil}**\n\n\`${evil}\`\n\n[${evil}](javascript:alert(3))\n\n\`\`\`\n${evil}\n\`\`\`` },
+      {
+        kind: 'markdown',
+        title: evil,
+        markdown: `# ${evil}\n\n- **${evil}**\n\n\`${evil}\`\n\n[${evil}](javascript:alert(3))\n\n\`\`\`\n${evil}\n\`\`\``
+      },
       { kind: 'code', path: evil, code: `/* ${evil}\n${evil} */ "${evil}"` },
       { kind: 'diff', path: evil, diff: `+${evil}\n-${evil}` },
-      { kind: 'chart', title: evil, labels: [evil], series: [{ name: evil, values: [1] }], unit: evil },
+      {
+        kind: 'chart',
+        title: evil,
+        labels: [evil],
+        series: [{ name: evil, values: [1] }],
+        unit: evil
+      },
       { kind: 'image', url: 'https://example.com/a.png', caption: evil }
     ]
     for (const raw of scenes) {
@@ -76,13 +89,18 @@ describe('the Stage', () => {
       changed: () => undefined,
       log: () => undefined
     })
-    const shown = await stage.show('m1', 'nova', [{ kind: 'title', title: 'Hi' }, { kind: 'markdown', markdown: 'x' }])
+    const shown = await stage.show('m1', 'nova', [
+      { kind: 'title', title: 'Hi' },
+      { kind: 'markdown', markdown: 'x' }
+    ])
     expect('sharing' in shown && shown.sharing).toBe('on')
     await stage.show('m1', 'nova', [{ kind: 'title', title: 'More' }], 'append')
     expect(shared).toEqual(['recall-1'])
     expect((await stage.state('m1', 'nova'))?.index).toBe(2)
     expect((await stage.go('m1', 'nova', 99))?.index).toBe(2)
-    expect(await stage.show('m1', 'nova', [{ kind: 'nonsense' }], 'replace')).toMatchObject({ sharing: 'on' })
+    expect(await stage.show('m1', 'nova', [{ kind: 'nonsense' }], 'replace')).toMatchObject({
+      sharing: 'on'
+    })
     fail = true
     const failed = await stage.show('m2', 'nova', [{ kind: 'title', title: 'Hi' }])
     expect('problem' in failed && failed.problem).toMatch(/host/)

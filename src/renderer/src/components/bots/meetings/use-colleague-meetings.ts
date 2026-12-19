@@ -10,6 +10,7 @@ import {
   type MeetingSummary,
   type TranscriptLine
 } from '../../../../../shared/octotek/meetings'
+import type { StageLiveState } from '../../../../../shared/octotek/meeting-demos'
 
 export type LiveTranscript = {
   lines: TranscriptLine[]
@@ -21,6 +22,8 @@ export type LiveTranscript = {
   people: string[] | null
   /** Decisions, actions and questions the colleague noticed so far. */
   noticed: MeetingNoticed | null
+  /** The screen this colleague shares in the call; null until it changes. */
+  stage: StageLiveState | null
 }
 
 const EMPTY_LIVE: LiveTranscript = {
@@ -29,7 +32,8 @@ const EMPTY_LIVE: LiveTranscript = {
   speaking: [],
   voice: 'idle',
   people: null,
-  noticed: null
+  noticed: null,
+  stage: null
 }
 
 function upsert(list: MeetingSummary[], meeting: MeetingSummary): MeetingSummary[] {
@@ -125,6 +129,10 @@ export function useColleagueMeetings(botId: string): {
               : current
           case 'noticed':
             return { ...current, [event.meetingId]: { ...entry, noticed: event.noticed } }
+          case 'stage':
+            return event.botId === botId
+              ? { ...current, [event.meetingId]: { ...entry, stage: event.stage } }
+              : current
         }
       })
     })
