@@ -4,11 +4,11 @@ import { BottomDrawer } from '../components/bottom-drawer/BottomDrawer'
 import { BottomDrawerModalHost } from '../components/bottom-drawer/bottom-drawer-modal-host'
 import { MessageBox } from '../components/composer-input/MessageBox'
 import { TextField } from '../components/composer-input/TextField'
-import { ListGroup, ListRow } from '../components/list/ListGroup'
-import { SheetHeader } from '../components/nav-bar/SheetHeader'
+import { ListGroup } from '../components/list/ListGroup'
+import { MobileBotFormHeader } from './MobileBotFormHeader'
 import { useMobileTranslation } from '../i18n/use-mobile-translation'
 import { triggerError, triggerSuccess } from '../platform/haptics/haptics'
-import { SettingsNote, SettingsSection } from '../settings/settings-screen-frame'
+import { SettingsNote } from '../settings/settings-screen-frame'
 import { spacing } from '../theme/mobile-theme'
 import { themedStyleSheet, useThemedStyles } from '../theme/themed-styles'
 import type { RpcClient } from '../transport/rpc/rpc-client-contract'
@@ -20,18 +20,16 @@ import {
 } from '../../../src/shared/bots/bot-proposal'
 import { botTemplate } from '../../../src/shared/bots/bot-templates'
 import { botTemplateWord } from '../../../src/shared/bots/bot-template-text'
-import { freeBotName } from '../../../src/shared/bots/bot-template-view'
-import { octotekMascotName } from '../../../src/shared/branding/octotek-mascots'
 import { MobileBotTemplatesSheet } from './MobileBotTemplatesSheet'
+import { MobileNewBotSources } from './MobileNewBotSources'
 import { MobileBotImportSheet, type BotImportFrom } from './MobileBotImportSheet'
 import { MobileBotShareReceiveSheet } from './sharing/MobileBotShareReceiveSheet'
 import { useBotImportSources } from './bot-import-host-reads'
-import { botImportNudge } from '../../../src/shared/bots/bot-import'
 import { BOT_NAME_MAX_LENGTH, type BotAgent } from '../../../src/shared/bot-types'
 import { botCreate } from './bot-sheet-operations'
 import type { ListedBot, PhoneBot } from './host-bots-operations'
 import { mobileBotAvatarSource } from './host-bot-row-facts'
-import type { NewBotComputer } from './new-bot-computers'
+import { octopusBotName, type NewBotComputer } from './new-bot-computers'
 import { groupFieldStylesSheet } from '../components/composer-input/composer-input-styles'
 import {
   newBotComputerNote,
@@ -92,14 +90,12 @@ function NewBotForm(props: NewBotSheetProps) {
   const styles = useThemedStyles(stylesSheet)
   const t = useMobileTranslation()
   const { seed } = props
-  const [name, setName] = useState(seed?.proposal.name ?? '')
-  // Until the owner types, the name follows the picked octopus ("Pip"), as on the desktop.
-  const [nameEdited, setNameEdited] = useState(false)
+  const [typedName, setTypedName] = useState<string | null>(null)
   const [purpose, setPurpose] = useState('')
   const [computerId, setComputerId] = useState(props.computerId)
   // The owner's own pick; until then the seed's agent (`keptAgent`).
   const [picked, setPicked] = useState<BotAgent | undefined>()
-  const [avatar, setAvatar] = useState(() =>
+  const [draftAvatar, setDraftAvatar] = useState(() =>
     seed?.proposal.mascot && isBotMascotId(seed.proposal.mascot)
       ? mascotAvatar(seed.proposal.mascot)
       : randomMascotAvatar(null)
@@ -108,12 +104,12 @@ function NewBotForm(props: NewBotSheetProps) {
   const [error, setError] = useState<string | null>(null)
   // The computer refused a longer purpose because its Orca is older: the update notice, not an error.
   const [purposeRefusedBy, setPurposeRefusedBy] = useState<string | null>(null)
-  // From a template: its purpose seeds the bot's SOUL.md.
-  const [proposal, setProposal] = useState<{ value: BotProposal; origin: string } | null>(
-    seed ? { value: seed.proposal, origin: seed.origin } : null
-  )
+  // Keep the draft intact while trying a template. An offer or handover stays pinned.
+  const [choice, setChoice] = useState<{ proposal: BotProposal; avatar: string } | null>(null)
+  const proposal = seed?.proposal ?? choice?.proposal
+  const avatar = choice?.avatar ?? draftAvatar
+  const name = typedName ?? (proposal?.name || octopusBotName(avatar, computerId, props.botsOn))
   const [picking, setPicking] = useState<'template' | 'computer' | 'agent' | null>(null)
-  // While the computer makes the bot the form stays as it is, as the desktop dialog does.
   const pick = (next: 'template' | 'computer' | 'agent') => {
     if (!creating) {
       setPicking(next)
@@ -121,7 +117,6 @@ function NewBotForm(props: NewBotSheetProps) {
   }
   // Import from another app stays under the computer and agent pickers it opens.
   const [importing, setImporting] = useState(false)
-  // From a link stays under the computer and agent pickers it opens.
   const [receiving, setReceiving] = useState(false)
   const listed = props.computers.find((entry) => entry.id === computerId)
   // A chosen computer that drops out keeps its name, unreachable, so Runs on can move the draft.
@@ -134,9 +129,7 @@ function NewBotForm(props: NewBotSheetProps) {
   const answer = useNewBotAgentChoices(client)
   const choices = answer?.agents ?? null
   const importRead = useBotImportSources(seed ? null : client)
-  const nudge = importRead.status === 'ready' ? botImportNudge(importRead.sources) : null
-  // The kept agent moves to the computer's default (else by rank) when it lacks it, as does none
-  // kept; until it answers, the kept one shows.
+  // The kept agent moves to the computer's default (else by rank) when it lacks it.
   const kept = keptAgent(picked, seed, answer)
   const agent = kept ?? answer?.defaultAgent ?? choices?.[0] ?? 'claude'
   const otherAccount = useOtherOrcaAccount(
@@ -145,18 +138,16 @@ function NewBotForm(props: NewBotSheetProps) {
   )
   // Runs on shows when there is another computer to pick, and, locked, for a seed's pinned one.
   const choosesComputer = props.computers.length > 1 || seed !== undefined || !listed
-  const character =
-    name === '' && !nameEdited ? octotekMascotName(avatar.replace(/^mascot:/, '')) : null
-  const shownName = character
-    ? freeBotName(character, computer ? props.botsOn(computer.id).map((bot) => bot.name) : [])
-    : name
-  const trimmed = shownName.trim()
-  const template = botTemplate(proposal?.value.templateId)
+  const locked = seed !== undefined || Boolean(proposal?.worktrees?.length)
+  const canSwitch =
+    !locked &&
+    props.computers.some((entry) => entry.id !== computerId && entry.refusal === undefined)
+  const trimmed = name.trim()
+  const template = botTemplate(proposal?.templateId)
   // Until the computer says which agents it has, or when it has none, it makes no bot, as the desktop's New bot.
   const agentsReady = client !== null && choices !== null && choices.length > 0
   const ready = trimmed.length > 0 && agentsReady
 
-  // An import names its bot on its own page.
   const create = async (imported?: { name: string; importFrom: BotImportFrom }) => {
     if (!(imported ? agentsReady : ready) || creating || !client || !computer) {
       return
@@ -165,7 +156,7 @@ function NewBotForm(props: NewBotSheetProps) {
     setError(null)
     setPurposeRefusedBy(null)
     // A typed purpose seeds SOUL.md as a template's does.
-    const made = proposal?.value ?? { name: trimmed, purpose: purpose.trim() }
+    const made = proposal ?? { name: trimmed, purpose: purpose.trim() }
     try {
       const { bot } = botCreate.interpret(
         await botCreate.request(
@@ -188,11 +179,10 @@ function NewBotForm(props: NewBotSheetProps) {
               }
         )
       )
-      setName('')
-      setNameEdited(false)
+      setTypedName(null)
       setPurpose('')
-      setProposal(null)
-      setAvatar(randomMascotAvatar(null))
+      setChoice(null)
+      setDraftAvatar(randomMascotAvatar(null))
       triggerSuccess()
       props.onCreated(bot, computer)
     } catch (error) {
@@ -213,10 +203,23 @@ function NewBotForm(props: NewBotSheetProps) {
     setError(null)
     setImporting(false)
   }
+  const removeTemplate = () => {
+    setChoice(null)
+    setPurposeRefusedBy(null)
+    setError(null)
+  }
   const pictureView = (
     <NewBotPicture
       avatar={mobileBotAvatarSource({ name, avatar })}
-      onShuffle={() => setAvatar(randomMascotAvatar(avatar))}
+      disabled={creating}
+      onShuffle={() => {
+        const next = randomMascotAvatar(avatar)
+        if (choice) {
+          setChoice({ ...choice, avatar: next })
+        } else {
+          setDraftAvatar(next)
+        }
+      }}
     />
   )
   const pickerRows = [
@@ -225,24 +228,29 @@ function NewBotForm(props: NewBotSheetProps) {
           <NewBotRunsOnRow
             key="runs-on"
             computer={computer}
-            locked={seed !== undefined || Boolean(proposal?.value.worktrees?.length)}
+            locked={locked || (!listed && props.computers.length === 0)}
+            busy={creating}
             onPick={() => pick('computer')}
           />
         ]
       : []),
     <NewBotAgentRow
       key="agent"
-      agent={choices?.length === 0 ? null : agent}
+      agent={agentsReady ? agent : null}
       loading={client !== null && choices === null}
+      busy={creating}
       onPick={() => pick('agent')}
     />
   ]
-  const note = newBotComputerNote(t, {
-    host: computer?.label ?? '',
-    reachable: client !== null,
-    otherAccount,
-    noAgents: choices?.length === 0
-  })
+  const note =
+    computer?.refusal ??
+    newBotComputerNote(t, {
+      host: computer?.label ?? t('bots.link.computer', 'your computer'),
+      reachable: client !== null,
+      canSwitch,
+      otherAccount,
+      noAgents: choices?.length === 0
+    })
   const pickerNote = note ? <SettingsNote>{note}</SettingsNote> : null
 
   return (
@@ -257,21 +265,28 @@ function NewBotForm(props: NewBotSheetProps) {
         onPick={(pick) => {
           setPicking(null)
           if ('blank' in pick) {
-            setProposal(null)
+            removeTemplate()
             return
           }
-          setProposal({ value: pick.proposal, origin: pick.origin })
-          setName(pick.proposal.name)
-          if (pick.proposal.mascot) {
-            setAvatar(mascotAvatar(pick.proposal.mascot))
+          setError(null)
+          setPurposeRefusedBy(null)
+          if (!trimmed) {
+            setTypedName(null)
           }
+          setChoice({
+            proposal: pick.proposal,
+            avatar: pick.proposal.mascot ? mascotAvatar(pick.proposal.mascot) : draftAvatar
+          })
         }}
       />
       <NewBotComputerSheet
         visible={props.visible && picking === 'computer'}
         computers={props.computers}
         chosen={computerId}
-        onPick={setComputerId}
+        onPick={(id) => {
+          setError(null)
+          setComputerId(id)
+        }}
         onClose={() => setPicking(null)}
       />
       <NewBotAgentSheet
@@ -329,15 +344,14 @@ function NewBotForm(props: NewBotSheetProps) {
         onClose={props.onClose}
         onAfterClose={props.onAfterClose}
       >
-        <SheetHeader
+        <MobileBotFormHeader
           title={t('bots.new.title', 'New bot')}
-          {...(proposal || !choosesComputer
-            ? {
-                subtitle: proposal
-                  ? proposal.origin
-                  : t('bots.new.runsOnHost', 'Runs on {{host}}', { host: computer?.label ?? '' })
-              }
-            : {})}
+          subtitle={
+            seed?.origin ??
+            (choosesComputer
+              ? undefined
+              : t('bots.new.runsOnHost', 'Runs on {{host}}', { host: computer?.label ?? '' }))
+          }
           leading={{
             label: t('common.cancel', 'Cancel'),
             onPress: props.onClose,
@@ -354,14 +368,14 @@ function NewBotForm(props: NewBotSheetProps) {
         <ListGroup>
           <TextField
             key="name"
-            value={shownName}
-            onChangeText={(next) => {
-              setNameEdited(true)
-              setName(next)
-            }}
+            value={name}
+            onChangeText={setTypedName}
+            label={proposal ? t('bots.picture.nameLabel', 'Bot name') : undefined}
+            accessibilityLabel={t('bots.picture.nameLabel', 'Bot name')}
             placeholder={t('bots.new.namePlaceholder', 'Name your bot')}
             maxLength={BOT_NAME_MAX_LENGTH}
-            autoFocus
+            autoFocus={!proposal && !trimmed}
+            editable={!creating}
             autoCorrect={false}
             returnKeyType="done"
             onSubmitEditing={() => void create()}
@@ -371,7 +385,11 @@ function NewBotForm(props: NewBotSheetProps) {
             <MessageBox
               key="purpose"
               value={purpose}
-              onChangeText={setPurpose}
+              onChangeText={(text) => {
+                setPurpose(text)
+                setPurposeRefusedBy(null)
+              }}
+              editable={!creating}
               maxLength={BOT_PURPOSE_MAX_LENGTH}
               placeholder={t('bots.new.purposePlaceholder', 'Who it is and what it does')}
               accessibilityLabel={t('bots.new.purposeLabel', 'Identity')}
@@ -382,60 +400,28 @@ function NewBotForm(props: NewBotSheetProps) {
         </ListGroup>
         {pickerNote}
         <NewBotAskedAgentNote seed={seed} picked={picked} answer={answer} on={computer?.label} />
-        {proposal?.value.worktrees?.length ? (
+        {proposal?.worktrees?.length ? (
           <SettingsNote>
             {t('bots.new.takesOverList', 'Takes over {{names}}. Their agents keep running.', {
-              names: proposal.value.worktrees.map((entry) => entry.name).join(', ')
+              names: proposal.worktrees.map((entry) => entry.name).join(', ')
             })}
           </SettingsNote>
         ) : null}
         <NewBotPurposeUpdateNotice computer={computer} refusedBy={purposeRefusedBy} />
         {error ? <SettingsNote error>{error}</SettingsNote> : null}
-        {proposal ? null : (
-          <SettingsSection>
-            <ListRow
-              key="template"
-              title={t('bots.new.fromTemplate', 'Use template')}
-              navigates
-              onPress={() => pick('template')}
-            />
-            {/* Only a computer that lists other apps' bots takes `importFrom`; an older one drops it. */}
-            {importRead.status !== 'ready' ? null : (
-              <ListRow
-                key="import"
-                title={t('bots.import.title', 'Import from another app')}
-                {...(nudge
-                  ? {
-                      subtitle:
-                        nudge.count === 1
-                          ? t('bots.import.nudgeOne', 'We found a bot in {{app}}.', {
-                              app: nudge.label
-                            })
-                          : t('bots.import.nudgeMany', 'We found {{count}} bots in {{app}}.', {
-                              count: nudge.count,
-                              app: nudge.label
-                            })
-                    }
-                  : {})}
-                navigates
-                onPress={() => {
-                  if (!creating) {
-                    setError(null)
-                    setImporting(true)
-                  }
-                }}
-              />
-            )}
-            {props.onOpenBot && !seed ? (
-              <ListRow
-                key="link"
-                title={t('bots.share.receive.fromLink', 'From a link')}
-                navigates
-                busy={creating}
-                onPress={() => setReceiving(true)}
-              />
-            ) : null}
-          </SettingsSection>
+        {seed ? null : (
+          <MobileNewBotSources
+            creating={creating}
+            template={template}
+            importRead={importRead}
+            onTemplate={() => pick('template')}
+            onRemove={removeTemplate}
+            onImport={() => {
+              setError(null)
+              setImporting(true)
+            }}
+            onReceive={props.onOpenBot ? () => setReceiving(true) : undefined}
+          />
         )}
       </BottomDrawer>
     </BottomDrawerModalHost>

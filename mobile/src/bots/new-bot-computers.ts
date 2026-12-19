@@ -7,6 +7,8 @@ import type { Translate } from '../i18n/mobile-i18n'
 import type { BotComputerAnswer } from './bot-link-host-reads'
 import { hostBotsKey, pairedHostIdOfBotsKey } from './host-bots-read'
 import { serverHostDownWord, type HostBotListing, type NewBotRefusal } from './host-bot-listing'
+import { freeBotName } from '../../../src/shared/bots/bot-template-view'
+import { octotekMascotName } from '../../../src/shared/branding/octotek-mascots'
 
 /** A computer New bot's Runs on lists; `refusal` says why it can't take a bot now. */
 export type NewBotComputer = {
@@ -181,4 +183,15 @@ export function pairedNewBotComputers(
       }
     ]
   })
+}
+
+/** Until the owner types, a new bot's name follows the picked octopus ("Pip"), free on its computer. */
+export function octopusBotName(avatar: string, bots: readonly { name: string }[]): string {
+  const character = octotekMascotName(avatar.replace(/^mascot:/, ''))
+  return character
+    ? freeBotName(
+        character,
+        bots.map((bot) => bot.name)
+      )
+    : ''
 }
