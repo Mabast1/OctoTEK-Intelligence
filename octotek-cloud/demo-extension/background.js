@@ -6,6 +6,11 @@ import { pageAgent } from './page-agent.js'
 const SERVICE = 'wss://meet.pintella.ai/v1/browser/live'
 const WIDTH = 1232
 const HEIGHT = 630
+// Pages are laid out 20% smaller and drawn at 1.2x, so their text reads clearly once a call
+// compresses the shared screen. Layout stays above 1024 px wide, so sites keep their desktop design.
+const ZOOM = 1.2
+const LAYOUT_WIDTH = Math.round(WIDTH / ZOOM)
+const LAYOUT_HEIGHT = Math.round(HEIGHT / ZOOM)
 const FRAME_GAP_MS = 62
 const MAX_BUFFERED = 1_500_000
 const STALL_MS = 1_200
@@ -124,8 +129,8 @@ async function startDemo(next) {
       url: next.url || 'about:blank',
       focused: false,
       type: 'normal',
-      width: WIDTH + 16,
-      height: HEIGHT + 120
+      width: LAYOUT_WIDTH + 16,
+      height: LAYOUT_HEIGHT + 120
     })
     const tab = window.tabs[0]
     demo.tabId = tab.id
@@ -155,6 +160,25 @@ async function startDemo(next) {
     console.error('demo start failed', error)
   }
   setStatus()
+}
+
+/** Chrome captures the tab as the window shows it, so the window's view is made the laid-out size. */
+async function fitWindow() {
+  try {
+    const { result } = await command('Runtime.evaluate', {
+      expression: '[innerWidth, innerHeight, outerWidth, outerHeight]',
+      returnByValue: true
+    })
+    const [innerW, innerH, outerW, outerH] = result.value
+    if (Math.abs(innerW - LAYOUT_WIDTH) < 2 && Math.abs(innerH - LAYOUT_HEIGHT) < 2) return
+    await chrome.windows.update(demo.windowId, {
+      width: LAYOUT_WIDTH + (outerW - innerW),
+      height: LAYOUT_HEIGHT + (outerH - innerH)
+    })
+    await sleep(150)
+  } catch {
+    // A window that cannot be resized still streams, only less sharply.
+  }
 }
 
 async function stopDemo(reason) {
@@ -188,13 +212,15 @@ async function attach() {
   await command('Page.enable')
   await command('Runtime.enable')
   await command('Runtime.addBinding', { name: '__pintellaPing' })
+  await fitWindow()
   await command('Emulation.setDeviceMetricsOverride', {
-    width: WIDTH,
-    height: HEIGHT,
-    deviceScaleFactor: 1,
+    width: LAYOUT_WIDTH,
+    height: LAYOUT_HEIGHT,
+    deviceScaleFactor: ZOOM,
     mobile: false
   })
   await command('Emulation.setFocusEmulationEnabled', { enabled: true }).catch(() => undefined)
+  await command('Emulation.setScrollbarsHidden', { hidden: true }).catch(() => undefined)
   // Only the top page's navigations are checked: the demo stays on its sites.
   await command('Fetch.enable', {
     patterns: [{ resourceType: 'Document', requestStage: 'Request' }]
@@ -203,7 +229,7 @@ async function attach() {
   mainFrame = tree.frameTree.frame.id
   await command('Page.startScreencast', {
     format: 'jpeg',
-    quality: 82,
+    quality: 92,
     maxWidth: WIDTH,
     maxHeight: HEIGHT,
     everyNthFrame: 1
@@ -229,7 +255,7 @@ chrome.debugger.onEvent.addListener((source, method, params) => {
   if (!demo || source.tabId !== demo.tabId) return
   if (method === 'Page.screencastFrame') {
     void command('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => undefined)
-    sendFrame(params.data, params.metadata)
+    sendFrame(params.data)
   } else if (method === 'Fetch.requestPaused') {
     const top = !params.frameId || params.frameId === mainFrame
     if (top && !allowed(params.request.url)) {
@@ -276,14 +302,14 @@ chrome.tabs.onRemoved.addListener((tabId) => {
 
 // ---- pictures and page reports ---------------------------------------------------------------
 
-function frameBytes(base64, metadata) {
+function frameBytes(base64) {
   const header = new TextEncoder().encode(
     JSON.stringify({
       type: 'frame',
       m: demo.meetingId,
       b: demo.botId,
-      w: Math.round(metadata?.deviceWidth ?? WIDTH),
-      h: Math.round(metadata?.deviceHeight ?? HEIGHT)
+      w: WIDTH,
+      h: HEIGHT
     })
   )
   const binary = atob(base64)
@@ -294,13 +320,13 @@ function frameBytes(base64, metadata) {
   return out.buffer
 }
 
-function sendFrame(base64, metadata) {
+function sendFrame(base64) {
   lastFrameAt = Date.now()
   if (!socket || socket.readyState !== 1 || !demo) return
   // At most about 16 a second, and never pile up behind a slow connection.
   if (lastFrameAt - lastSentAt < FRAME_GAP_MS || socket.bufferedAmount > MAX_BUFFERED) return
   lastSentAt = lastFrameAt
-  socket.send(frameBytes(base64, metadata))
+  socket.send(frameBytes(base64))
 }
 
 /** A covered window stops painting; then a still picture is taken now and then instead. */
@@ -310,8 +336,12 @@ function watchStall() {
     if (!demo || !attached) return
     if (Date.now() - lastFrameAt > STALL_MS) {
       try {
-        const shot = await command('Page.captureScreenshot', { format: 'jpeg', quality: 80 })
-        sendFrame(shot.data, null)
+        const shot = await command('Page.captureScreenshot', {
+          format: 'jpeg',
+          quality: 92,
+          clip: { x: 0, y: 0, width: LAYOUT_WIDTH, height: LAYOUT_HEIGHT, scale: 1 }
+        })
+        sendFrame(shot.data)
       } catch {}
     }
     watchStall()
@@ -424,13 +454,13 @@ async function step(message) {
     }
     case 'scroll': {
       const dy = Math.max(-1200, Math.min(1200, Number(message.dy) || 0))
-      await mouse('mouseMoved', WIDTH / 2, HEIGHT / 2, { button: 'none' })
+      await mouse('mouseMoved', LAYOUT_WIDTH / 2, LAYOUT_HEIGHT / 2, { button: 'none' })
       // Several small wheel turns read as one smooth scroll in the call.
       for (let i = 0; i < 8; i++) {
         await command('Input.dispatchMouseEvent', {
           type: 'mouseWheel',
-          x: WIDTH / 2,
-          y: HEIGHT / 2,
+          x: LAYOUT_WIDTH / 2,
+          y: LAYOUT_HEIGHT / 2,
           deltaX: 0,
           deltaY: dy / 8
         })
