@@ -17,7 +17,8 @@ import type { BotTemplate, BotTemplateCategory } from '../../../../../shared/bot
 import {
   botTemplateCategoryOrder,
   botTemplateGroups,
-  botTemplateMatches
+  botTemplateMatch,
+  type BotTemplateMatch
 } from '../../../../../shared/bots/bot-template-view'
 import { workRolePackCategory } from '../../../../../shared/work-mode/work-role-packs'
 import { botTemplateBotName, botTemplateText } from '../../../../../shared/bots/bot-template-text'
@@ -69,12 +70,15 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
   const invoker = useRef<HTMLElement | null>(null)
 
   const label = (category: BotTemplateCategory) => botTemplateCategoryLabel(category, t)
-  const groups = botTemplateGroups(
-    (template) =>
-      (!category || template.category === category) &&
-      botTemplateMatches(template, query, label, (english) => botTemplateText(english, t)),
-    roleCategory
-  )
+  const results = new Map<string, BotTemplateMatch>()
+  const matches = botTemplateGroups((template) => {
+    const match = botTemplateMatch(template, query, label, (english) => botTemplateText(english, t))
+    if (match) {
+      results.set(template.id, match)
+    }
+    return match !== null
+  }, roleCategory)
+  const groups = category ? matches.filter((group) => group.category === category) : matches
   const shown = groups.flatMap((group) => group.templates)
   const selected = shown.find((template) => template.id === picked) ?? shown[0] ?? null
   const updateFilter = (search: string, filter: BotTemplateCategory | null): void => {
@@ -304,6 +308,7 @@ function BotTemplatesDialogContent({ onClose }: { onClose: () => void }): React.
                               key={template.id}
                               id={`${listId}-${template.id}`}
                               template={template}
+                              match={results.get(template.id)}
                               current={template.id === selected?.id}
                               rowRef={(element) => {
                                 if (element) {
