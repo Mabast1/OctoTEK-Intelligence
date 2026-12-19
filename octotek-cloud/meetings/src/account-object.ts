@@ -25,6 +25,9 @@ import {
   type BrowserAttachment
 } from './browser-link'
 import { BrowserDemos } from './browser-demos'
+import { DemoDesk } from './demo-desk'
+import type { DemoPlan } from './demo-plans'
+import { forgetRehearsal, rehearse, type RehearsalTurn } from './rehearsal'
 import { claudeReplyWriter, elevenLabsSpeaker } from './voice-speech'
 import type { AccountInput, ColleagueInput, JoinInput } from './validate'
 
@@ -80,6 +83,13 @@ export class AccountObject extends DurableObject<Env> {
   )
 
   private demosRoom: BrowserDemos | null = null
+  private deskRoom: DemoDesk | null = null
+
+  /** Each colleague's demo plans and what it showed in each call. */
+  private get desk(): DemoDesk {
+    this.deskRoom ??= new DemoDesk(this.kv, () => Date.now())
+    return this.deskRoom
+  }
 
   /** Demos in the owner's own browser, through the Pintella™ demo extension. */
   private get demos(): BrowserDemos {
@@ -202,27 +212,58 @@ export class AccountObject extends DurableObject<Env> {
 
   private get stageHooks(): StageHooks {
     return {
-      describe: (meetingId, botId) => this.stage.describe(meetingId, botId),
-      show: async (meetingId, botId, scenes, mode) => {
-        const result = await this.stage.show(meetingId, botId, scenes, mode)
-        if ('error' in result) {
-          return 'Nothing was shown: every scene was empty or not valid.'
-        }
-        if (result.problem) {
-          return result.problem
-        }
-        return (await this.stage.describe(meetingId, botId)) ?? 'Shown.'
+      describe: async (meetingId, botId) => {
+        const [stage, running] = await Promise.all([
+          this.stage.describe(meetingId, botId),
+          this.desk.running(meetingId, botId)
+        ])
+        return stage && running ? `${running}\n\n${stage}` : stage
       },
+      show: (meetingId, botId, scenes, mode) => this.showOnStage(meetingId, botId, scenes, mode),
       stop: async (meetingId, botId) => {
         await this.stage.stop(meetingId, botId)
+        await this.desk.finish(meetingId, botId)
+        await this.desk.log(meetingId, botId, 'Stopped sharing')
+      },
+      plans: (botId) => this.desk.offer(botId),
+      startDemo: async (meetingId, botId, id) => {
+        const scenes = await this.desk.start(meetingId, botId, id)
+        if (typeof scenes === 'string') {
+          return scenes
+        }
+        const shown = await this.showOnStage(meetingId, botId, scenes, 'replace')
+        const running = await this.desk.running(meetingId, botId)
+        return running ? `${running}\n\n${shown}` : shown
       },
       cue: (meetingId, botId, cue, at) => {
         this.ctx.waitUntil(this.stage.cue(meetingId, botId, cue, at))
         this.ctx.waitUntil(this.demos.cued(meetingId, botId, cue, at))
       },
       caption: (meetingId, botId, text, at, ms) => this.stage.caption(meetingId, botId, text, at, ms),
-      browse: (meetingId, botId, action) => this.demos.act(meetingId, botId, action)
+      browse: async (meetingId, botId, action) => {
+        const result = await this.demos.act(meetingId, botId, action)
+        await this.desk.log(meetingId, botId, `Browser: ${result.split('\n')[0]}`)
+        return result
+      }
     }
+  }
+
+  private async showOnStage(
+    meetingId: string,
+    botId: string,
+    scenes: unknown,
+    mode: 'replace' | 'append'
+  ): Promise<string> {
+    const result = await this.stage.show(meetingId, botId, scenes, mode)
+    if ('error' in result) {
+      return 'Nothing was shown: every scene was empty or not valid.'
+    }
+    const labels = result.scenes.map((scene) => ('title' in scene && scene.title) || scene.kind)
+    await this.desk.log(meetingId, botId, `Showed ${labels.join(', ')}`)
+    if (result.problem) {
+      return result.problem
+    }
+    return (await this.stage.describe(meetingId, botId)) ?? 'Shown.'
   }
 
   private sendStage(meetingId: string, botId: string, frame: StageFrame): void {
@@ -697,6 +738,97 @@ export class AccountObject extends DurableObject<Env> {
     return { ok: true, value: await this.stageView(context, meetingId, botId, state) }
   }
 
+  // ---- demo plans --------------------------------------------------------------------------
+
+  async demoPlans(context: AccountContext, botId: string): Promise<Answer<DemoPlan[]>> {
+    await this.remember(context)
+    if (!(await this.kv.get<ColleagueProfile>(`colleague:${botId}`))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    return { ok: true, value: await this.desk.plans(botId) }
+  }
+
+  async saveDemoPlan(
+    context: AccountContext,
+    botId: string,
+    id: string,
+    raw: unknown
+  ): Promise<Answer<DemoPlan>> {
+    await this.remember(context)
+    if (!(await this.kv.get<ColleagueProfile>(`colleague:${botId}`))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const plan = await this.desk.save(botId, id, raw)
+    return typeof plan === 'string' ? { ok: false, status: 400, error: plan } : { ok: true, value: plan }
+  }
+
+  async removeDemoPlan(context: AccountContext, botId: string, id: string): Promise<boolean> {
+    await this.remember(context)
+    return this.desk.remove(botId, id)
+  }
+
+  /** Puts a plan on a Stage, as the colleague would: to rehearse it, or to start it live. */
+  async stageStartDemo(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    id: string
+  ): Promise<Answer<StageView>> {
+    if (!(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    const scenes = await this.desk.start(meetingId, botId, id)
+    if (typeof scenes === 'string') {
+      return { ok: false, status: 404, error: 'no_such_demo' }
+    }
+    await this.showOnStage(meetingId, botId, scenes, 'replace')
+    return this.stageGet(context, meetingId, botId)
+  }
+
+  /** The owner asks a colleague something on a preview Stage, to rehearse a demo. */
+  async stageRehearse(
+    context: AccountContext,
+    meetingId: string,
+    botId: string,
+    question: string,
+    fresh: boolean
+  ): Promise<Answer<{ text: string; turns: RehearsalTurn[] }>> {
+    if (!isPreviewMeeting(meetingId) || !(await this.ownsStage(context, meetingId, botId))) {
+      return { ok: false, status: 404, error: 'not_found' }
+    }
+    if (!this.env.ANTHROPIC_API_KEY) {
+      return { ok: false, status: 503, error: 'no_reply_model' }
+    }
+    if (fresh) {
+      await forgetRehearsal(this.kv, meetingId, botId)
+    }
+    const profile = await this.kv.get<ColleagueProfile>(`colleague:${botId}`)
+    const settings = await this.kv.get<AccountSettings>('settings')
+    try {
+      const answer = await rehearse(
+        {
+          writer: claudeReplyWriter(this.env.ANTHROPIC_API_KEY, this.env.REPLY_MODEL || undefined),
+          stage: this.stageHooks,
+          store: this.kv,
+          now: () => Date.now(),
+          sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms))
+        },
+        {
+          meetingId,
+          botId,
+          question: question.slice(0, 1000),
+          colleague: { name: profile!.name, role: profile!.role, soul: profile!.soul },
+          ownerName: settings?.ownerName || 'my owner',
+          productName: PRODUCT_NAME
+        }
+      )
+      return { ok: true, value: answer }
+    } catch (error) {
+      console.error('[meetings] rehearsal failed', error instanceof Error ? error.message : error)
+      return { ok: false, status: 502, error: 'rehearsal_failed' }
+    }
+  }
+
   /** One step in the browser tab on a Stage, from the owner (rehearsing, or steering live). */
   async stageBrowse(
     context: AccountContext,
@@ -731,6 +863,7 @@ export class AccountObject extends DurableObject<Env> {
   ): Promise<StageView> {
     return {
       ...stageSummary(state),
+      log: await this.desk.history(meetingId, botId),
       previewUrl: await stageUrlFor(
         context.config.publicUrl,
         this.env.TILE_SECRET ?? '',
@@ -888,7 +1021,10 @@ export function isPreviewMeeting(meetingId: string): boolean {
   return meetingId.startsWith('preview-')
 }
 
-export type StageView = ReturnType<typeof stageSummary> & { previewUrl: string }
+export type StageView = ReturnType<typeof stageSummary> & {
+  previewUrl: string
+  log: { at: number; text: string }[]
+}
 
 /** What the desktop is told about a Stage: never the rendered pages, only what it shows. */
 export function stageSummary(state: StageState) {

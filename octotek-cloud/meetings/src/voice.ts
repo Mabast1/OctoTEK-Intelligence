@@ -60,6 +60,10 @@ export type StageHooks = {
   caption: (meetingId: string, botId: string, text: string, at: number, ms: number) => void
   /** One step in the owner's browser tab; resolves with what the tab shows after. */
   browse?: (meetingId: string, botId: string, action: unknown) => Promise<string>
+  /** The demos its owner prepared, as a list for the colleague; null when there are none. */
+  plans?: (botId: string) => Promise<string | null>
+  /** Starts one of them on its Stage; resolves with what is on screen and the path to walk. */
+  startDemo?: (meetingId: string, botId: string, id: string) => Promise<string>
 }
 
 /** How long a speaker must stay quiet before a colleague answers them. The transcript only
@@ -794,7 +798,11 @@ export class VoiceDirector {
           brief: (await this.deps.store.get<{ text: string }>(briefKey(meetingId, pending.botId)))
             ?.text,
           ...(stage
-            ? { stage: await stage.describe(meetingId, pending.botId), browser: !!stage.browse }
+            ? {
+                stage: await stage.describe(meetingId, pending.botId),
+                browser: !!stage.browse,
+                demos: (await stage.plans?.(pending.botId)) ?? null
+              }
             : {})
         },
         {
@@ -803,6 +811,9 @@ export class VoiceDirector {
             ? (scenes, mode) => stage.show(meetingId, pending.botId, scenes, mode)
             : null,
           stopSharing: stage ? () => stage.stop(meetingId, pending.botId) : null,
+          startDemo: stage?.startDemo
+            ? (id) => stage.startDemo!(meetingId, pending.botId, id)
+            : null,
           browse: stage?.browse
             ? async (action) => {
                 // The step lands as the words before it finish, not while they are still ahead.

@@ -23,6 +23,8 @@ export type ReplyInput = {
   stage?: string | null
   /** It can drive a tab in its owner's browser on its Stage. */
   browser?: boolean
+  /** Demos its owner prepared, one per line ("- id: title (when)"); null when none. */
+  demos?: string | null
 }
 
 /** What an answer may do besides talk. */
@@ -43,6 +45,8 @@ export type ReplyHooks = {
   stopSharing: (() => Promise<void>) | null
   /** One step in the browser tab on its screen; resolves with what the tab shows after. */
   browse?: ((action: unknown) => Promise<string>) | null
+  /** Starts a prepared demo on its Stage; resolves with what is on screen and the path to walk. */
+  startDemo?: ((id: string) => Promise<string>) | null
 }
 
 export type ReplyWriter = (
@@ -102,6 +106,9 @@ function stageGuide(input: ReplyInput): string {
           '- Never press anything that sends, pays, deletes, publishes or changes real data: point at it and explain what it would do. Never type passwords or secrets. Stay on the demo sites.'
         ]
       : []),
+    input.demos
+      ? `- Demos ${input.ownerName} prepared for you. When someone asks to see one of these (or what it covers), call start_demo with its id instead of building scenes yourself, then follow its path:\n${input.demos}`
+      : '',
     input.stage ? `<stage>\n${input.stage}\n</stage>` : 'Your Stage is empty right now.'
   ].join('\n')
 }
@@ -158,6 +165,7 @@ const LEAVE_TOOL = 'leave_call'
 const SHOW_TOOL = 'show_on_screen'
 const STOP_SHARING_TOOL = 'stop_sharing'
 const BROWSER_TOOL = 'use_browser'
+const DEMO_TOOL = 'start_demo'
 const GOODBYE = "Sure thing. I'll head out now and send the notes after the call."
 /** The first words are spoken as soon as a clause this long is written, not a whole sentence. */
 const FIRST_CLAUSE_CHARS = 24
@@ -276,13 +284,24 @@ function tools(
       required: ['action']
     }
   }
+  const demo = {
+    name: DEMO_TOOL,
+    description:
+      'Starts one of the demos your owner prepared: puts its scenes and browser tab on your screen and shares it. Returns what is on screen and the path to walk.',
+    input_schema: {
+      type: 'object' as const,
+      properties: { id: { type: 'string', description: 'The demo id from your list.' } },
+      required: ['id']
+    }
+  }
   return [
     { type: 'web_search_20260318' as const, name: 'web_search' as const, max_uses: 3 },
     { type: 'web_fetch_20260318' as const, name: 'web_fetch' as const, max_uses: 3 },
     ...(withLookup ? [lookup] : []),
     ...(withLeave ? [leave] : []),
     ...(withStage ? [show, stopSharing] : []),
-    ...(withStage && input.browser ? [browse] : [])
+    ...(withStage && input.browser ? [browse] : []),
+    ...(withStage && input.demos ? [demo] : [])
   ]
 }
 
@@ -423,6 +442,22 @@ export function claudeReplyWriter(apiKey: string, model = 'claude-opus-5-5'): Re
       await spoken
       const results = []
       for (const use of uses) {
+        if (use.name === DEMO_TOOL) {
+          const id = (use.input as { id?: unknown } | null)?.id
+          let content: string
+          let failed = false
+          try {
+            content =
+              hooks.startDemo && typeof id === 'string'
+                ? await hooks.startDemo(id.trim().slice(0, 40))
+                : 'You cannot start a demo for this person.'
+          } catch (error) {
+            failed = true
+            content = `The demo did not start: ${error instanceof Error ? error.message : 'unknown error'}.`
+          }
+          results.push({ type: 'tool_result' as const, tool_use_id: use.id, content, is_error: failed })
+          continue
+        }
         if (use.name === BROWSER_TOOL) {
           let content: string
           let failed = false

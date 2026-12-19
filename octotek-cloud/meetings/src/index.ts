@@ -20,6 +20,7 @@ import {
 import { connectPage } from './connect-page'
 import { stagePage } from './stage-page'
 import type { RecallTranscriptEvent } from './transcript'
+import { isPlanId } from './demo-plans'
 import { isBotId, parseAccountInput, parseColleagueInput, parseJoinInput } from './validate'
 import { elevenLabsSpeaker } from './voice-speech'
 import { isVoiceId } from './voices'
@@ -174,12 +175,45 @@ async function desktopRoute(
   if (browser && method === 'DELETE') {
     return (await stub.browserRemove(context, browser[1]!)) ? json(204) : notFound()
   }
-  const browse = /^\/([\w-]{8,80})\/stage\/([^/]+)\/browser$/.exec(path)
-  if (browse && method === 'POST') {
-    const botId = decodeURIComponent(browse[2]!)
-    return isBotId(botId)
-      ? answer(await stub.stageBrowse(context, browse[1]!, botId, await readJson(request)))
-      : json(400, { error: 'invalid_colleague' })
+  const plans = /^\/colleagues\/([^/]+)\/demos(?:\/([^/]+))?$/.exec(path)
+  if (plans) {
+    const botId = decodeURIComponent(plans[1]!)
+    const id = plans[2] ? decodeURIComponent(plans[2]) : null
+    if (!isBotId(botId) || (id !== null && !isPlanId(id))) {
+      return json(400, { error: 'invalid_demo' })
+    }
+    if (!id && method === 'GET') {
+      return answer(await stub.demoPlans(context, botId))
+    }
+    if (id && method === 'PUT') {
+      return answer(await stub.saveDemoPlan(context, botId, id, await readJson(request)))
+    }
+    if (id && method === 'DELETE') {
+      return (await stub.removeDemoPlan(context, botId, id)) ? json(204) : notFound()
+    }
+    return json(405, { error: 'method_not_allowed' })
+  }
+  const stageAction = /^\/([\w-]{8,80})\/stage\/([^/]+)\/(browser|demo|rehearse)$/.exec(path)
+  if (stageAction && method === 'POST') {
+    const meetingId = stageAction[1]!
+    const botId = decodeURIComponent(stageAction[2]!)
+    if (!isBotId(botId)) {
+      return json(400, { error: 'invalid_colleague' })
+    }
+    const body = await readJson(request)
+    if (stageAction[3] === 'browser') {
+      return answer(await stub.stageBrowse(context, meetingId, botId, body))
+    }
+    const input = (body ?? {}) as { id?: unknown; question?: unknown; fresh?: unknown }
+    if (stageAction[3] === 'demo') {
+      return typeof input.id === 'string' && isPlanId(input.id)
+        ? answer(await stub.stageStartDemo(context, meetingId, botId, input.id))
+        : json(400, { error: 'invalid_demo' })
+    }
+    const question = typeof input.question === 'string' ? input.question.trim() : ''
+    return question
+      ? answer(await stub.stageRehearse(context, meetingId, botId, question, input.fresh === true))
+      : json(400, { error: 'question_required' })
   }
   const stageMatch = /^\/([\w-]{8,80})\/stage\/([^/]+)(\/control)?$/.exec(path)
   if (stageMatch) {
