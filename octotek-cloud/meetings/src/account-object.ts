@@ -27,6 +27,8 @@ type DesktopAttachment = DesktopSocketAttachment
 export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string }
 
 const MAX_AVATAR_BYTES = 1024 * 1024
+/** Recall takes up to 1.3 MB; stills are made well under that. */
+const MAX_STILL_BYTES = 1024 * 1024
 const KEEPALIVE = 'ping'
 const KEEPALIVE_ACK = 'pong'
 
@@ -148,6 +150,7 @@ export class AccountObject extends DurableObject<Env> {
         ? claudeFollowUpWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
         : null,
       background: (work) => this.ctx.waitUntil(work),
+      still: async (botId) => (await this.ctx.storage.get<string>(`still:${botId}`)) ?? null,
       voice: {
         heard: (meetingId, speaker, text) => this.voice.heard(meetingId, speaker, text),
         partial: (meetingId, speaker, text) => this.voice.partial(meetingId, speaker, text),
@@ -325,6 +328,7 @@ export class AccountObject extends DurableObject<Env> {
     const core = await this.must(context)
     await core.removeColleague(botId)
     await this.ctx.storage.delete(`avatar:${botId}`)
+    await this.ctx.storage.delete(`still:${botId}`)
     await this.directory.release(context.account, botId)
   }
 
@@ -345,6 +349,28 @@ export class AccountObject extends DurableObject<Env> {
     const updated = { ...profile, avatarRev: (profile.avatarRev ?? 0) + 1, updatedAt: Date.now() }
     await core.saveColleague(updated)
     return { ok: true, value: updated }
+  }
+
+  /** The colleague's still picture: what its camera shows from the moment it joins. */
+  async saveStill(
+    context: AccountContext,
+    botId: string,
+    jpeg: ArrayBuffer
+  ): Promise<Answer<true>> {
+    const core = await this.must(context)
+    if (!(await core.colleague(botId))) {
+      return { ok: false, status: 404, error: 'unknown_colleague' }
+    }
+    const bytes = new Uint8Array(jpeg)
+    if (bytes.byteLength < 64 || bytes.byteLength > MAX_STILL_BYTES || !isJpeg(bytes)) {
+      return { ok: false, status: 400, error: 'jpeg_up_to_1mb' }
+    }
+    let binary = ''
+    for (let index = 0; index < bytes.length; index += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+    }
+    await this.ctx.storage.put(`still:${botId}`, btoa(binary))
+    return { ok: true, value: true }
   }
 
   async meetings(context: AccountContext): Promise<MeetingSummary[]> {
@@ -520,6 +546,10 @@ export function tileEvent(event: LiveEvent, botId: string): Record<string, unkno
     default:
       return null
   }
+}
+
+function isJpeg(bytes: Uint8Array): boolean {
+  return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 }
 
 function isPng(bytes: Uint8Array): boolean {

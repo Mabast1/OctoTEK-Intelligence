@@ -62,6 +62,8 @@ export type AccountDeps = {
   followUp?: FollowUpWriter | null
   /** Runs work past the request that started it. */
   background?: (work: Promise<void>) => void
+  /** The colleague's still picture (base64 JPEG), its camera until the live tile is up. */
+  still?: (botId: string) => Promise<string | null>
 }
 
 /** Bots are booked this far ahead; further-out invites wait in the schedule. */
@@ -331,10 +333,12 @@ export class MeetingsAccount {
     const owner = settings?.ownerName?.trim() || 'my owner'
     const name = colleague.name.trim() || 'Colleague'
     const joinAt = Math.max(meeting.start - JOIN_EARLY_MS, this.deps.now())
+    const still = (await this.deps.still?.(colleague.botId)) ?? null
     return {
       meetingUrl: meeting.url,
       platform: meeting.platform,
       botName: colleague.role.trim() ? `${name} · ${colleague.role.trim()}` : name,
+      ...(still ? { still } : {}),
       joinAt,
       tileUrl: await this.deps.tileUrl(meeting.id, colleague.botId, joinAt + 12 * 3600_000),
       realtimeUrl: await this.deps.realtimeUrl(meeting.id),

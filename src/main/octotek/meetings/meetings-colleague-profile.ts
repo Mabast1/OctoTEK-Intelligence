@@ -5,8 +5,8 @@ import { app, nativeImage } from 'electron'
 import type { Bot } from '../../../shared/bot-types'
 import { isUploadAvatar } from '../../../shared/bot-avatar'
 import { soulDescription } from '../../../shared/bot-soul'
-import { meetingCharacterLook } from '../../../shared/octotek/meeting-character-look'
-import { botRoleColor, botRoleLabel } from '../../../shared/branding/octotek-bot-role'
+import { meetingCharacterLook, meetingColor } from '../../../shared/octotek/meeting-character-look'
+import { botRoleLabel } from '../../../shared/branding/octotek-bot-role'
 import type { AnswersMode, InvitePolicy, SpeakingMode } from '../../../shared/octotek/meetings'
 import { botHomeFolder, botsRootFolder, localBotHomeFilesystem } from '../../bots/bot-home'
 import { mainProcessState as state } from '../../startup/main-process-state'
@@ -22,16 +22,6 @@ import {
   type CloudColleague
 } from './meetings-session'
 
-const ROLE_HEX: Record<string, string> = {
-  pink: '#ff5c8a',
-  orange: '#ff8a3d',
-  amber: '#e9a23b',
-  green: '#2fb874',
-  teal: '#1fb2a6',
-  blue: '#4d8dff',
-  violet: '#8b6cff',
-  slate: '#7a879a'
-}
 const AVATAR_SIZE = 512
 const SOUL_MAX = 12_000
 
@@ -46,32 +36,60 @@ function voiceIdOf(
 // picture is set and kept per look, on disk too, then sent to the meetings service ahead of any call, so a
 // joining colleague never waits for a cutout. Until one arrives, the whole picture is sent and the tile
 // cuts that out.
+// With it comes the colleague's still: a 1280x720 JPEG of it on its backdrop, its camera from the moment
+// it joins until the live tile is up.
 const characters = new Map<string, { look: string; png: Buffer }>()
-const characterFile = (botId: string, look: string): string =>
+const stills = new Map<string, { look: string; jpeg: Buffer }>()
+const characterFile = (botId: string, look: string, still = false): string =>
   join(
     app.getPath('userData'),
     'pintella-meeting-characters',
-    `${botId.replace(/[^\w-]/g, '_')}-${look}.png`
+    `${botId.replace(/[^\w-]/g, '_')}-${look}${still ? '-still.jpg' : '.png'}`
   )
 
 /** True when `png` is this colleague's current look and new; a colleague the service knows gets it now. */
 export async function setColleagueCharacter(
   botId: string,
   look: string,
-  png: Buffer
+  png: Buffer,
+  still: Buffer | null
 ): Promise<boolean> {
   const bot = localBot(botId)
-  const kept = await characterOf(botId, look)
-  if (!bot || meetingCharacterLook(bot) !== look || kept?.equals(png)) {
+  if (!bot || meetingCharacterLook(bot) !== look) {
+    return false
+  }
+  const newLayer = !(await characterOf(botId, look))?.equals(png)
+  const newStill = !!still && !(await stillOf(botId, look))?.equals(still)
+  if (!newLayer && !newStill) {
     return false
   }
   characters.set(botId, { look, png })
+  if (still) {
+    stills.set(botId, { look, jpeg: still })
+  }
   const file = characterFile(botId, look)
   await mkdir(dirname(file), { recursive: true })
-    .then(() => writeFile(file, png))
+    .then(() =>
+      Promise.all([
+        writeFile(file, png),
+        ...(still ? [writeFile(characterFile(botId, look, true), still)] : [])
+      ])
+    )
     .catch(() => {})
   void sendIfKnown(bot)
   return true
+}
+
+async function stillOf(botId: string, look: string): Promise<Buffer | null> {
+  const kept = stills.get(botId)
+  if (kept?.look === look) {
+    return kept.jpeg
+  }
+  const jpeg = await readFile(characterFile(botId, look, true)).catch(() => null)
+  if (jpeg) {
+    stills.set(botId, { look, jpeg })
+  }
+  return jpeg
 }
 
 async function characterOf(botId: string, look: string): Promise<Buffer | null> {
@@ -140,7 +158,7 @@ export async function pushColleague(
     name: bot.name,
     role,
     soul: soul.slice(0, SOUL_MAX),
-    color: bot.avatarColor ?? ROLE_HEX[botRoleColor(bot, role)] ?? ROLE_HEX.pink,
+    color: meetingColor(bot, role),
     invitePolicy: settings?.invitePolicy ?? current?.invitePolicy ?? 'me',
     ...((settings?.joinMessage ?? current?.joinMessage)
       ? { joinMessage: settings?.joinMessage ?? current?.joinMessage }
@@ -169,6 +187,17 @@ export async function pushColleague(
       new Uint8Array(picture)
     )
     record.pictures[bot.id] = pictureHash
+  }
+  const look = meetingCharacterLook(bot)
+  const still = look ? await stillOf(bot.id, look) : null
+  const stillKey = `still:${bot.id}`
+  if (still && record.pictures[stillKey] !== hash(still)) {
+    await meetings().call(
+      'PUT',
+      `/v1/meetings/colleagues/${encodeURIComponent(bot.id)}/still`,
+      new Uint8Array(still)
+    )
+    record.pictures[stillKey] = hash(still)
   }
   await saveState()
   return saved!

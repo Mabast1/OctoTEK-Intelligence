@@ -106,7 +106,12 @@ export type OrcaProfileApi = {
   ) => Promise<ColleagueMeetingsStatus>
   previewMeetingVoice: (voiceId: string, name: string) => Promise<MeetingsActionResult<string>>
   /** The colleague's character without its background, for its call tile; true when it was new. */
-  setMeetingCharacter: (botId: string, look: string, png: string) => Promise<boolean>
+  setMeetingCharacter: (
+    botId: string,
+    look: string,
+    png: string,
+    still?: string
+  ) => Promise<boolean>
   meetingFollowUp: (
     meetingId: string,
     fresh: boolean,

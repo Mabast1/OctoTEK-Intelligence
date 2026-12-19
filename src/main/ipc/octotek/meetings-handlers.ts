@@ -16,6 +16,8 @@ const POLICIES: InvitePolicy[] = ['me', 'my_domain', 'anyone']
 const LOOK = /^[\w-]{1,120}$/
 const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
 const isPng = (bytes: Buffer): boolean => bytes.length > 64 && bytes.subarray(0, 8).equals(PNG)
+const isJpeg = (bytes: Buffer): boolean =>
+  bytes.length > 64 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 
 const id = (value: unknown): string | null =>
   typeof value === 'string' && ID.test(value) ? value : null
@@ -137,12 +139,14 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
   })
   ipc.handle(
     'octotekMeetings:setCharacter',
-    (_event, botId: unknown, look: unknown, png: unknown) => {
+    (_event, botId: unknown, look: unknown, png: unknown, still: unknown) => {
       const bot = id(botId)
       const picture =
         typeof png === 'string' && png.length < 2_000_000 ? Buffer.from(png, 'base64') : null
+      const jpeg =
+        typeof still === 'string' && still.length < 1_390_000 ? Buffer.from(still, 'base64') : null
       return bot && typeof look === 'string' && LOOK.test(look) && picture && isPng(picture)
-        ? meetings.setColleagueCharacter(bot, look, picture)
+        ? meetings.setColleagueCharacter(bot, look, picture, jpeg && isJpeg(jpeg) ? jpeg : null)
         : false
     }
   )

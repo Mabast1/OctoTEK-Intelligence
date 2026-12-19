@@ -7,6 +7,8 @@ export type BotRequest = {
   platform: MeetingPlatform
   /** Shown in the participant list, e.g. "Nova · Designer". */
   botName: string
+  /** A 1280x720 JPEG (base64) of the colleague, its camera until the live tile is up. */
+  still?: string
   /** When to join; absent joins now. */
   joinAt?: number
   /** The animated tile page shown as the bot's camera. */
@@ -78,6 +80,14 @@ export class RecallClient {
       ...(scheduled ? { join_at: new Date(request.joinAt!).toISOString() } : {}),
       variant: { zoom: 'web_4_core', google_meet: 'web_4_core', microsoft_teams: 'web_4_core' },
       output_media: { camera: { kind: 'webpage', config: { url: request.tileUrl } } },
+      ...(request.still
+        ? {
+            automatic_video_output: {
+              in_call_recording: { kind: 'jpeg', b64_data: request.still },
+              in_call_not_recording: { kind: 'jpeg', b64_data: request.still }
+            }
+          }
+        : {}),
       recording_config: request.transcribe
         ? {
             transcript: {
@@ -131,8 +141,18 @@ export class RecallClient {
     }
   }
 
-  createBot(request: BotRequest, now = Date.now()): Promise<RecallBot> {
-    return this.call<RecallBot>('POST', '/bot/', RecallClient.botBody(request, now))
+  async createBot(request: BotRequest, now = Date.now()): Promise<RecallBot> {
+    try {
+      return await this.call<RecallBot>('POST', '/bot/', RecallClient.botBody(request, now))
+    } catch (error) {
+      // The still picture is a nicety: a bot is never lost over it.
+      if (request.still && error instanceof RecallError && error.status === 400) {
+        console.error('[meetings] still picture refused', error.message.slice(0, 300))
+        const { still: _still, ...rest } = request
+        return this.call<RecallBot>('POST', '/bot/', RecallClient.botBody(rest, now))
+      }
+      throw error
+    }
   }
 
   /** Moves a scheduled bot to a new time (the invite moved). */
