@@ -3,6 +3,7 @@
 // sways, leans in to listen, tilts to think and bounces with its words. The status shows when people
 // talk and when it is thinking or checking something, and a caption shows what it says. Drawn for
 // video: one flat background, and only slow, small body motion, which the call's encoder keeps sharp.
+import { CUTOUT_SCRIPT } from './tile-cutout'
 import { FACE_SCRIPT } from './tile-face'
 
 export type TileView = {
@@ -24,7 +25,9 @@ const SAFE_COLOR = /^#[0-9a-f]{6}$/i
 const STYLE = `
 *{box-sizing:border-box;margin:0}
 html,body{width:1280px;height:720px;overflow:hidden;font-family:Outfit,system-ui,sans-serif;color:#f6f4fa}
-body{background:color-mix(in srgb,var(--c) 16%,#12121a)}
+body{background:radial-gradient(ellipse 760px 600px at 50% 44%,color-mix(in srgb,var(--c) 30%,#181822) 0%,color-mix(in srgb,var(--c) 16%,#12121a) 70%)}
+.shadow{position:absolute;left:50%;top:560px;width:300px;height:44px;margin-left:-150px;border-radius:50%;background:radial-gradient(closest-side,rgba(0,0,0,.42),rgba(0,0,0,0));opacity:0;will-change:transform}
+body.cut .shadow{opacity:1}
 .avatar{position:absolute;left:50%;top:50%;width:600px;height:600px;margin:-318px 0 0 -300px;transition:margin .3s ease}
 .avatar canvas,.avatar .initial{display:block;width:600px;height:600px;transform-origin:50% 88%;will-change:transform}
 .initial{border-radius:50%;display:grid;place-items:center;font-size:240px;font-weight:700;background:var(--c)}
@@ -65,13 +68,18 @@ var body=document.body,canvas=document.querySelector('.avatar canvas'),bars=[].s
 var statusEl=document.getElementById('status'),captionEl=document.querySelector('.caption');
 var quiet=null,speakers={},tries=0,inCall=false,thinking=false,voice='idle';
 var audio=null,analyser=null,levels=null,wave=null,peak=.05,playing=[],endsAt=0,captionTimer=null;
-var face=null,picture=null,shownOpen=-1,shownBlink=-1,blinkAt=Date.now()+2500,mouthOpen=0;
+var face=null,picture=null,art=null,shadowEl=document.querySelector('.shadow'),shownOpen=-1,shownBlink=-1,blinkAt=Date.now()+2500,mouthOpen=0;
 var keys=[].slice.call(document.querySelectorAll('.keyboard i')),typedAt=0;
 var pose={lean:0,tilt:0,lift:0,hop:0,type:0},joinedAt=0,bodyEl=document.querySelector('.avatar canvas,.avatar .initial');
 function label(){statusEl.textContent=!inCall?statusEl.dataset.away:body.classList.contains('speaking')?'Speaking':body.classList.contains('checking')?'Checking':thinking?'Thinking':body.classList.contains('listening')?'Listening':'Taking notes'}
+// The character drawn on its own layer, its picture's background taken out; the face is found on the
+// picture as it was, and its shadow put where it stands.
 if(canvas){picture=new Image();picture.onload=function(){
- try{var probe=document.createElement('canvas');probe.width=probe.height=512;var p=probe.getContext('2d');p.drawImage(picture,0,0,512,512);
-  face=findFace(p.getImageData(0,0,512,512).data,512,512);if(face)face.size=512}catch(_){face=null}
+ try{var layer=layers(picture,512);art=layer.canvas;
+  face=findFace(layer.original,512,512);if(face)face.size=512;
+  var b=layer.box;if(shadowEl&&layer.mode!=='whole'){shadowEl.style.top=Math.round((b.y+b.h)*600-22)+'px';
+   var sw=Math.round(Math.max(.3,b.w*.62)*600);shadowEl.style.width=sw+'px';shadowEl.style.marginLeft=Math.round((b.x+b.w/2)*600-300-sw/2)+'px';body.classList.add('cut')}
+ }catch(_){art=picture;face=null}
  shownOpen=-1};picture.src=canvas.dataset.src}
 function listening(on){clearTimeout(quiet);if(on){body.classList.add('listening');label()}else{quiet=setTimeout(function(){body.classList.remove('listening');label()},1400)}}
 function ensureAudio(){
@@ -111,8 +119,8 @@ function frame(){
  if(inCall&&now>=blinkAt){blink=1;if(now>=blinkAt+140){blinkAt=now+2800+Math.random()*3600;blink=0}}
  moveBody(now);
  var open=Math.round(mouthOpen*12)/12;
- if(canvas&&picture&&picture.complete&&(open!==shownOpen||blink!==shownBlink)){
-  drawFace(canvas.getContext('2d'),picture,face,open,blink);shownOpen=open;shownBlink=blink}
+ if(canvas&&art&&(open!==shownOpen||blink!==shownBlink)){
+  drawFace(canvas.getContext('2d'),art,face,open,blink);shownOpen=open;shownBlink=blink}
  requestAnimationFrame(frame);
 }
 requestAnimationFrame(frame);
@@ -136,6 +144,7 @@ function moveBody(now){
  var rot=sway*1.6-pose.tilt*5+pose.lift*Math.sin(t*9)*1.2+pose.type*Math.sin(t*5.5)*1.4;
  var sy=1+breathe*.012+pose.lift*.025+hop*.03,sx=1-breathe*.006+pose.lean*.02-hop*.015;
  bodyEl.style.transform='translate3d(0,'+y.toFixed(1)+'px,0) rotate('+rot.toFixed(2)+'deg) scale('+sx.toFixed(4)+','+(sy+pose.lean*.02).toFixed(4)+')';
+ if(shadowEl){var rise=Math.max(0,-y)/60;shadowEl.style.transform='scale('+(1-rise*.35+breathe*.01).toFixed(3)+')';shadowEl.style.opacity=body.classList.contains('cut')?(1-rise*.5).toFixed(2):'0'}
 }
 // Hands busy on the keyboard while it looks something up: a few keys at a time, fast, like typing.
 function typeKeys(now,on){
@@ -176,7 +185,7 @@ export function tilePage(view: TileView): Response {
 ${STYLE}
 </style></head><body>
 <div class="think"><i></i><i></i><i></i></div>
-<div class="avatar">${
+<div class="avatar"><div class="shadow"></div>${
     view.avatarUrl
       ? `<canvas width="600" height="600" data-src="${escapeHtml(view.avatarUrl)}"></canvas>`
       : `<div class="initial">${initial}</div>`
@@ -187,7 +196,7 @@ ${STYLE}
 <div class="plate"><b>${escapeHtml(view.name)}</b><span>${escapeHtml([view.role, view.productName].filter(Boolean).join(' · '))}</span></div>
 <div class="bars"><i></i><i></i><i></i><i></i></div>
 <script>
-(function(){var CONFIG=${config};${FACE_SCRIPT}${SCRIPT}})();
+(function(){var CONFIG=${config};${CUTOUT_SCRIPT}${FACE_SCRIPT}${SCRIPT}})();
 </script></body></html>`
   return new Response(html, {
     headers: {

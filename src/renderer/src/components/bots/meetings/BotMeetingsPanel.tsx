@@ -30,6 +30,7 @@ import { MeetingRow, MeetingSectionLabel } from './MeetingRow'
 import { LiveMeetingCard } from './LiveMeetingCard'
 import { MeetingDetailView } from './MeetingDetailView'
 import { MeetingVoiceSettings } from './MeetingVoiceSettings'
+import { MeetingDataControls } from './MeetingDataControls'
 import { useColleagueMeetings } from './use-colleague-meetings'
 
 export default function BotMeetingsPanel(): React.JSX.Element | null {
@@ -185,6 +186,7 @@ function BotMeetingsBody({ bot }: { bot: Bot }): React.JSX.Element {
           ))
         )}
       </section>
+      <MeetingDataControls onRemoved={() => void meetings.reload()} />
     </div>
   )
 }

@@ -121,8 +121,16 @@ const details: Record<string, MeetingDetail> = {
         end: 35,
         text: "Just one thing: Priya's test had no one on mobile, so it's worth one quick phone check before Friday."
       }
-    ]
+    ],
+    briefs: [],
+    noticed: {
+      decisions: ['Ship the short onboarding version', 'Keep the product tour optional'],
+      actionItems: [{ task: 'Run a quick phone check of the short flow', owner: 'Priya' }],
+      openQuestions: ['Does the short flow work on mobile?'],
+      at: now
+    }
   },
+  'm-next': { ...upcoming, transcript: [], briefs: [] },
   'm-past': {
     ...past,
     notes: {
@@ -136,7 +144,13 @@ const details: Record<string, MeetingDetail> = {
       openQuestions: ['Do we need SSO for the pilot customers?'],
       highlights: []
     },
-    transcript: []
+    transcript: [],
+    briefs: [
+      {
+        botId: nova.id,
+        text: 'Quarterly planning with Sam, Priya and Ben. Open from last time: the onboarding spec and the Jira connector estimate. Sam asked on Slack yesterday whether SSO is needed for the pilot.'
+      }
+    ]
   }
 }
 
@@ -145,9 +159,19 @@ function setup(): void {
   Reflect.set(window.api, 'orcaProfiles', {
     ...window.api.orcaProfiles,
     meetingsStatus: async () => status,
+    meetingFollowUp: async () => ({
+      ok: true,
+      value: {
+        subject: 'Follow-up: Q1 roadmap planning',
+        body: 'Hi all,\n\nThanks for the time today. Quick recap: we settled on three Q1 themes, faster onboarding, the Slack and Jira connectors, and meeting notes.\n\nDecisions:\n- Ship the short onboarding flow first\n- Move the billing revamp to Q2\n\nNext steps:\n- Priya: draft the onboarding spec by Friday\n- Ben: estimate the Jira connector by next sync\n\nStill open: do we need SSO for the pilot customers?\n\nSam',
+        to: ['priya@acme.com', 'ben@acme.com'],
+        at: now
+      }
+    }),
     meetingDetail: async (id: string) =>
       details[id] ? { ok: true, value: details[id] } : { ok: false, error: 'not_found' },
     watchMeetings: async () => undefined,
+    setMeetingCharacter: async () => false,
     previewMeetingVoice: async () => ({ ok: false, error: 'voice_not_configured' }),
     onMeetingEvent: () => () => {}
   })
@@ -171,6 +195,41 @@ const panel = (): React.JSX.Element => (
 )
 
 export const overview = defineFixture({ width: 340, setup, render: panel })
+
+async function openRow(frame: HTMLElement, title: string): Promise<void> {
+  const deadline = Date.now() + 3000
+  let row: HTMLElement | null = null
+  while (!row && Date.now() < deadline) {
+    row =
+      [...frame.querySelectorAll('button')].find((button) => button.textContent?.includes(title)) ??
+      null
+    if (!row) {
+      await new Promise((resolve) => setTimeout(resolve, 50))
+    }
+  }
+  row?.click()
+  await new Promise((resolve) => setTimeout(resolve, 300))
+}
+
+export const followUp = defineFixture({
+  width: 340,
+  setup,
+  render: panel,
+  interact: async (frame) => {
+    await openRow(frame, 'Q1 roadmap planning')
+    ;[...frame.querySelectorAll('button')]
+      .find((button) => button.textContent?.includes('Draft follow-up email'))
+      ?.click()
+    await new Promise((resolve) => setTimeout(resolve, 300))
+  }
+})
+
+export const prep = defineFixture({
+  width: 340,
+  setup,
+  render: panel,
+  interact: (frame) => openRow(frame, 'Weekly product sync')
+})
 
 export const notes = defineFixture({
   width: 340,

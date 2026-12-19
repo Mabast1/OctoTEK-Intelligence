@@ -6,7 +6,9 @@ import { MeetingsAccount, type InviteOutcome } from './account'
 import type { Env, ServiceConfig } from './env'
 import { readInviteMail } from './invite-mail'
 import type { Kv } from './kv'
+import { claudeFollowUpWriter, claudeNoticeWriter, type FollowUpDraft } from './follow-ups'
 import { claudeNotesWriter } from './notes'
+import { eventToAccept, rsvpMail } from './rsvp'
 import { PRODUCT_NAME } from './product-name'
 import { RecallClient } from './recall'
 import { signToken } from './tokens'
@@ -25,6 +27,8 @@ type DesktopAttachment = DesktopSocketAttachment
 export type Answer<T> = { ok: true; value: T } | { ok: false; status: number; error: string }
 
 const MAX_AVATAR_BYTES = 1024 * 1024
+/** Recall takes up to 1.3 MB; stills are made well under that. */
+const MAX_STILL_BYTES = 1024 * 1024
 const KEEPALIVE = 'ping'
 const KEEPALIVE_ACK = 'pong'
 
@@ -139,6 +143,14 @@ export class AccountObject extends DurableObject<Env> {
         ? claudeNotesWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
         : null,
       broadcast: (meetingId, event) => this.broadcast(meetingId, event),
+      notice: this.env.ANTHROPIC_API_KEY
+        ? claudeNoticeWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
+        : null,
+      followUp: this.env.ANTHROPIC_API_KEY
+        ? claudeFollowUpWriter(this.env.ANTHROPIC_API_KEY, this.env.NOTES_MODEL || undefined)
+        : null,
+      background: (work) => this.ctx.waitUntil(work),
+      still: async (botId) => (await this.ctx.storage.get<string>(`still:${botId}`)) ?? null,
       voice: {
         heard: (meetingId, speaker, text) => this.voice.heard(meetingId, speaker, text),
         partial: (meetingId, speaker, text) => this.voice.partial(meetingId, speaker, text),
@@ -316,6 +328,7 @@ export class AccountObject extends DurableObject<Env> {
     const core = await this.must(context)
     await core.removeColleague(botId)
     await this.ctx.storage.delete(`avatar:${botId}`)
+    await this.ctx.storage.delete(`still:${botId}`)
     await this.directory.release(context.account, botId)
   }
 
@@ -336,6 +349,28 @@ export class AccountObject extends DurableObject<Env> {
     const updated = { ...profile, avatarRev: (profile.avatarRev ?? 0) + 1, updatedAt: Date.now() }
     await core.saveColleague(updated)
     return { ok: true, value: updated }
+  }
+
+  /** The colleague's still picture: what its camera shows from the moment it joins. */
+  async saveStill(
+    context: AccountContext,
+    botId: string,
+    jpeg: ArrayBuffer
+  ): Promise<Answer<true>> {
+    const core = await this.must(context)
+    if (!(await core.colleague(botId))) {
+      return { ok: false, status: 404, error: 'unknown_colleague' }
+    }
+    const bytes = new Uint8Array(jpeg)
+    if (bytes.byteLength < 64 || bytes.byteLength > MAX_STILL_BYTES || !isJpeg(bytes)) {
+      return { ok: false, status: 400, error: 'jpeg_up_to_1mb' }
+    }
+    let binary = ''
+    for (let index = 0; index < bytes.length; index += 0x8000) {
+      binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
+    }
+    await this.ctx.storage.put(`still:${botId}`, btoa(binary))
+    return { ok: true, value: true }
   }
 
   async meetings(context: AccountContext): Promise<MeetingSummary[]> {
@@ -389,6 +424,24 @@ export class AccountObject extends DurableObject<Env> {
     return (await (await this.must(context)).decline(id)) ?? null
   }
 
+  async removeAll(context: AccountContext): Promise<number> {
+    return (await this.must(context)).removeAll()
+  }
+
+  async followUp(
+    context: AccountContext,
+    id: string,
+    fresh: boolean,
+    when: string
+  ): Promise<Answer<FollowUpDraft>> {
+    try {
+      return await (await this.must(context)).followUpDraft(id, fresh, when)
+    } catch (error) {
+      console.error('[meetings] follow-up failed', error instanceof Error ? error.message : error)
+      return { ok: false, status: 502, error: 'draft_failed' }
+    }
+  }
+
   async remove(context: AccountContext, id: string): Promise<boolean> {
     return (await this.must(context)).remove(id)
   }
@@ -401,7 +454,7 @@ export class AccountObject extends DurableObject<Env> {
     botId: string,
     raw: ArrayBuffer,
     verified: boolean
-  ): Promise<InviteOutcome> {
+  ): Promise<{ outcome: InviteOutcome; rsvp: { from: string; raw: string } | null }> {
     const core = await this.must(context)
     const zone = (await core.settings())?.timeZone ?? 'UTC'
     const mail = await readInviteMail(raw, zone)
@@ -409,7 +462,30 @@ export class AccountObject extends DurableObject<Env> {
     if (outcome.kind !== 'ignored') {
       await this.nudge()
     }
-    return outcome
+    const colleague = await core.colleague(botId)
+    const accept =
+      verified &&
+      (outcome.kind === 'scheduled' || outcome.kind === 'updated') &&
+      mail.messageId &&
+      mail.calendar &&
+      colleague
+        ? eventToAccept(mail.calendar.events, mail.calendar.method, mail.from, colleague.address)
+        : null
+    const rsvp =
+      accept && colleague && mail.messageId
+        ? {
+            from: colleague.address,
+            raw: rsvpMail({
+              event: accept,
+              attendee: { email: colleague.address, name: colleague.name },
+              inReplyTo: mail.messageId.startsWith('<') ? mail.messageId : `<${mail.messageId}>`,
+              now: Date.now(),
+              mailDomain: context.config.mailDomain,
+              randomId: () => crypto.randomUUID()
+            })
+          }
+        : null
+    return { outcome, rsvp }
   }
 
   async botStatus(input: {
@@ -470,6 +546,10 @@ export function tileEvent(event: LiveEvent, botId: string): Record<string, unkno
     default:
       return null
   }
+}
+
+function isJpeg(bytes: Uint8Array): boolean {
+  return bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 }
 
 function isPng(bytes: Uint8Array): boolean {

@@ -11,6 +11,7 @@ import { usePairedMobileDevices } from '../components/mobile/paired-mobile-devic
 import { useBotsEnabled, useHasListedBot, useHasSyncedConnectorBot } from '../lib/bot-catalog'
 import { isPairedWebClientWindow } from './chrome/desktop-window-chrome'
 import { RightSidebarBotBadgeSource } from '../components/right-sidebar/activity-bar/right-sidebar-bot-badge-source-lazy'
+import { OCTOTEK_LOGIN_ACTIVE } from '../../../shared/branding/cloud-sign-in'
 
 const DashboardPopoutBridge = lazy(
   () => import('../components/dashboard/popout-bridge/DashboardPopoutBridge')
@@ -36,6 +37,12 @@ const AgentHibernationGate = lazy(() =>
 const BotSlackIconsPublisher = lazy(() =>
   import('../components/bots/BotSlackIconsPublisher').then((module) => ({
     default: module.BotSlackIconsPublisher
+  }))
+)
+// Each colleague's call-tile character layer, made ahead of any call.
+const MeetingCharactersPublisher = lazy(() =>
+  import('../components/bots/meetings/MeetingCharactersPublisher').then((module) => ({
+    default: module.MeetingCharactersPublisher
   }))
 )
 // Headless native-chat projections reconcile from store state on mount, so they need not ship in the boot graph.
@@ -121,6 +128,11 @@ export function AppBackgroundServices(): React.JSX.Element {
       {botsEnabled && hasSyncedBot ? (
         <LazyBackgroundService boundaryId="app.background.bot-slack-icons-publisher">
           <BotSlackIconsPublisher />
+        </LazyBackgroundService>
+      ) : null}
+      {botsEnabled && desktop && OCTOTEK_LOGIN_ACTIVE ? (
+        <LazyBackgroundService boundaryId="app.background.meeting-characters-publisher">
+          <MeetingCharactersPublisher />
         </LazyBackgroundService>
       ) : null}
       {/* Paired phones list agents with the desktop Agents list's verdicts; web clients have no host to tell. */}

@@ -1,6 +1,7 @@
 // Pintella: IPC for a colleague's Meetings tab. Every argument is checked here; the service trusts it.
-import type { IpcMainInvokeEvent } from 'electron'
+import { shell, type IpcMainInvokeEvent } from 'electron'
 import {
+  followUpMailto,
   isMeetingVoiceId,
   isAnswersMode,
   isSpeakingMode,
@@ -10,7 +11,13 @@ import type { IpcHandleRegistrar } from '../lazy-ipc-handle-group'
 import * as meetings from '../../octotek/meetings/desktop-meetings'
 
 const ID = /^[\w.:-]{1,128}$/
+const EMAIL = /^[^\s@,;<>"]{1,64}@[^\s@,;<>"]{1,190}$/
 const POLICIES: InvitePolicy[] = ['me', 'my_domain', 'anyone']
+const LOOK = /^[\w-]{1,120}$/
+const PNG = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])
+const isPng = (bytes: Buffer): boolean => bytes.length > 64 && bytes.subarray(0, 8).equals(PNG)
+const isJpeg = (bytes: Buffer): boolean =>
+  bytes.length > 64 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff
 
 const id = (value: unknown): string | null =>
   typeof value === 'string' && ID.test(value) ? value : null
@@ -84,6 +91,29 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
     const meeting = id(meetingId)
     return meeting ? meetings.removeMeeting(meeting) : bad
   })
+  ipc.handle(
+    'octotekMeetings:followUp',
+    (_event, meetingId: unknown, fresh: unknown, when: unknown) => {
+      const meeting = id(meetingId)
+      const label = typeof when === 'string' ? when.trim().slice(0, 120) : ''
+      return meeting ? meetings.meetingFollowUp(meeting, fresh === true, label) : bad
+    }
+  )
+  ipc.handle('octotekMeetings:removeAll', () => meetings.removeAllMeetings())
+  ipc.handle('octotekMeetings:openMail', async (_event, input: unknown) => {
+    const body = fields(input)
+    const to = Array.isArray(body.to)
+      ? body.to.filter((entry): entry is string => typeof entry === 'string' && EMAIL.test(entry))
+      : []
+    const subject = typeof body.subject === 'string' ? body.subject.slice(0, 200) : ''
+    const text = typeof body.body === 'string' ? body.body.slice(0, 8000) : ''
+    if (to.length > 50) {
+      return false
+    }
+    // A mailto only fills in a draft that the owner still sends from their own mail app.
+    await shell.openExternal(followUpMailto({ to, subject, body: text }))
+    return true
+  })
   ipc.handle('octotekMeetings:saveColleague', (_event, botId: unknown, settings: unknown) => {
     const bot = id(botId)
     const input = fields(settings)
@@ -107,5 +137,18 @@ export function registerOctotekMeetingsHandlers(ipc: IpcHandleRegistrar): void {
     const label = typeof name === 'string' ? name.trim().slice(0, 40) : ''
     return isMeetingVoiceId(voiceId) ? meetings.previewVoice(voiceId, label) : bad
   })
+  ipc.handle(
+    'octotekMeetings:setCharacter',
+    (_event, botId: unknown, look: unknown, png: unknown, still: unknown) => {
+      const bot = id(botId)
+      const picture =
+        typeof png === 'string' && png.length < 2_000_000 ? Buffer.from(png, 'base64') : null
+      const jpeg =
+        typeof still === 'string' && still.length < 1_390_000 ? Buffer.from(still, 'base64') : null
+      return bot && typeof look === 'string' && LOOK.test(look) && picture && isPng(picture)
+        ? meetings.setColleagueCharacter(bot, look, picture, jpeg && isJpeg(jpeg) ? jpeg : null)
+        : false
+    }
+  )
   ipc.handle('octotekMeetings:watch', (event, on: unknown) => watch(event, on === true))
 }

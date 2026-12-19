@@ -269,6 +269,43 @@ describe('MeetingsAccount', () => {
     expect(calls).toContain('leave rb1')
   })
 
+  it('deletes every meeting and what was kept about it, but not the colleagues', async () => {
+    const { account } = setup()
+    await withNova(account)
+    const kv = (account as unknown as { kv: MemoryKv }).kv
+    await account.invite(
+      'bot-nova',
+      mail(
+        'sarah@acme.com',
+        event([
+          'UID:evt-1',
+          'DTSTART:20261218T160000Z',
+          'DTEND:20261218T163000Z',
+          'SUMMARY:Design review',
+          'ORGANIZER:mailto:sarah@acme.com',
+          'LOCATION:https://meet.google.com/abc-defg-hij'
+        ])
+      ),
+      true
+    )
+    const id = (await account.meetings())[0]!.id
+    await kv.put(`voice-brief:${id}:bot-nova`, { text: 'Sarah has a review at 10.' })
+    await kv.put(`noticed:${id}`, {
+      decisions: ['Ship it'],
+      actionItems: [],
+      openQuestions: [],
+      lines: 6,
+      at: 1
+    })
+    expect((await account.detail(id))?.briefs).toEqual([
+      { botId: 'bot-nova', text: 'Sarah has a review at 10.' }
+    ])
+
+    expect(await account.removeAll()).toBe(1)
+    const left = [...kv.data.keys()].sort()
+    expect(left).toEqual(['colleague:bot-nova', 'settings'])
+  })
+
   it('reports a waiting-room timeout in words', async () => {
     const { account } = setup()
     await withNova(account)

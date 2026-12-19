@@ -6,6 +6,7 @@ import {
   isLiveMeeting,
   type ColleagueMeetingsStatus,
   type MeetingLiveEvent,
+  type MeetingNoticed,
   type MeetingSummary,
   type TranscriptLine
 } from '../../../../../shared/octotek/meetings'
@@ -18,6 +19,8 @@ export type LiveTranscript = {
   voice: 'thinking' | 'checking' | 'speaking' | 'idle'
   /** Who has joined, newer than the meeting's own list; null until someone joins. */
   people: string[] | null
+  /** Decisions, actions and questions the colleague noticed so far. */
+  noticed: MeetingNoticed | null
 }
 
 const EMPTY_LIVE: LiveTranscript = {
@@ -25,7 +28,8 @@ const EMPTY_LIVE: LiveTranscript = {
   partial: null,
   speaking: [],
   voice: 'idle',
-  people: null
+  people: null,
+  noticed: null
 }
 
 function upsert(list: MeetingSummary[], meeting: MeetingSummary): MeetingSummary[] {
@@ -119,6 +123,8 @@ export function useColleagueMeetings(botId: string): {
             return event.botId === botId
               ? { ...current, [event.meetingId]: { ...entry, voice: 'idle' } }
               : current
+          case 'noticed':
+            return { ...current, [event.meetingId]: { ...entry, noticed: event.noticed } }
         }
       })
     })
@@ -145,7 +151,8 @@ export function useColleagueMeetings(botId: string): {
         setLive((current) => {
           const entry = current[meeting.id] ?? EMPTY_LIVE
           const lines = answer.value.transcript.reduce(applyTranscriptLine, entry.lines)
-          return { ...current, [meeting.id]: { ...entry, lines } }
+          const noticed = entry.noticed ?? answer.value.noticed ?? null
+          return { ...current, [meeting.id]: { ...entry, lines, noticed } }
         })
       })
     }
